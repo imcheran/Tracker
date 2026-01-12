@@ -1,20 +1,11 @@
 import { GoogleGenAI, Type } from "@google/genai";
 import { Priority } from "../types";
 
-// Safety check for environment variable to prevent crash during module initialization
-const getApiKey = () => {
-  try {
-    // Check if process is defined (avoids ReferenceError in some environments)
-    if (typeof process !== 'undefined' && process.env && process.env.API_KEY) {
-      return process.env.API_KEY;
-    }
-  } catch (e) {
-    // Ignore error
-  }
-  return 'MISSING_API_KEY'; // Fallback to prevent crash, API calls will fail gracefully
+// Fix: Use process.env.API_KEY directly as per guidelines and to avoid ImportMeta type errors.
+// Lazy initialization helper
+const getAiClient = () => {
+  return new GoogleGenAI({ apiKey: process.env.API_KEY });
 };
-
-const ai = new GoogleGenAI({ apiKey: getApiKey() });
 
 export const parseSmartTask = async (input: string): Promise<{
   title: string;
@@ -22,11 +13,12 @@ export const parseSmartTask = async (input: string): Promise<{
   dueDate?: string;
   tags: string[];
 }> => {
-  if (getApiKey() === 'MISSING_API_KEY') {
-      console.warn("API Key is missing. AI features disabled.");
+  if (!process.env.API_KEY) {
+      // Fail gracefully without crashing
       return { title: input, priority: Priority.None, tags: [] };
   }
   try {
+    const ai = getAiClient();
     const response = await ai.models.generateContent({
       model: 'gemini-3-flash-preview',
       contents: `You are a smart task parser for a productivity app. 
@@ -65,8 +57,9 @@ export const parseSmartTask = async (input: string): Promise<{
 };
 
 export const generateSubtasks = async (taskTitle: string): Promise<string[]> => {
-  if (getApiKey() === 'MISSING_API_KEY') return [];
+  if (!process.env.API_KEY) return [];
   try {
+    const ai = getAiClient();
     const response = await ai.models.generateContent({
       model: 'gemini-3-flash-preview',
       contents: `Break down the following task into 3-5 concrete, actionable short subtasks.
@@ -94,8 +87,9 @@ export const parseImageTask = async (base64Data: string, mimeType: string): Prom
   description: string;
   tags: string[];
 }> => {
-  if (getApiKey() === 'MISSING_API_KEY') return { title: "New Task from Image", description: "", tags: [] };
+  if (!process.env.API_KEY) return { title: "New Task from Image", description: "", tags: [] };
   try {
+    const ai = getAiClient();
     const response = await ai.models.generateContent({
       model: 'gemini-3-flash-preview',
       contents: {
@@ -132,8 +126,9 @@ export const parseVoiceTask = async (base64Data: string, mimeType: string): Prom
   priority: Priority;
   tags: string[];
 }> => {
-  if (getApiKey() === 'MISSING_API_KEY') return { title: "Voice Note", priority: Priority.None, tags: [] };
+  if (!process.env.API_KEY) return { title: "Voice Note", priority: Priority.None, tags: [] };
   try {
+    const ai = getAiClient();
     const response = await ai.models.generateContent({
       model: 'gemini-2.5-flash-native-audio-preview-12-2025',
       contents: {
@@ -166,8 +161,9 @@ export const parseVoiceTask = async (base64Data: string, mimeType: string): Prom
 };
 
 export const transcribeAudio = async (base64Data: string, mimeType: string): Promise<string> => {
-  if (getApiKey() === 'MISSING_API_KEY') return "";
+  if (!process.env.API_KEY) return "";
   try {
+    const ai = getAiClient();
     const response = await ai.models.generateContent({
       model: 'gemini-2.5-flash-native-audio-preview-12-2025',
       contents: {
@@ -185,8 +181,9 @@ export const transcribeAudio = async (base64Data: string, mimeType: string): Pro
 };
 
 export const extractImageText = async (base64Data: string, mimeType: string): Promise<string> => {
-  if (getApiKey() === 'MISSING_API_KEY') return "";
+  if (!process.env.API_KEY) return "";
   try {
+    const ai = getAiClient();
     const response = await ai.models.generateContent({
       model: 'gemini-3-flash-preview',
       contents: {
