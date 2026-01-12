@@ -2,10 +2,9 @@ import React, { useState } from 'react';
 import { Task, Priority, ViewType, List } from '../types';
 import { 
   Circle, CheckCircle2, Flag, Calendar as CalendarIcon, Plus, 
-  CheckSquare, ChevronRight, User, Hash, Inbox, Repeat, MapPin, Paperclip,
-  Search, Layers, Archive, Sun, CalendarDays, Clock, XCircle, Trash2, FileText, Menu,
-  MoreVertical, Check, FolderInput, Target, LayoutList, Share2, EyeOff, X, CornerDownRight,
-  Notebook, Image as ImageIcon, Mic
+  CheckSquare, Inbox, Search, Layers, Archive, Sun, CalendarDays, Trash2, Menu,
+  MoreVertical, Check, FolderInput, LayoutList, X,
+  Notebook, Mic
 } from 'lucide-react';
 import { format, isSameDay, addDays, isAfter, isBefore, startOfDay, differenceInCalendarDays } from 'date-fns';
 import TaskInputSheet from './TaskInputSheet';
@@ -41,9 +40,9 @@ const TaskView: React.FC<TaskViewProps> = ({
         if (!searchQuery) return false;
         if (task.isDeleted) return false;
         const query = searchQuery.toLowerCase();
-        return task.title.toLowerCase().includes(query) || 
-               task.description?.toLowerCase().includes(query) ||
-               task.tags.some(t => t.toLowerCase().includes(query));
+        return (task.title || '').toLowerCase().includes(query) || 
+               (task.description || '').toLowerCase().includes(query) ||
+               (task.tags || []).some(t => t.toLowerCase().includes(query));
     }
 
     // 2. Trash View
@@ -167,8 +166,7 @@ const TaskView: React.FC<TaskViewProps> = ({
           <div className="columns-1 sm:columns-2 lg:columns-3 xl:columns-4 gap-4 space-y-4">
               {filteredTasks.map(note => {
                   const isSelected = selectedIds.has(note.id);
-                  const hasImage = note.attachments?.some(a => a.type === 'image');
-                  const firstImage = note.attachments?.find(a => a.type === 'image');
+                  const firstImage = (note.attachments || []).find(a => a.type === 'image');
                   
                   return (
                       <div 
@@ -203,12 +201,12 @@ const TaskView: React.FC<TaskViewProps> = ({
 
                           {/* Chips */}
                           <div className="flex flex-wrap gap-2">
-                              {note.attachments?.some(a => a.type === 'voice') && (
+                              {(note.attachments || []).some(a => a.type === 'voice') && (
                                   <span className="inline-flex items-center gap-1 px-2 py-1 bg-black/5 rounded-md text-xs font-bold text-slate-700">
                                       <Mic size={10} /> Voice
                                   </span>
                               )}
-                              {note.tags.map(tag => (
+                              {(note.tags || []).map(tag => (
                                   <span key={tag} className="px-2 py-1 bg-black/5 rounded-md text-xs font-bold text-slate-700">#{tag}</span>
                               ))}
                           </div>
@@ -312,6 +310,8 @@ const TaskView: React.FC<TaskViewProps> = ({
                         const isOverdue = taskDate && !task.isCompleted && !task.isNote && isBefore(startOfDay(taskDate), startOfDay(now));
                         const overdueDays = isOverdue && taskDate ? differenceInCalendarDays(startOfDay(now), startOfDay(taskDate)) : 0;
                         const isSelected = selectedIds.has(task.id);
+                        const safeTags = task.tags || [];
+                        const safeSubtasks = task.subtasks || [];
                         
                         return (
                             <div 
@@ -350,12 +350,12 @@ const TaskView: React.FC<TaskViewProps> = ({
                                             </span>
                                             
                                             {/* Inline Details */}
-                                            {(task.description || (task.tags && task.tags.length > 0) || task.listId !== 'inbox') && (
+                                            {(task.description || safeTags.length > 0 || task.listId !== 'inbox') && (
                                                 <div className="flex flex-wrap items-center gap-2 mt-1">
                                                     {task.description && showDetails && (
                                                         <span className="text-xs text-slate-500 line-clamp-1 max-w-[200px]">{task.description}</span>
                                                     )}
-                                                    {task.tags.map(tag => (
+                                                    {safeTags.map(tag => (
                                                         <span key={tag} className="text-[10px] font-bold text-blue-500 bg-blue-50 px-1.5 py-0.5 rounded-md">#{tag}</span>
                                                     ))}
                                                     {task.listId !== 'inbox' && (
@@ -380,9 +380,9 @@ const TaskView: React.FC<TaskViewProps> = ({
                                     </div>
                                     
                                     {/* Subtasks Preview */}
-                                    {showDetails && task.subtasks && task.subtasks.length > 0 && (
+                                    {showDetails && safeSubtasks.length > 0 && (
                                         <div className="mt-3 pl-3 border-l-2 border-slate-100 space-y-1">
-                                            {task.subtasks.map(st => (
+                                            {safeSubtasks.map(st => (
                                                 <div key={st.id} className="flex items-center gap-2 text-xs text-slate-500">
                                                     <div className={`w-3 h-3 rounded-full border border-slate-300 ${st.isCompleted ? 'bg-slate-300' : 'bg-white'}`} />
                                                     <span className={st.isCompleted ? 'line-through opacity-70' : ''}>{st.title}</span>
@@ -443,38 +443,40 @@ const TaskView: React.FC<TaskViewProps> = ({
               <div className="bg-white w-full max-w-sm rounded-3xl p-6 shadow-2xl animate-in slide-in-from-bottom sm:zoom-in-95" onClick={e => e.stopPropagation()}>
                   <h3 className="text-lg font-bold text-slate-800 mb-6 px-2">Move {selectedIds.size} Tasks to...</h3>
                   <div className="space-y-1 max-h-[60vh] overflow-y-auto no-scrollbar">
-                      <button 
-                        onClick={() => handleBulkMove('inbox')}
-                        className="w-full flex items-center gap-4 p-4 rounded-2xl hover:bg-slate-50 text-left transition-colors border border-transparent hover:border-slate-100"
-                      >
-                           <div className="w-10 h-10 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center">
-                                <Inbox size={20} />
-                           </div>
-                           <span className="font-bold text-slate-700">Inbox</span>
-                      </button>
                       {lists.map(list => (
-                          <button 
-                              key={list.id} 
+                          <button
+                              key={list.id}
                               onClick={() => handleBulkMove(list.id)}
-                              className="w-full flex items-center gap-4 p-4 rounded-2xl hover:bg-slate-50 text-left transition-colors border border-transparent hover:border-slate-100"
+                              className="w-full text-left p-3 rounded-xl hover:bg-slate-50 flex items-center gap-3 transition-colors"
                           >
-                              <div className="w-10 h-10 rounded-full flex items-center justify-center shadow-sm" style={{ backgroundColor: list.color }}>
-                                  <LayoutList size={20} className="text-white"/>
-                              </div>
-                              <span className="font-bold text-slate-700">{list.name}</span>
+                              <div className="w-3 h-3 rounded-full" style={{ backgroundColor: list.color }} />
+                              <span className="font-medium text-slate-700">{list.name}</span>
                           </button>
                       ))}
+                      <button
+                          onClick={() => handleBulkMove('inbox')}
+                          className="w-full text-left p-3 rounded-xl hover:bg-slate-50 flex items-center gap-3 transition-colors"
+                      >
+                          <div className="w-3 h-3 rounded-full bg-blue-500" />
+                          <span className="font-medium text-slate-700">Inbox</span>
+                      </button>
                   </div>
               </div>
           </div>
       )}
 
+      {/* Quick Add Sheet */}
       <TaskInputSheet 
-         isOpen={isQuickAddOpen}
-         onClose={() => setIsQuickAddOpen(false)}
-         onAddTask={onAddTask}
-         lists={lists}
-         initialConfig={viewType === ViewType.Notes ? { isNote: true } : undefined}
+          isOpen={isQuickAddOpen}
+          onClose={() => setIsQuickAddOpen(false)}
+          onAddTask={onAddTask}
+          lists={lists}
+          initialConfig={
+              viewType === ViewType.Today ? { dueDate: new Date() } : 
+              viewType === ViewType.Next7Days ? { dueDate: addDays(new Date(), 1) } :
+              (typeof viewType === 'string' && !Object.values(ViewType).includes(viewType as ViewType)) ? { listId: viewType } : 
+              undefined
+          }
       />
     </div>
   );

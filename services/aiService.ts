@@ -1,8 +1,20 @@
 import { GoogleGenAI, Type } from "@google/genai";
 import { Priority } from "../types";
 
-// Directly use process.env.API_KEY as per guidelines
-const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
+// Safety check for environment variable to prevent crash during module initialization
+const getApiKey = () => {
+  try {
+    // Check if process is defined (avoids ReferenceError in some environments)
+    if (typeof process !== 'undefined' && process.env && process.env.API_KEY) {
+      return process.env.API_KEY;
+    }
+  } catch (e) {
+    // Ignore error
+  }
+  return 'MISSING_API_KEY'; // Fallback to prevent crash, API calls will fail gracefully
+};
+
+const ai = new GoogleGenAI({ apiKey: getApiKey() });
 
 export const parseSmartTask = async (input: string): Promise<{
   title: string;
@@ -10,6 +22,10 @@ export const parseSmartTask = async (input: string): Promise<{
   dueDate?: string;
   tags: string[];
 }> => {
+  if (getApiKey() === 'MISSING_API_KEY') {
+      console.warn("API Key is missing. AI features disabled.");
+      return { title: input, priority: Priority.None, tags: [] };
+  }
   try {
     const response = await ai.models.generateContent({
       model: 'gemini-3-flash-preview',
@@ -49,6 +65,7 @@ export const parseSmartTask = async (input: string): Promise<{
 };
 
 export const generateSubtasks = async (taskTitle: string): Promise<string[]> => {
+  if (getApiKey() === 'MISSING_API_KEY') return [];
   try {
     const response = await ai.models.generateContent({
       model: 'gemini-3-flash-preview',
@@ -77,6 +94,7 @@ export const parseImageTask = async (base64Data: string, mimeType: string): Prom
   description: string;
   tags: string[];
 }> => {
+  if (getApiKey() === 'MISSING_API_KEY') return { title: "New Task from Image", description: "", tags: [] };
   try {
     const response = await ai.models.generateContent({
       model: 'gemini-3-flash-preview',
@@ -114,6 +132,7 @@ export const parseVoiceTask = async (base64Data: string, mimeType: string): Prom
   priority: Priority;
   tags: string[];
 }> => {
+  if (getApiKey() === 'MISSING_API_KEY') return { title: "Voice Note", priority: Priority.None, tags: [] };
   try {
     const response = await ai.models.generateContent({
       model: 'gemini-2.5-flash-native-audio-preview-12-2025',
@@ -147,6 +166,7 @@ export const parseVoiceTask = async (base64Data: string, mimeType: string): Prom
 };
 
 export const transcribeAudio = async (base64Data: string, mimeType: string): Promise<string> => {
+  if (getApiKey() === 'MISSING_API_KEY') return "";
   try {
     const response = await ai.models.generateContent({
       model: 'gemini-2.5-flash-native-audio-preview-12-2025',
@@ -165,6 +185,7 @@ export const transcribeAudio = async (base64Data: string, mimeType: string): Pro
 };
 
 export const extractImageText = async (base64Data: string, mimeType: string): Promise<string> => {
+  if (getApiKey() === 'MISSING_API_KEY') return "";
   try {
     const response = await ai.models.generateContent({
       model: 'gemini-3-flash-preview',

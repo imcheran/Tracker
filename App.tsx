@@ -31,36 +31,69 @@ const App: React.FC = () => {
   // --- Sidebar State ---
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
 
-  // --- Data Initialization ---
-  const [lists, setLists] = useState<List[]>(() => loadFromStorage(STORAGE_KEYS.LISTS, [
-      { id: 'work', name: 'Work', color: '#3b82f6' },
-      { id: 'personal', name: 'Personal', color: '#10b981' }
-  ]));
+  // --- Data Initialization with Safety Checks ---
+  const [lists, setLists] = useState<List[]>(() => {
+      const loaded = loadFromStorage(STORAGE_KEYS.LISTS, []);
+      return Array.isArray(loaded) ? loaded : [
+        { id: 'work', name: 'Work', color: '#3b82f6' },
+        { id: 'personal', name: 'Personal', color: '#10b981' }
+      ];
+  });
 
-  const [tasks, setTasks] = useState<Task[]>(() => loadFromStorage(STORAGE_KEYS.TASKS, [
-    { 
-      id: '1', 
-      title: 'Welcome to TickTick Clone!', 
-      description: 'This is a sample task. Try clicking the checkbox.',
-      isCompleted: false, 
-      priority: Priority.High, 
-      listId: 'inbox', 
-      tags: ['welcome'], 
-      dueDate: new Date(),
-      isAllDay: false,
-      subtasks: [],
-      attachments: []
-    }
-  ]));
+  const [tasks, setTasks] = useState<Task[]>(() => {
+      const loaded = loadFromStorage(STORAGE_KEYS.TASKS, []);
+      const defaultTasks = [{ 
+        id: '1', 
+        title: 'Welcome to TickTick Clone!', 
+        description: 'This is a sample task. Try clicking the checkbox.',
+        isCompleted: false, 
+        priority: Priority.High, 
+        listId: 'inbox', 
+        tags: ['welcome'], 
+        dueDate: new Date(),
+        isAllDay: false,
+        subtasks: [],
+        attachments: []
+      }];
+      const raw = Array.isArray(loaded) ? loaded : defaultTasks;
+      // Sanitize data to prevent crashes
+      return raw.map((t: any) => ({
+          ...t,
+          tags: Array.isArray(t.tags) ? t.tags : [],
+          subtasks: Array.isArray(t.subtasks) ? t.subtasks : [],
+          attachments: Array.isArray(t.attachments) ? t.attachments : [],
+          dueDate: t.dueDate && !isNaN(new Date(t.dueDate).getTime()) ? new Date(t.dueDate) : undefined,
+          endDate: t.endDate && !isNaN(new Date(t.endDate).getTime()) ? new Date(t.endDate) : undefined,
+          reminder: t.reminder && !isNaN(new Date(t.reminder).getTime()) ? new Date(t.reminder) : undefined,
+      }));
+  });
 
-  const [habits, setHabits] = useState<Habit[]>(() => loadFromStorage(STORAGE_KEYS.HABITS, []));
+  const [habits, setHabits] = useState<Habit[]>(() => {
+      const loaded = loadFromStorage(STORAGE_KEYS.HABITS, []);
+      const raw = Array.isArray(loaded) ? loaded : [];
+      // Sanitize data
+      return raw.map((h: any) => ({
+          ...h,
+          history: h.history || {},
+          frequencyDays: Array.isArray(h.frequencyDays) ? h.frequencyDays : [],
+          reminders: Array.isArray(h.reminders) ? h.reminders : [],
+          startDate: h.startDate && !isNaN(new Date(h.startDate).getTime()) ? new Date(h.startDate) : undefined,
+          endDate: h.endDate && !isNaN(new Date(h.endDate).getTime()) ? new Date(h.endDate) : undefined,
+      }));
+  });
 
-  const [focusCategories, setFocusCategories] = useState<FocusCategory[]>(() => loadFromStorage(STORAGE_KEYS.FOCUS, [
-      { id: 'fc1', name: 'Work', icon: 'briefcase', color: '#3b82f6', mode: 'pomo', defaultDuration: 25 },
-      { id: 'fc2', name: 'Study', icon: 'book', color: '#f59e0b', mode: 'pomo', defaultDuration: 45 },
-  ]));
+  const [focusCategories, setFocusCategories] = useState<FocusCategory[]>(() => {
+      const loaded = loadFromStorage(STORAGE_KEYS.FOCUS, []);
+      return Array.isArray(loaded) ? loaded : [
+        { id: 'fc1', name: 'Work', icon: 'briefcase', color: '#3b82f6', mode: 'pomo', defaultDuration: 25 },
+        { id: 'fc2', name: 'Study', icon: 'book', color: '#f59e0b', mode: 'pomo', defaultDuration: 45 },
+      ];
+  });
 
-  const [focusSessions, setFocusSessions] = useState<FocusSession[]>(() => loadFromStorage(STORAGE_KEYS.FOCUS_SESSIONS, []));
+  const [focusSessions, setFocusSessions] = useState<FocusSession[]>(() => {
+      const loaded = loadFromStorage(STORAGE_KEYS.FOCUS_SESSIONS, []);
+      return Array.isArray(loaded) ? loaded : [];
+  });
 
   // --- Auth State ---
   const [user, setUser] = useState<any>(null);
@@ -111,7 +144,7 @@ const App: React.FC = () => {
                   triggerDate = new Date(task.dueDate);
               }
 
-              if (triggerDate && isSameMinute(now, triggerDate)) {
+              if (triggerDate && !isNaN(triggerDate.getTime()) && isSameMinute(now, triggerDate)) {
                   sendNotification(task.title, task.description || "It's time!");
                   playAlarmSound();
               }

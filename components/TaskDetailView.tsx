@@ -140,6 +140,7 @@ const TaskDetailView: React.FC<TaskDetailViewProps> = ({
   const handleDescBlur = () => handleSave({ description });
 
   useEffect(() => {
+    // Only update if current subtasks state is different from prop to avoid loop but ensure persistence
     if (JSON.stringify(subtasks) !== JSON.stringify(task.subtasks)) {
         onUpdateTask({ ...task, subtasks });
     }
@@ -795,7 +796,7 @@ const TaskDetailView: React.FC<TaskDetailViewProps> = ({
 
                                   <button 
                                      onClick={() => {
-                                         const newAtt = task.attachments.filter(a => a.id !== att.id);
+                                         const newAtt = (task.attachments || []).filter(a => a.id !== att.id);
                                          onUpdateTask({...task, attachments: newAtt});
                                      }}
                                      className="absolute top-2 right-2 bg-black/50 text-white rounded-full p-1 opacity-0 group-hover:opacity-100 transition-opacity"
@@ -858,7 +859,7 @@ const TaskDetailView: React.FC<TaskDetailViewProps> = ({
                       <div className="flex-1">
                           <div className="text-xs font-bold text-slate-400 uppercase tracking-wide">Tags</div>
                           <div className="flex gap-2 flex-wrap mt-1">
-                              {task.tags.length > 0 ? task.tags.map(t => (
+                              {(task.tags || []).length > 0 ? (task.tags || []).map(t => (
                                   <span key={t} className="text-xs bg-blue-100 text-blue-600 px-2 py-0.5 rounded font-medium">#{t}</span>
                               )) : <span className="text-sm text-slate-400">None</span>}
                           </div>
@@ -928,26 +929,23 @@ const TaskDetailView: React.FC<TaskDetailViewProps> = ({
       <div className="border-t border-black/5 p-3 bg-white/90 backdrop-blur-md pb-safe">
           <div className="flex items-center justify-between">
               <div className="flex gap-1">
-                 <button onClick={() => fileInputRef.current?.click()} className="p-3 rounded-xl hover:bg-slate-50 text-slate-500 relative">
-                    <ImageIcon size={20} />
-                    <input 
+                 <button onClick={() => fileInputRef.current?.click()} className="p-3 rounded-xl text-slate-500 hover:bg-black/5 transition-colors">
+                     <ImageIcon size={24} />
+                     <input 
                         type="file" 
                         ref={fileInputRef} 
                         className="hidden" 
                         accept="image/*" 
-                        onChange={handleFileUpload} 
+                        onChange={handleFileUpload}
                     />
                  </button>
-                 <button onClick={() => setShowLocationInput(!showLocationInput)} className="p-3 rounded-xl hover:bg-slate-50 text-slate-500">
-                    <MapPin size={20} />
+                 <button className="p-3 rounded-xl text-slate-500 hover:bg-black/5 transition-colors">
+                     <Mic size={24} />
                  </button>
               </div>
-              <button 
-                onClick={onClose}
-                className="bg-blue-600 text-white px-6 py-2.5 rounded-xl font-bold text-sm shadow-md hover:bg-blue-700 active:scale-95 transition-all"
-              >
-                  Done
-              </button>
+              <div className="flex items-center text-xs font-medium text-slate-400">
+                  {task.isNote ? "Edited just now" : "Created today"}
+              </div>
           </div>
       </div>
     </div>
