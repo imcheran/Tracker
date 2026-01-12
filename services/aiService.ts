@@ -116,7 +116,7 @@ export const parseVoiceTask = async (base64Data: string, mimeType: string): Prom
 }> => {
   try {
     const response = await ai.models.generateContent({
-      model: 'gemini-2.5-flash-native-audio-preview-09-2025',
+      model: 'gemini-2.5-flash-native-audio-preview-12-2025',
       contents: {
         parts: [
           { inlineData: { data: base64Data, mimeType } },
@@ -143,5 +143,41 @@ export const parseVoiceTask = async (base64Data: string, mimeType: string): Prom
   } catch (error) {
     console.error("AI Voice Task failed:", error);
     return { title: "Voice Task Error", priority: Priority.None, tags: [] };
+  }
+};
+
+export const transcribeAudio = async (base64Data: string, mimeType: string): Promise<string> => {
+  try {
+    const response = await ai.models.generateContent({
+      model: 'gemini-2.5-flash-native-audio-preview-12-2025',
+      contents: {
+        parts: [
+          { inlineData: { data: base64Data, mimeType } },
+          { text: "Please transcribe this audio accurately." }
+        ]
+      },
+    });
+    return response.text || "";
+  } catch (error) {
+    console.error("Transcription failed:", error);
+    return "";
+  }
+};
+
+export const extractImageText = async (base64Data: string, mimeType: string): Promise<string> => {
+  try {
+    const response = await ai.models.generateContent({
+      model: 'gemini-3-flash-preview',
+      contents: {
+        parts: [
+          { inlineData: { data: base64Data, mimeType } },
+          { text: "Extract all legible text from this image. Return only the text." }
+        ]
+      },
+    });
+    return response.text || "";
+  } catch (error) {
+    console.error("OCR failed:", error);
+    return "";
   }
 };

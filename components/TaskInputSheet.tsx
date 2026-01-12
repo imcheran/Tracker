@@ -2,7 +2,7 @@ import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { 
   Calendar, Flag, FolderInput, ArrowUp, X, Hash, Check, Sun, Moon, 
   CalendarDays, Bell, Repeat, Zap, ChevronLeft, ChevronRight, Clock,
-  Timer
+  Timer, Mic, Image as ImageIcon, Palette, Loader2, StopCircle
 } from 'lucide-react';
 import { Task, Priority, List } from '../types';
 import { 
@@ -11,6 +11,7 @@ import {
   setHours, setMinutes, isToday, addMinutes, isSameMonth, differenceInMinutes
 } from 'date-fns';
 import { parseSmartInput } from '../services/nlpService';
+import { transcribeAudio, extractImageText } from '../services/aiService';
 import { WheelPicker } from './WheelPicker';
 
 interface TaskInputSheetProps {
@@ -21,7 +22,9 @@ interface TaskInputSheetProps {
   initialConfig?: Partial<Task>;
 }
 
-type PickerView = 'none' | 'date' | 'priority' | 'list'; 
+type PickerView = 'none' | 'date' | 'priority' | 'list' | 'color'; 
+
+const NOTE_COLORS = ['#ffffff', '#f28b82', '#fbbc04', '#fff475', '#ccff90', '#a7ffeb', '#cbf0f8', '#aecbfa', '#d7aefb', '#fdcfe8', '#e6c9a8', '#e8eaed'];
 
 const TaskInputSheet: React.FC<TaskInputSheetProps> = ({ isOpen, onClose, onAddTask, lists, initialConfig }) => {
   const [title, setTitle] = useState('');
@@ -31,6 +34,17 @@ const TaskInputSheet: React.FC<TaskInputSheetProps> = ({ isOpen, onClose, onAddT
   const [priority, setPriority] = useState<Priority>(Priority.None);
   const [listId, setListId] = useState<string>('inbox');
   const [dueDate, setDueDate] = useState<Date | undefined>(undefined);
+  const [isNote, setIsNote] = useState(false);
+  const [noteColor, setNoteColor] = useState('#ffffff');
+  
+  // Attachments
+  const [attachments, setAttachments] = useState<Task['attachments']>([]);
+  
+  // Recording
+  const [isRecording, setIsRecording] = useState(false);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const chunksRef = useRef<Blob[]>([]);
+  const [isProcessingVoice, setIsProcessingVoice] = useState(false);
   
   // Time & Duration State
   const [startHour, setStartHour] = useState('09');
@@ -50,6 +64,7 @@ const TaskInputSheet: React.FC<TaskInputSheetProps> = ({ isOpen, onClose, onAddT
   const [calendarMonth, setCalendarMonth] = useState(new Date());
 
   const titleInputRef = useRef<HTMLInputElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const hours = Array.from({ length: 24 }, (_, i) => i.toString().padStart(2, '0'));
   const minutes = Array.from({ length: 12 }, (_, i) => (i * 5).toString().padStart(2, '0'));
@@ -61,12 +76,12 @@ const TaskInputSheet: React.FC<TaskInputSheetProps> = ({ isOpen, onClose, onAddT
       if (initialConfig) {
           if (initialConfig.listId) setListId(initialConfig.listId);
           if (initialConfig.priority !== undefined) setPriority(initialConfig.priority);
+          if (initialConfig.isNote) setIsNote(true);
           if (initialConfig.dueDate) {
               setDueDate(initialConfig.dueDate);
               if (!initialConfig.isAllDay) {
                   setStartHour(format(initialConfig.dueDate, 'HH'));
                   setStartMinute(format(initialConfig.dueDate, 'mm'));
-                  // Default end time to 1 hour later
                   const end = addMinutes(initialConfig.dueDate, 60);
                   setEndHour(format(end, 'HH'));
                   setEndMinute(format(end, 'mm'));
@@ -79,7 +94,6 @@ const TaskInputSheet: React.FC<TaskInputSheetProps> = ({ isOpen, onClose, onAddT
     }
   }, [isOpen, initialConfig]);
 
-  // Sync Start/End logic
   useEffect(() => {
       const start = parseInt(startHour) * 60 + parseInt(startMinute);
       const end = parseInt(endHour) * 60 + parseInt(endMinute);
@@ -112,6 +126,9 @@ const TaskInputSheet: React.FC<TaskInputSheetProps> = ({ isOpen, onClose, onAddT
       setPriority(Priority.None);
       setListId('inbox');
       setDueDate(undefined);
+      setIsNote(false);
+      setNoteColor('#ffffff');
+      setAttachments([]);
       
       const now = new Date();
       now.setMinutes(0);
@@ -149,7 +166,7 @@ const TaskInputSheet: React.FC<TaskInputSheetProps> = ({ isOpen, onClose, onAddT
 
   const handleAddTaskFn = () => {
       const finalTitle = parsedData ? parsedData.cleanTitle : title;
-      if (!finalTitle.trim()) return;
+      if (!finalTitle.trim() && attachments.length === 0) return;
 
       let finalDate = dueDate;
       let finalPriority = priority;
@@ -189,7 +206,7 @@ const TaskInputSheet: React.FC<TaskInputSheetProps> = ({ isOpen, onClose, onAddT
 
       const newTask: Task = {
           id: Date.now().toString(),
-          title: finalTitle,
+          title: finalTitle || "Untitled Note",
           description: description.trim(),
           isCompleted: false,
           priority: finalPriority,
@@ -200,7 +217,9 @@ const TaskInputSheet: React.FC<TaskInputSheetProps> = ({ isOpen, onClose, onAddT
           duration: duration,
           isAllDay: finalIsAllDay,
           subtasks: [],
-          attachments: [],
+          attachments: attachments,
+          isNote: isNote,
+          color: noteColor,
           reminder: reminder !== 'None' ? new Date() : undefined, 
           repeat: repeat !== 'None' ? repeat : undefined,
       };
@@ -230,6 +249,87 @@ const TaskInputSheet: React.FC<TaskInputSheetProps> = ({ isOpen, onClose, onAddT
   const insertHash = () => {
     setTitle(prev => prev + (prev.length > 0 && !prev.endsWith(' ') ? ' #' : '#'));
     titleInputRef.current?.focus();
+  };
+
+  // --- Voice Logic ---
+  const startRecording = async () => {
+      try {
+          const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          mediaRecorderRef.current = new MediaRecorder(stream);
+          chunksRef.current = [];
+          
+          mediaRecorderRef.current.ondataavailable = (e) => {
+              if (e.data.size > 0) chunksRef.current.push(e.data);
+          };
+          
+          mediaRecorderRef.current.onstop = async () => {
+              setIsProcessingVoice(true);
+              const blob = new Blob(chunksRef.current, { type: 'audio/webm' });
+              const reader = new FileReader();
+              reader.readAsDataURL(blob);
+              reader.onloadend = async () => {
+                  const base64Audio = (reader.result as string).split(',')[1];
+                  // Transcribe
+                  const transcription = await transcribeAudio(base64Audio, 'audio/webm');
+                  if (transcription) {
+                      setDescription(prev => prev + (prev ? '\n' : '') + transcription);
+                  }
+                  // Save attachment
+                  setAttachments(prev => [...prev, {
+                      id: Date.now().toString(),
+                      title: "Voice Note",
+                      type: 'voice',
+                      url: URL.createObjectURL(blob),
+                      text: transcription
+                  }]);
+                  setIsProcessingVoice(false);
+              };
+          };
+          
+          mediaRecorderRef.current.start();
+          setIsRecording(true);
+      } catch (e) {
+          console.error("Mic error", e);
+      }
+  };
+
+  const stopRecording = () => {
+      if (mediaRecorderRef.current && isRecording) {
+          mediaRecorderRef.current.stop();
+          setIsRecording(false);
+      }
+  };
+
+  // --- Image Logic ---
+  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+      const file = e.target.files?.[0];
+      if (file) {
+          const reader = new FileReader();
+          reader.onloadend = async () => {
+              const base64String = reader.result as string;
+              // Add attachment first
+              const attId = Date.now().toString();
+              const newAtt = {
+                  id: attId,
+                  title: file.name,
+                  type: 'image' as const,
+                  url: base64String
+              };
+              setAttachments(prev => [...prev, newAtt]);
+              
+              // Perform OCR in background
+              const cleanBase64 = base64String.split(',')[1];
+              const text = await extractImageText(cleanBase64, file.type);
+              
+              if (text) {
+                  // Update attachment with text
+                  setAttachments(prev => prev.map(a => a.id === attId ? { ...a, text } : a));
+                  // Optionally append to desc
+                  // setDescription(prev => prev + "\n" + text);
+              }
+          };
+          reader.readAsDataURL(file);
+      }
   };
 
   const allLists = [{ id: 'inbox', name: 'Inbox', color: '#3b82f6' }, ...lists];
@@ -442,12 +542,30 @@ const TaskInputSheet: React.FC<TaskInputSheetProps> = ({ isOpen, onClose, onAddT
       </div>
   );
 
+  const renderColorPicker = () => (
+      <div className="bg-slate-50 p-4 border-t border-slate-100 animate-in slide-in-from-bottom">
+          <div className="grid grid-cols-6 gap-3">
+              {NOTE_COLORS.map(color => (
+                  <button
+                      key={color}
+                      onClick={() => { setNoteColor(color); setActivePicker('none'); }}
+                      className={`w-10 h-10 rounded-full border-2 transition-all ${noteColor === color ? 'border-slate-600 scale-110' : 'border-slate-200'}`}
+                      style={{ backgroundColor: color }}
+                  />
+              ))}
+          </div>
+      </div>
+  );
+
   if (!isOpen) return null;
 
   return (
     <>
       <div className="fixed inset-0 z-40 bg-black/30 backdrop-blur-sm transition-opacity" onClick={onClose} />
-      <div className="fixed bottom-0 left-0 right-0 z-50 bg-white rounded-t-2xl shadow-2xl animate-android-bottom-sheet flex flex-col max-h-[85vh] overflow-hidden">
+      <div 
+        className="fixed bottom-0 left-0 right-0 z-50 bg-white rounded-t-2xl shadow-2xl animate-android-bottom-sheet flex flex-col max-h-[85vh] overflow-hidden"
+        style={{ backgroundColor: isNote ? noteColor : '#ffffff' }}
+      >
         
         {/* Input Area */}
         <div className="p-4 flex flex-col gap-3">
@@ -460,7 +578,7 @@ const TaskInputSheet: React.FC<TaskInputSheetProps> = ({ isOpen, onClose, onAddT
                      ref={titleInputRef}
                      value={title}
                      onChange={(e) => setTitle(e.target.value)}
-                     placeholder="What would you like to do?"
+                     placeholder={isNote ? "Title" : "What would you like to do?"}
                      className="w-full text-lg font-medium outline-none placeholder:text-slate-400 bg-transparent"
                      onKeyDown={(e) => {
                          if (e.key === 'Enter') handleAddTaskFn();
@@ -470,9 +588,23 @@ const TaskInputSheet: React.FC<TaskInputSheetProps> = ({ isOpen, onClose, onAddT
                  <textarea 
                      value={description}
                      onChange={(e) => setDescription(e.target.value)}
-                     placeholder="Description"
-                     className="w-full text-sm text-slate-500 outline-none placeholder:text-slate-300 bg-transparent resize-none h-6 mt-1"
+                     placeholder={isNote ? "Take a note..." : "Description"}
+                     className="w-full text-sm text-slate-500 outline-none placeholder:text-slate-300 bg-transparent resize-none h-6 mt-1 min-h-[40px]"
                  />
+                 
+                 {/* Attachment Preview */}
+                 {attachments.length > 0 && (
+                     <div className="flex gap-2 mt-2 overflow-x-auto pb-1">
+                         {attachments.map(att => (
+                             <div key={att.id} className="w-16 h-16 rounded-lg bg-slate-100 border border-slate-200 flex-shrink-0 overflow-hidden relative">
+                                 {att.type === 'image' && <img src={att.url} alt="prev" className="w-full h-full object-cover" />}
+                                 {att.type === 'voice' && <div className="w-full h-full flex items-center justify-center text-blue-500"><Mic size={20}/></div>}
+                                 {att.text && <div className="absolute bottom-0 right-0 bg-green-500 text-white text-[8px] px-1">OCR</div>}
+                             </div>
+                         ))}
+                     </div>
+                 )}
+                 {isProcessingVoice && <div className="text-xs text-blue-500 flex items-center gap-1 mt-1"><Loader2 size={12} className="animate-spin"/> Transcribing...</div>}
              </div>
           </div>
           
@@ -490,16 +622,48 @@ const TaskInputSheet: React.FC<TaskInputSheetProps> = ({ isOpen, onClose, onAddT
           {/* Quick Toolbar */}
           <div className="flex items-center justify-between mt-2 pl-1">
               <div className="flex items-center gap-1">
-                  {/* 1. CALENDAR ICON (Due Date) */}
-                  <button 
-                     onClick={() => togglePicker('date')} 
-                     className={`p-2 rounded-lg transition-colors ${activePicker === 'date' || dueDate ? 'text-orange-500 bg-orange-50' : 'text-slate-500 hover:bg-slate-100'}`}
-                  >
-                      <Calendar size={20} />
-                      {dueDate && <span className="text-xs font-bold ml-1">{format(dueDate, 'MMM d')}</span>}
-                  </button>
+                  {/* Note Toggle (Only available if launched as note?) or always allow switching */}
+                  {isNote && (
+                      <>
+                        <button 
+                            onClick={() => togglePicker('color')}
+                            className="p-2 rounded-lg text-slate-500 hover:bg-black/5"
+                        >
+                            <Palette size={20} />
+                        </button>
+                        <button 
+                            onClick={isRecording ? stopRecording : startRecording}
+                            className={`p-2 rounded-lg transition-colors ${isRecording ? 'text-red-500 animate-pulse bg-red-50' : 'text-slate-500 hover:bg-black/5'}`}
+                        >
+                            {isRecording ? <StopCircle size={20} /> : <Mic size={20} />}
+                        </button>
+                        <button 
+                            onClick={() => fileInputRef.current?.click()}
+                            className="p-2 rounded-lg text-slate-500 hover:bg-black/5"
+                        >
+                            <ImageIcon size={20} />
+                            <input 
+                                type="file" 
+                                ref={fileInputRef} 
+                                className="hidden" 
+                                accept="image/*" 
+                                onChange={handleFileUpload}
+                            />
+                        </button>
+                      </>
+                  )}
+
+                  {!isNote && (
+                      <button 
+                         onClick={() => togglePicker('date')} 
+                         className={`p-2 rounded-lg transition-colors ${activePicker === 'date' || dueDate ? 'text-orange-500 bg-orange-50' : 'text-slate-500 hover:bg-slate-100'}`}
+                      >
+                          <Calendar size={20} />
+                          {dueDate && <span className="text-xs font-bold ml-1">{format(dueDate, 'MMM d')}</span>}
+                      </button>
+                  )}
                   
-                  {/* 2. FLAG ICON (Priority) */}
+                  {/* Common Icons */}
                   <button 
                      onClick={() => togglePicker('priority')} 
                      className={`p-2 rounded-lg transition-colors ${activePicker === 'priority' || priority !== Priority.None ? 'bg-slate-100' : 'text-slate-500 hover:bg-slate-100'}`}
@@ -511,7 +675,6 @@ const TaskInputSheet: React.FC<TaskInputSheetProps> = ({ isOpen, onClose, onAddT
                       />
                   </button>
                   
-                  {/* 3. HASH ICON (Tags / "Ash") */}
                   <button 
                      onClick={insertHash}
                      className="p-2 rounded-lg text-slate-500 hover:bg-slate-100 transition-colors"
@@ -519,19 +682,20 @@ const TaskInputSheet: React.FC<TaskInputSheetProps> = ({ isOpen, onClose, onAddT
                       <Hash size={20} />
                   </button>
                   
-                  {/* 4. LIST SELECTOR (Folder Concept) */}
-                  <button 
-                     onClick={() => togglePicker('list')} 
-                     className={`p-2 rounded-lg transition-colors flex items-center gap-1 ${activePicker === 'list' ? 'bg-slate-100' : 'text-slate-500 hover:bg-slate-100'}`}
-                  >
-                      <div className="w-3 h-3 rounded-full" style={{ backgroundColor: currentList.color }} />
-                      <span className="text-xs font-bold text-slate-600 max-w-[80px] truncate">{currentList.name}</span>
-                  </button>
+                  {!isNote && (
+                      <button 
+                         onClick={() => togglePicker('list')} 
+                         className={`p-2 rounded-lg transition-colors flex items-center gap-1 ${activePicker === 'list' ? 'bg-slate-100' : 'text-slate-500 hover:bg-slate-100'}`}
+                      >
+                          <div className="w-3 h-3 rounded-full" style={{ backgroundColor: currentList.color }} />
+                          <span className="text-xs font-bold text-slate-600 max-w-[80px] truncate">{currentList.name}</span>
+                      </button>
+                  )}
               </div>
 
               <button 
                   onClick={handleAddTaskFn}
-                  disabled={!title && !parsedData}
+                  disabled={!title && attachments.length === 0}
                   className="p-2.5 rounded-full bg-blue-600 text-white disabled:bg-slate-200 disabled:text-slate-400 shadow-md transition-all active:scale-95"
               >
                   <ArrowUp size={20} strokeWidth={3} />
@@ -544,6 +708,7 @@ const TaskInputSheet: React.FC<TaskInputSheetProps> = ({ isOpen, onClose, onAddT
            {activePicker === 'date' && renderDatePicker()}
            {activePicker === 'priority' && renderPriorityPicker()}
            {activePicker === 'list' && renderListPicker()}
+           {activePicker === 'color' && renderColorPicker()}
         </div>
 
       </div>

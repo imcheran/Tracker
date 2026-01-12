@@ -1,4 +1,3 @@
-
 import React, { useState, useEffect, useRef } from 'react';
 import Sidebar from './components/Sidebar';
 import TaskView from './components/TaskView';
@@ -12,9 +11,9 @@ import TagsView from './components/TagsView';
 import { Task, Priority, ViewType, Habit, FocusCategory, List, AppSettings, FocusSession, Subtask } from './types';
 import { loadFromStorage, saveToStorage, STORAGE_KEYS } from './services/storageService';
 import { initFirebase, loginWithGoogle, logoutUser } from './services/firebaseService';
-import { fetchCalendarEvents, createCalendarEvent, updateCalendarEvent } from './services/googleCalendarService';
+import { createCalendarEvent, updateCalendarEvent } from './services/googleCalendarService';
 import { requestNotificationPermission, sendNotification, playAlarmSound } from './services/notificationService';
-import { X, LogOut, RefreshCw, AlertCircle } from 'lucide-react';
+import { X, LogOut, WifiOff, Settings } from 'lucide-react';
 import { isSameMinute } from 'date-fns';
 
 const App: React.FC = () => {
@@ -25,6 +24,9 @@ const App: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [showSettings, setShowSettings] = useState(false);
   const [settings, setSettings] = useState<AppSettings>(() => loadFromStorage(STORAGE_KEYS.SETTINGS, {}));
+  
+  // --- Network State ---
+  const [isOnline, setIsOnline] = useState(navigator.onLine);
   
   // --- Sidebar State ---
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
@@ -64,7 +66,6 @@ const App: React.FC = () => {
   const [user, setUser] = useState<any>(null);
   const [accessToken, setAccessToken] = useState<string | null>(() => loadFromStorage(STORAGE_KEYS.TOKEN, null));
   const [isFirebaseReady, setIsFirebaseReady] = useState(false);
-  const [isSyncing, setIsSyncing] = useState(false);
 
   // --- Persistence Effects ---
   useEffect(() => saveToStorage(STORAGE_KEYS.TASKS, tasks), [tasks]);
@@ -75,16 +76,26 @@ const App: React.FC = () => {
   useEffect(() => saveToStorage(STORAGE_KEYS.SETTINGS, settings), [settings]);
   useEffect(() => saveToStorage(STORAGE_KEYS.TOKEN, accessToken), [accessToken]);
 
+  // --- Online/Offline Listener ---
+  useEffect(() => {
+    const handleOnline = () => setIsOnline(true);
+    const handleOffline = () => setIsOnline(false);
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, []);
+
   // --- Firebase Init ---
   useEffect(() => {
-      // Basic init
       const success = initFirebase();
       setIsFirebaseReady(success);
   }, []);
 
   // --- Notification & Alarm System ---
   useEffect(() => {
-      // Request permission on mount
       requestNotificationPermission();
 
       const checkReminders = () => {
@@ -92,7 +103,6 @@ const App: React.FC = () => {
           tasks.forEach(task => {
               if (task.isCompleted || task.isDeleted) return;
 
-              // Check specific reminder time OR due date time if not all day
               let triggerDate: Date | undefined;
               
               if (task.reminder) {
@@ -102,7 +112,6 @@ const App: React.FC = () => {
               }
 
               if (triggerDate && isSameMinute(now, triggerDate)) {
-                  // Trigger Alarm
                   sendNotification(task.title, task.description || "It's time!");
                   playAlarmSound();
               }
@@ -141,19 +150,16 @@ const App: React.FC = () => {
   };
 
   const handleAddTask = async (task: Task) => {
-      // Optimistic update
       setTasks(prev => [task, ...prev]);
       
-      if (accessToken) {
+      if (accessToken && isOnline) {
           try {
               const gcalEvent = await createCalendarEvent(accessToken, task);
-              // Update local task with GCal ID to establish link
               if (gcalEvent && gcalEvent.id) {
                   setTasks(prev => prev.map(t => t.id === task.id ? { ...t, externalId: gcalEvent.id } : t));
               }
           } catch (e) {
               console.error("Failed to sync to GCal", e);
-              sendNotification("Sync Failed", "Could not save task to Google Calendar. Check connection.");
           }
       }
   };
@@ -161,8 +167,7 @@ const App: React.FC = () => {
   const handleUpdateTask = async (updatedTask: Task) => {
     setTasks(tasks.map(t => t.id === updatedTask.id ? updatedTask : t));
     
-    // Sync update to GCal if linked
-    if (accessToken && updatedTask.externalId) {
+    if (accessToken && updatedTask.externalId && isOnline) {
         try {
             await updateCalendarEvent(accessToken, updatedTask);
         } catch (e) {
@@ -187,7 +192,6 @@ const App: React.FC = () => {
       
       if (!childTask || !parentTask) return;
 
-      // Create new subtask from the child task
       const newSubtask: Subtask = {
           id: childTask.id,
           title: childTask.title,
@@ -198,19 +202,16 @@ const App: React.FC = () => {
           tags: childTask.tags
       };
 
-      // Update parent with new subtask
       const updatedParent = {
           ...parentTask,
           subtasks: [...(parentTask.subtasks || []), newSubtask]
       };
 
-      // Remove child from main list and update parent
       setTasks(prev => prev
           .filter(t => t.id !== childTaskId)
           .map(t => t.id === parentTaskId ? updatedParent : t)
       );
       
-      // Close detail view
       setSelectedTaskId(null);
   };
 
@@ -258,45 +259,46 @@ const App: React.FC = () => {
       }));
   };
 
+  const handleUpdateHabit = (updatedHabit: Habit) => {
+      setHabits(habits.map(h => h.id === updatedHabit.id ? updatedHabit : h));
+  };
+
   const handleAddHabit = (habit: Habit) => {
-      if (habits.find(h => h.id === habit.id)) {
-          setHabits(habits.map(h => h.id === habit.id ? habit : h));
-      } else {
-          setHabits([...habits, habit]);
-      }
+      setHabits([...habits, habit]);
   };
 
   const handleDeleteHabit = (habitId: string) => {
-      setHabits(habits.filter(h => h.id !== habitId));
+      setHabits(habits.map(h => h.id === habitId ? { ...h, isArchived: true } : h));
   };
 
-  const handleAddList = (name: string, color: string) => {
-      const newList: List = {
-          id: Date.now().toString(),
-          name,
-          color
-      };
-      setLists([...lists, newList]);
-  };
-
-  const handleDeleteList = (listId: string) => {
-      setLists(lists.filter(l => l.id !== listId));
-      // Move tasks in this list to inbox to avoid data loss.
-      setTasks(tasks.map(t => t.listId === listId ? { ...t, listId: 'inbox' } : t));
-      if (currentView === listId) setCurrentView(ViewType.Inbox);
+  const handleAddCategory = (category: FocusCategory) => {
+      setFocusCategories([...focusCategories, category]);
   };
 
   const handleSearch = (query: string) => {
       setSearchQuery(query);
+      if (query) setCurrentView(ViewType.Search);
   };
 
-  const handleLogin = async () => {
+  const handleAddList = (name: string, color: string) => {
+      const newList: List = { id: Date.now().toString(), name, color };
+      setLists([...lists, newList]);
+  };
+
+  const handleDeleteList = (id: string) => {
+      setLists(lists.filter(l => l.id !== id));
+      setTasks(tasks.map(t => t.listId === id ? { ...t, listId: 'inbox' } : t));
+      if (currentView === id) setCurrentView(ViewType.Inbox);
+  };
+
+  const handleGoogleAuth = async () => {
+    if (!isOnline) return;
     try {
-      const { user, accessToken } = await loginWithGoogle();
-      setUser(user);
-      setAccessToken(accessToken);
+        const result = await loginWithGoogle();
+        setUser(result.user);
+        setAccessToken(result.accessToken);
     } catch (e) {
-      console.error(e);
+        console.error("Login failed", e);
     }
   };
 
@@ -304,217 +306,186 @@ const App: React.FC = () => {
       await logoutUser();
       setUser(null);
       setAccessToken(null);
+      setShowSettings(false);
   };
 
-  // --- Render Content Logic ---
-  const renderContent = () => {
-    if (currentView === ViewType.Habits) {
-        return (
-            <HabitView 
-                habits={habits}
-                onToggleHabit={handleToggleHabit}
-                onAddHabit={handleAddHabit}
-                onUpdateHabit={handleAddHabit}
-                onDeleteHabit={handleDeleteHabit}
-                onMenuClick={() => setIsSidebarOpen(true)}
-                onOpenStats={() => setCurrentView(ViewType.HabitStats)}
-            />
-        );
-    }
+  // --- Render Logic ---
+  const renderMainContent = () => {
+      if (currentView === ViewType.Habits) {
+           return <HabitView 
+              habits={habits}
+              onToggleHabit={handleToggleHabit}
+              onUpdateHabit={handleUpdateHabit}
+              onAddHabit={handleAddHabit}
+              onDeleteHabit={handleDeleteHabit}
+              onMenuClick={() => setIsSidebarOpen(true)}
+              onOpenStats={() => setCurrentView(ViewType.HabitStats)}
+           />;
+      }
+      if (currentView === ViewType.HabitStats) {
+          return <HabitStatsView habits={habits} onClose={() => setCurrentView(ViewType.Habits)} />;
+      }
+      if (currentView === ViewType.Focus) {
+          return <FocusView 
+              categories={focusCategories} 
+              onAddCategory={handleAddCategory}
+              activeTask={focusTaskId ? tasks.find(t => t.id === focusTaskId) : undefined}
+              onFocusComplete={handleFocusComplete}
+              onMenuClick={() => setIsSidebarOpen(true)}
+              focusSessions={focusSessions}
+          />;
+      }
+      if (currentView === ViewType.Matrix) {
+          return <MatrixView 
+              tasks={tasks} 
+              lists={lists} 
+              onMenuClick={() => setIsSidebarOpen(true)}
+              onUpdateTask={handleUpdateTask}
+              onAddTask={handleAddTask}
+          />;
+      }
+      if (currentView === ViewType.Calendar) {
+          return <CalendarView 
+              tasks={tasks} 
+              lists={lists}
+              habits={habits}
+              accessToken={accessToken}
+              onToggleTask={handleToggleTask} 
+              onSelectTask={setSelectedTaskId}
+              onUpdateTask={handleUpdateTask}
+              onMenuClick={() => setIsSidebarOpen(true)}
+              onConnectGCal={handleGoogleAuth}
+              onTokenExpired={() => setAccessToken(null)}
+          />;
+      }
+      if (currentView === ViewType.Kanban) {
+          return <KanbanView 
+              tasks={tasks} 
+              lists={lists}
+              onToggleTask={handleToggleTask}
+              onSelectTask={setSelectedTaskId}
+              onMenuClick={() => setIsSidebarOpen(true)}
+              onAddTask={handleAddTask}
+          />;
+      }
+      if (currentView === ViewType.Tags) {
+          return <TagsView 
+              tasks={tasks}
+              onToggleTask={handleToggleTask}
+              onSelectTask={setSelectedTaskId}
+              onMenuClick={() => setIsSidebarOpen(true)}
+          />;
+      }
 
-    if (currentView === ViewType.HabitStats) {
-        return (
-            <HabitStatsView 
-                habits={habits}
-                onClose={() => setCurrentView(ViewType.Habits)}
-            />
-        );
-    }
-
-    if (currentView === ViewType.Focus) {
-        return (
-            <FocusView 
-                categories={focusCategories}
-                onAddCategory={(cat) => setFocusCategories([...focusCategories, cat])}
-                activeTask={focusTaskId ? tasks.find(t => t.id === focusTaskId) : undefined}
-                onFocusComplete={handleFocusComplete}
-                onMenuClick={() => setIsSidebarOpen(true)}
-                focusSessions={focusSessions}
-            />
-        );
-    }
-    
-    if (currentView === ViewType.Matrix) {
-        return (
-            <MatrixView 
-                tasks={tasks}
-                lists={lists}
-                onMenuClick={() => setIsSidebarOpen(true)}
-                onUpdateTask={handleUpdateTask}
-                onAddTask={handleAddTask}
-            />
-        );
-    }
-
-    if (currentView === ViewType.Calendar) {
-        return (
-            <CalendarView 
-                tasks={tasks}
-                lists={lists}
-                habits={habits}
-                accessToken={accessToken}
-                onToggleTask={handleToggleTask}
-                onSelectTask={setSelectedTaskId}
-                onUpdateTask={handleUpdateTask}
-                onMenuClick={() => setIsSidebarOpen(true)}
-                onConnectGCal={handleLogin}
-                onTokenExpired={handleLogout}
-            />
-        );
-    }
-
-    if (currentView === ViewType.Kanban) {
-        return (
-            <KanbanView 
-                tasks={tasks}
-                lists={lists}
-                onToggleTask={handleToggleTask}
-                onSelectTask={setSelectedTaskId}
-                onMenuClick={() => setIsSidebarOpen(true)}
-                onAddTask={handleAddTask}
-            />
-        );
-    }
-
-    if (currentView === ViewType.Tags) {
-        return (
-            <TagsView 
-                tasks={tasks}
-                onToggleTask={handleToggleTask}
-                onSelectTask={setSelectedTaskId}
-                onMenuClick={() => setIsSidebarOpen(true)}
-            />
-        );
-    }
-
-    return (
-        <TaskView 
-            tasks={tasks}
-            lists={lists}
-            viewType={currentView}
-            searchQuery={searchQuery}
-            onToggleTask={handleToggleTask}
-            onAddTask={handleAddTask}
-            onUpdateTask={handleUpdateTask}
-            onSelectTask={setSelectedTaskId}
-            onDeleteTask={handleDeleteTask}
-            onMenuClick={() => setIsSidebarOpen(true)}
-        />
-    );
+      return <TaskView 
+          tasks={tasks} 
+          lists={lists} 
+          viewType={currentView} 
+          searchQuery={searchQuery}
+          onToggleTask={handleToggleTask}
+          onAddTask={handleAddTask}
+          onUpdateTask={handleUpdateTask}
+          onSelectTask={setSelectedTaskId}
+          onDeleteTask={currentView === ViewType.Trash ? handlePermanentDeleteTask : handleDeleteTask}
+          onMenuClick={() => setIsSidebarOpen(true)}
+      />;
   };
 
   return (
-    <div className="flex h-screen bg-white">
-      {/* Sidebar */}
-      <Sidebar 
-          currentView={currentView as ViewType} 
-          onChangeView={(view) => {
-              setCurrentView(view);
-              if (view !== ViewType.Search) {
-                  setSearchQuery('');
-              }
-          }}
-          lists={lists}
-          isOpen={isSidebarOpen}
-          onClose={() => setIsSidebarOpen(false)}
-          onAddList={handleAddList}
-          onDeleteList={handleDeleteList}
-          onOpenSettings={() => setShowSettings(true)}
-          onSearch={handleSearch}
-      />
-
-      {/* Main Content Area */}
-      <div className="flex-1 flex flex-col h-full overflow-hidden relative">
-          {renderContent()}
-      </div>
-
-      {/* Task Detail Panel (Slide Over) */}
-      {selectedTaskId && (
-          <div className="absolute inset-0 z-40 bg-white md:bg-black/20 flex justify-end animate-in slide-in-from-right duration-200">
-              <div 
-                  className="absolute inset-0 md:hidden bg-black/20" 
-                  onClick={() => setSelectedTaskId(null)}
-              />
-              <div className="w-full md:w-[480px] h-full bg-white shadow-2xl relative flex flex-col md:rounded-l-2xl overflow-hidden">
-                  {(() => {
-                      const task = tasks.find(t => t.id === selectedTaskId);
-                      if (!task) return null;
-                      return (
-                          <TaskDetailView 
-                              task={task}
-                              lists={lists}
-                              tasks={tasks}
-                              onClose={() => setSelectedTaskId(null)}
-                              onUpdateTask={handleUpdateTask}
-                              onDeleteTask={handleDeleteTask}
-                              onStartFocus={handleStartFocus}
-                              onPermanentDelete={handlePermanentDeleteTask}
-                              onLinkTask={handleLinkTask}
-                          />
-                      );
-                  })()}
-              </div>
-          </div>
+    <div className="flex h-screen bg-slate-50 text-slate-900 overflow-hidden font-sans selection:bg-blue-100 selection:text-blue-700">
+      {/* Offline Banner */}
+      {!isOnline && (
+        <div className="fixed top-0 left-0 right-0 z-[100] bg-slate-800 text-white text-xs py-1.5 px-4 text-center font-bold flex items-center justify-center gap-2 shadow-md">
+            <WifiOff size={12} />
+            <span>You are offline. Changes will be saved locally.</span>
+        </div>
       )}
 
-      {/* Settings Modal (Simplified) */}
+      {/* Settings Modal - Redesigned */}
       {showSettings && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-              <div className="bg-white w-full max-w-md rounded-2xl p-6 shadow-2xl animate-in zoom-in-95">
-                  <div className="flex justify-between items-center mb-6">
-                      <h2 className="text-xl font-bold text-slate-800">Account & Settings</h2>
-                      <button onClick={() => setShowSettings(false)} className="p-2 hover:bg-slate-100 rounded-full text-slate-400">
-                          <X size={20} />
-                      </button>
+          <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-6" onClick={() => setShowSettings(false)}>
+              <div className="bg-white rounded-3xl w-full max-w-md overflow-hidden animate-in zoom-in-95 shadow-2xl" onClick={e => e.stopPropagation()}>
+                  <div className="p-6 border-b border-slate-100 flex justify-between items-center bg-slate-50/50">
+                      <h3 className="font-bold text-xl text-slate-800 flex items-center gap-2"><Settings className="text-blue-500" /> Settings</h3>
+                      <button onClick={() => setShowSettings(false)} className="p-2 hover:bg-slate-200 rounded-full text-slate-400 transition-colors"><X size={20}/></button>
                   </div>
-                  
-                  <div className="space-y-6">
-                      <div className="bg-slate-50 p-4 rounded-xl flex items-center gap-4">
+                  <div className="p-6 space-y-6">
+                      <div className="bg-white border border-slate-100 p-5 rounded-2xl flex items-center gap-4 shadow-sm">
                           {user ? (
-                              <>
-                                  <img src={user.photoURL} className="w-12 h-12 rounded-full" />
-                                  <div className="flex-1">
-                                      <div className="font-bold text-slate-800">{user.displayName}</div>
-                                      <div className="text-xs text-slate-500">{user.email}</div>
-                                  </div>
-                                  <button onClick={handleLogout} className="text-slate-500 hover:text-red-500 p-2">
-                                      <LogOut size={20} />
-                                  </button>
-                              </>
+                             <>
+                                <img src={user.photoURL || 'https://via.placeholder.com/40'} className="w-12 h-12 rounded-full border-2 border-white shadow-md" alt="User" />
+                                <div className="flex-1 overflow-hidden">
+                                    <div className="font-bold text-lg text-slate-800 truncate">{user.displayName}</div>
+                                    <div className="text-xs text-slate-500 truncate font-medium">{user.email}</div>
+                                </div>
+                                <button onClick={handleLogout} className="p-2.5 bg-red-50 text-red-500 rounded-xl hover:bg-red-100 transition-colors"><LogOut size={18}/></button>
+                             </>
                           ) : (
                               <div className="flex-1 text-center py-2">
-                                  <p className="text-sm text-slate-500 mb-3">Sign in to sync with Google Calendar</p>
-                                  <button onClick={handleLogin} className="bg-white border border-slate-200 text-slate-700 font-bold py-2 px-4 rounded-xl shadow-sm hover:bg-slate-50 transition-colors">
-                                      Sign in with Google
+                                  <p className="text-sm font-medium text-slate-500 mb-4">Sign in to sync your tasks</p>
+                                  <button 
+                                    onClick={handleGoogleAuth}
+                                    disabled={!isOnline}
+                                    className="bg-slate-900 text-white px-6 py-3 rounded-xl font-bold text-sm shadow-lg hover:bg-slate-800 transition-all active:scale-95 flex items-center justify-center gap-2 w-full disabled:opacity-50"
+                                  >
+                                      <img src="https://www.google.com/favicon.ico" className="w-4 h-4" alt="G" />
+                                      Continue with Google
                                   </button>
                               </div>
                           )}
                       </div>
                       
-                      {/* Placeholder for other settings */}
-                      <div className="space-y-2">
-                          <h3 className="text-sm font-bold text-slate-400 uppercase">General</h3>
-                          <div className="p-3 bg-white border border-slate-100 rounded-xl text-slate-600 flex justify-between cursor-pointer hover:bg-slate-50">
-                              <span>Theme</span>
-                              <span className="text-blue-500 font-medium">System</span>
+                      <div className="space-y-3">
+                          <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider px-1">Preferences</h4>
+                          <div className="bg-slate-50 p-4 rounded-xl flex justify-between items-center cursor-pointer hover:bg-slate-100 transition-colors">
+                              <span className="font-medium text-slate-700">Theme</span>
+                              <span className="text-sm font-bold text-blue-600">Light</span>
                           </div>
-                           <div className="p-3 bg-white border border-slate-100 rounded-xl text-slate-600 flex justify-between cursor-pointer hover:bg-slate-50">
-                              <span>Smart Parsing</span>
-                              <span className="text-blue-500 font-medium">On</span>
+                          <div className="bg-slate-50 p-4 rounded-xl flex justify-between items-center cursor-pointer hover:bg-slate-100 transition-colors">
+                              <span className="font-medium text-slate-700">Smart Date Parsing</span>
+                              <div className="w-10 h-6 bg-blue-500 rounded-full relative"><div className="absolute right-1 top-1 w-4 h-4 bg-white rounded-full shadow-sm"></div></div>
                           </div>
+                      </div>
+
+                      <div className="text-center pt-2">
+                          <p className="text-xs font-medium text-slate-300">Version 2.0.0 • Premium Edition</p>
                       </div>
                   </div>
               </div>
+          </div>
+      )}
+
+      <Sidebar 
+          currentView={currentView as any} 
+          onChangeView={(v) => { setCurrentView(v); setIsSidebarOpen(false); }}
+          lists={lists}
+          onOpenSettings={() => setShowSettings(true)}
+          isOpen={isSidebarOpen}
+          onClose={() => setIsSidebarOpen(false)}
+          onAddList={handleAddList}
+          onDeleteList={handleDeleteList}
+          onSearch={handleSearch}
+      />
+
+      {renderMainContent()}
+
+      {selectedTaskId && (
+          <div className="fixed inset-0 z-40 bg-slate-900/20 backdrop-blur-sm flex justify-end">
+             <div className="w-full md:w-[480px] bg-white h-full shadow-2xl animate-in slide-in-from-right duration-300 md:rounded-l-3xl overflow-hidden border-l border-white/20">
+                 {tasks.find(t => t.id === selectedTaskId) ? (
+                     <TaskDetailView 
+                        task={tasks.find(t => t.id === selectedTaskId)!}
+                        lists={lists}
+                        tasks={tasks}
+                        onClose={() => setSelectedTaskId(null)}
+                        onUpdateTask={handleUpdateTask}
+                        onDeleteTask={currentView === ViewType.Trash ? handlePermanentDeleteTask : handleDeleteTask}
+                        onStartFocus={handleStartFocus}
+                        onPermanentDelete={handlePermanentDeleteTask}
+                        onLinkTask={handleLinkTask}
+                     />
+                 ) : null}
+             </div>
           </div>
       )}
     </div>

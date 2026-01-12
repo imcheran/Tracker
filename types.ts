@@ -19,6 +19,7 @@ export enum ViewType {
   Completed = 'completed',
   Trash = 'trash',
   Search = 'search',
+  Notes = 'notes',
   All = 'all'
 }
 
@@ -51,7 +52,7 @@ export interface Task {
   duration?: number; // in minutes
   isAllDay?: boolean;
   subtasks: Subtask[];
-  attachments: { id: string; title: string; type: 'image' | 'file'; url: string }[];
+  attachments: { id: string; title: string; type: 'image' | 'file' | 'voice' | 'drawing'; url: string; text?: string }[];
   isNote?: boolean;
   isDeleted?: boolean;
   reminder?: Date;
@@ -61,6 +62,7 @@ export interface Task {
   isWontDo?: boolean;
   repeat?: string;
   location?: TaskLocation;
+  color?: string; // Background color for notes
 }
 
 export interface List {

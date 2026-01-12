@@ -34,7 +34,10 @@ import {
   Image as ImageIcon,
   Sparkles,
   Loader2,
-  CornerDownRight
+  CornerDownRight,
+  Palette,
+  Mic,
+  PlayCircle
 } from 'lucide-react';
 import { 
     format, isBefore, startOfDay, addDays, nextMonday, 
@@ -57,6 +60,8 @@ interface TaskDetailViewProps {
   onLinkTask?: (childId: string, parentId: string) => void;
 }
 
+const NOTE_COLORS = ['#ffffff', '#f28b82', '#fbbc04', '#fff475', '#ccff90', '#a7ffeb', '#cbf0f8', '#aecbfa', '#d7aefb', '#fdcfe8', '#e6c9a8', '#e8eaed'];
+
 const TaskDetailView: React.FC<TaskDetailViewProps> = ({ 
     task, lists, tasks = [], onClose, onUpdateTask, onDeleteTask, onStartFocus, onPermanentDelete, onLinkTask 
 }) => {
@@ -65,6 +70,7 @@ const TaskDetailView: React.FC<TaskDetailViewProps> = ({
   const [priority, setPriority] = useState(task.priority);
   const [dueDate, setDueDate] = useState<Date | undefined>(task.dueDate);
   const [subtasks, setSubtasks] = useState<Subtask[]>(task.subtasks || []);
+  const [noteColor, setNoteColor] = useState(task.color || '#ffffff');
   
   // Subtask Editing State
   const [editingSubtaskId, setEditingSubtaskId] = useState<string | null>(null);
@@ -110,6 +116,7 @@ const TaskDetailView: React.FC<TaskDetailViewProps> = ({
     setDescription(task.description || '');
     setPriority(task.priority);
     setDueDate(task.dueDate);
+    setNoteColor(task.color || '#ffffff');
     if (JSON.stringify(task.subtasks) !== JSON.stringify(subtasks)) {
          setSubtasks(task.subtasks || []);
     }
@@ -124,6 +131,7 @@ const TaskDetailView: React.FC<TaskDetailViewProps> = ({
       priority,
       dueDate,
       subtasks,
+      color: noteColor,
       ...updatedFields
     });
   };
@@ -250,9 +258,6 @@ const TaskDetailView: React.FC<TaskDetailViewProps> = ({
       
       if (isSubtask) {
           setSubtaskDueDate(newDate);
-          // Keep picker open to switch tabs if needed, or close? 
-          // Usually close if clicking date in day view.
-          // setActiveSubtaskPicker('none'); 
       } else {
           setDueDate(newDate);
           onUpdateTask({ ...task, dueDate: newDate });
@@ -539,21 +544,21 @@ const TaskDetailView: React.FC<TaskDetailViewProps> = ({
   );
 
   return (
-    <div className="h-full flex flex-col bg-white relative">
+    <div className="h-full flex flex-col relative transition-colors duration-300" style={{ backgroundColor: noteColor }}>
       {/* 1. Header */}
-      <div className="h-16 flex items-center justify-between px-4 border-b border-slate-100 shrink-0 safe-pt">
+      <div className="h-16 flex items-center justify-between px-4 border-b border-black/5 shrink-0 safe-pt">
          <div className="flex items-center gap-4">
-             <div className="flex items-center gap-2 bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-100">
+             <div className="flex items-center gap-2 bg-white/50 px-3 py-1.5 rounded-lg border border-black/5 backdrop-blur-sm">
                  <div className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: currentList?.color || '#ccc' }} />
                  <span className="text-sm font-medium text-slate-700">{currentList?.name || 'Inbox'}</span>
              </div>
          </div>
          <div className="flex items-center gap-2">
              {task.isPinned && <Pin size={20} className="text-blue-500 mr-2 rotate-45" fill="currentColor" />}
-             <button onClick={() => setShowOptions(!showOptions)} className={`p-2 rounded-full transition-colors relative ${showOptions ? 'bg-slate-100 text-slate-800' : 'text-slate-400 hover:bg-slate-50'}`}>
+             <button onClick={() => setShowOptions(!showOptions)} className={`p-2 rounded-full transition-colors relative ${showOptions ? 'bg-black/10 text-slate-800' : 'text-slate-500 hover:bg-black/5'}`}>
                  <MoreVertical size={22} />
              </button>
-             <button onClick={onClose} className="p-2 text-slate-400 hover:bg-slate-50 rounded-full transition-colors">
+             <button onClick={onClose} className="p-2 text-slate-500 hover:bg-black/5 rounded-full transition-colors">
                  <X size={24} />
              </button>
          </div>
@@ -566,6 +571,22 @@ const TaskDetailView: React.FC<TaskDetailViewProps> = ({
                   <div className="flex justify-center mb-4">
                       <div className="w-12 h-1.5 bg-slate-200 rounded-full"></div>
                   </div>
+                  
+                  {/* Color Picker for Note */}
+                  {task.isNote && (
+                      <div className="mb-6 overflow-x-auto pb-2">
+                          <div className="flex gap-3">
+                              {NOTE_COLORS.map(c => (
+                                  <button 
+                                    key={c} 
+                                    onClick={() => { setNoteColor(c); handleSave({ color: c }); }}
+                                    className={`w-10 h-10 rounded-full border-2 shrink-0 ${noteColor === c ? 'border-slate-500 scale-110' : 'border-slate-200'}`}
+                                    style={{ backgroundColor: c }}
+                                  />
+                              ))}
+                          </div>
+                      </div>
+                  )}
                   
                   {/* Top Row Icons */}
                   <div className="grid grid-cols-4 gap-2 mb-6 border-b border-slate-100 pb-6">
@@ -633,21 +654,6 @@ const TaskDetailView: React.FC<TaskDetailViewProps> = ({
                       <button onClick={() => { handleSave({ isNote: !task.isNote }); setShowOptions(false); }} className="w-full flex items-center gap-4 p-3 rounded-xl hover:bg-slate-50">
                           <FileText size={20} className="text-slate-500" />
                           <span className="font-medium text-slate-700">{task.isNote ? "Convert to Task" : "Convert to Note"}</span>
-                      </button>
-                      
-                      <button className="w-full flex items-center gap-4 p-3 rounded-xl hover:bg-slate-50">
-                          <Paperclip size={20} className="text-slate-500" />
-                          <span className="font-medium text-slate-700">Attachment</span>
-                      </button>
-                      
-                      <button className="w-full flex items-center gap-4 p-3 rounded-xl hover:bg-slate-50">
-                          <Tag size={20} className="text-slate-500" />
-                          <span className="font-medium text-slate-700">Tags</span>
-                      </button>
-                      
-                      <button className="w-full flex items-center gap-4 p-3 rounded-xl hover:bg-slate-50">
-                          <Activity size={20} className="text-slate-500" />
-                          <span className="font-medium text-slate-700">Task Activities</span>
                       </button>
                   </div>
                   
@@ -734,9 +740,9 @@ const TaskDetailView: React.FC<TaskDetailViewProps> = ({
                           value={title}
                           onChange={(e) => setTitle(e.target.value)}
                           onBlur={handleTitleBlur}
-                          placeholder="Task Title"
+                          placeholder="Title"
                           rows={1}
-                          className={`w-full text-xl font-bold bg-transparent border-none outline-none resize-none placeholder-slate-300 ${task.isCompleted ? 'line-through text-slate-400' : 'text-slate-900'}`}
+                          className={`w-full text-xl font-bold bg-transparent border-none outline-none resize-none placeholder-slate-400/70 ${task.isCompleted ? 'line-through text-slate-400' : 'text-slate-900'}`}
                           style={{ minHeight: '32px', height: 'auto' }}
                           onInput={(e) => {
                               const target = e.target as HTMLTextAreaElement;
@@ -753,30 +759,48 @@ const TaskDetailView: React.FC<TaskDetailViewProps> = ({
                       value={description}
                       onChange={(e) => setDescription(e.target.value)}
                       onBlur={handleDescBlur}
-                      placeholder="Add details, notes, or links..."
-                      className="w-full text-base text-slate-600 bg-transparent border-none outline-none resize-none placeholder-slate-400 min-h-[80px]"
+                      placeholder="Add details..."
+                      className="w-full text-base text-slate-700 bg-transparent border-none outline-none resize-none placeholder-slate-400/70 min-h-[80px]"
                   />
                   
-                  {/* Attachments Preview */}
+                  {/* Attachments List */}
                   {task.attachments && task.attachments.length > 0 && (
-                      <div className="flex gap-2 mt-4 overflow-x-auto pb-2">
+                      <div className="flex flex-col gap-3 mt-4">
                           {task.attachments.map(att => (
-                              <div key={att.id} className="w-24 h-24 rounded-lg bg-slate-100 flex-shrink-0 overflow-hidden relative border border-slate-200">
-                                  {att.type === 'image' ? (
-                                      <img src={att.url} alt={att.title} className="w-full h-full object-cover" />
-                                  ) : (
-                                      <div className="w-full h-full flex items-center justify-center text-slate-400">
-                                          <FileText />
+                              <div key={att.id} className="relative group">
+                                  {att.type === 'image' && (
+                                      <div className="rounded-xl overflow-hidden border border-black/5 shadow-sm">
+                                          <img src={att.url} alt={att.title} className="w-full max-h-[300px] object-cover" />
+                                          {att.text && (
+                                              <div className="p-3 bg-white/90 backdrop-blur-sm text-xs border-t border-black/5">
+                                                  <div className="font-bold text-slate-500 mb-1 flex items-center gap-1"><Sparkles size={10}/> OCR Text</div>
+                                                  <p className="text-slate-700">{att.text}</p>
+                                              </div>
+                                          )}
                                       </div>
                                   )}
+                                  
+                                  {att.type === 'voice' && (
+                                      <div className="bg-white/50 border border-black/5 p-3 rounded-xl flex items-center gap-3">
+                                          <div className="w-10 h-10 rounded-full bg-blue-500 text-white flex items-center justify-center shrink-0">
+                                              <PlayCircle size={20} />
+                                          </div>
+                                          <div className="flex-1 min-w-0">
+                                              <div className="text-sm font-bold text-slate-700">Voice Note</div>
+                                              {att.text && <p className="text-xs text-slate-500 line-clamp-1">{att.text}</p>}
+                                          </div>
+                                          <audio controls src={att.url} className="w-32 h-8" />
+                                      </div>
+                                  )}
+
                                   <button 
                                      onClick={() => {
                                          const newAtt = task.attachments.filter(a => a.id !== att.id);
                                          onUpdateTask({...task, attachments: newAtt});
                                      }}
-                                     className="absolute top-1 right-1 bg-black/50 text-white rounded-full p-0.5"
+                                     className="absolute top-2 right-2 bg-black/50 text-white rounded-full p-1 opacity-0 group-hover:opacity-100 transition-opacity"
                                   >
-                                      <X size={12} />
+                                      <X size={14} />
                                   </button>
                               </div>
                           ))}
@@ -785,10 +809,10 @@ const TaskDetailView: React.FC<TaskDetailViewProps> = ({
               </div>
 
               {/* Properties Grid */}
-              <div className="space-y-4 pt-4 border-t border-slate-100">
+              <div className="space-y-4 pt-4 border-t border-black/5">
                   {/* Date */}
                   <div 
-                    className="flex items-center gap-4 py-2 hover:bg-slate-50 rounded-lg px-2 -mx-2 transition-colors cursor-pointer relative"
+                    className="flex items-center gap-4 py-2 hover:bg-black/5 rounded-lg px-2 -mx-2 transition-colors cursor-pointer relative"
                     onClick={() => setShowDatePicker(!showDatePicker)}
                   >
                       <div className="w-8 h-8 rounded-lg bg-orange-50 text-orange-500 flex items-center justify-center shrink-0">
@@ -802,8 +826,8 @@ const TaskDetailView: React.FC<TaskDetailViewProps> = ({
                   </div>
 
                   {showDatePicker && (
-                      <div className="bg-slate-50 rounded-xl border border-slate-100 overflow-hidden animate-in slide-in-from-top-2">
-                          <div className="flex border-b border-slate-200">
+                      <div className="bg-white/80 rounded-xl border border-black/5 overflow-hidden animate-in slide-in-from-top-2">
+                          <div className="flex border-b border-black/5">
                               <button onClick={() => setDateTab('date')} className={`flex-1 py-2 text-xs font-bold ${dateTab === 'date' ? 'bg-white text-blue-600' : 'text-slate-500'}`}>Date</button>
                               <button onClick={() => setDateTab('time')} className={`flex-1 py-2 text-xs font-bold ${dateTab === 'time' ? 'bg-white text-blue-600' : 'text-slate-500'}`}>Time</button>
                           </div>
@@ -812,7 +836,7 @@ const TaskDetailView: React.FC<TaskDetailViewProps> = ({
                   )}
 
                   {/* Priority */}
-                  <div className="flex items-center gap-4 py-2 hover:bg-slate-50 rounded-lg px-2 -mx-2 transition-colors cursor-pointer" onClick={() => {
+                  <div className="flex items-center gap-4 py-2 hover:bg-black/5 rounded-lg px-2 -mx-2 transition-colors cursor-pointer" onClick={() => {
                       const nextP = priority === Priority.High ? Priority.None : priority + 1;
                       setPriority(nextP);
                       handleSave({ priority: nextP });
@@ -827,7 +851,7 @@ const TaskDetailView: React.FC<TaskDetailViewProps> = ({
                   </div>
 
                   {/* Tags */}
-                  <div className="flex items-center gap-4 py-2 hover:bg-slate-50 rounded-lg px-2 -mx-2 transition-colors cursor-pointer">
+                  <div className="flex items-center gap-4 py-2 hover:bg-black/5 rounded-lg px-2 -mx-2 transition-colors cursor-pointer">
                       <div className="w-8 h-8 rounded-lg bg-blue-50 text-blue-500 flex items-center justify-center shrink-0">
                           <Tag size={18} />
                       </div>
@@ -842,7 +866,7 @@ const TaskDetailView: React.FC<TaskDetailViewProps> = ({
                   </div>
 
                   {/* Location (Manual Input) */}
-                   <div className="flex items-center gap-4 py-2 hover:bg-slate-50 rounded-lg px-2 -mx-2 transition-colors cursor-pointer" onClick={() => setShowLocationInput(!showLocationInput)}>
+                   <div className="flex items-center gap-4 py-2 hover:bg-black/5 rounded-lg px-2 -mx-2 transition-colors cursor-pointer" onClick={() => setShowLocationInput(!showLocationInput)}>
                       <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-500 flex items-center justify-center shrink-0">
                           <MapPin size={18} />
                       </div>
@@ -857,7 +881,7 @@ const TaskDetailView: React.FC<TaskDetailViewProps> = ({
                               value={locationName}
                               onChange={(e) => setLocationName(e.target.value)}
                               placeholder="Enter location name..."
-                              className="flex-1 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-sm outline-none focus:border-blue-500"
+                              className="flex-1 bg-white border border-slate-200 rounded-lg px-3 py-2 text-sm outline-none focus:border-blue-500"
                               autoFocus
                               onKeyDown={(e) => e.key === 'Enter' && handleLocationSave()}
                           />
@@ -868,7 +892,7 @@ const TaskDetailView: React.FC<TaskDetailViewProps> = ({
               </div>
 
               {/* Subtasks Section */}
-              <div className="pt-4 border-t border-slate-100">
+              <div className="pt-4 border-t border-black/5">
                   <div className="flex items-center justify-between mb-3">
                       <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
                           <CheckSquare size={16} className="text-slate-400" /> Subtasks
@@ -890,7 +914,7 @@ const TaskDetailView: React.FC<TaskDetailViewProps> = ({
                       
                       {/* Add Subtask Input (Always visible at bottom if not editing existing) */}
                       {!editingSubtaskId && (
-                          <div className={`mt-2 bg-slate-50 rounded-xl border transition-colors ${isSubtaskInputFocused ? 'border-blue-200 shadow-sm ring-1 ring-blue-100' : 'border-transparent'}`}>
+                          <div className={`mt-2 bg-white/50 rounded-xl border transition-colors ${isSubtaskInputFocused ? 'border-blue-200 shadow-sm ring-1 ring-blue-100' : 'border-transparent'}`}>
                               {renderSubtaskInputArea()}
                           </div>
                       )}
@@ -901,7 +925,7 @@ const TaskDetailView: React.FC<TaskDetailViewProps> = ({
       </div>
 
       {/* 3. Sticky Bottom Action Bar (Mobile) */}
-      <div className="border-t border-slate-100 p-3 bg-white pb-safe">
+      <div className="border-t border-black/5 p-3 bg-white/90 backdrop-blur-md pb-safe">
           <div className="flex items-center justify-between">
               <div className="flex gap-1">
                  <button onClick={() => fileInputRef.current?.click()} className="p-3 rounded-xl hover:bg-slate-50 text-slate-500 relative">
@@ -917,7 +941,6 @@ const TaskDetailView: React.FC<TaskDetailViewProps> = ({
                  <button onClick={() => setShowLocationInput(!showLocationInput)} className="p-3 rounded-xl hover:bg-slate-50 text-slate-500">
                     <MapPin size={20} />
                  </button>
-                 {/* Removed Repeat icon per user request */}
               </div>
               <button 
                 onClick={onClose}
