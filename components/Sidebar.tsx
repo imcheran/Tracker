@@ -216,8 +216,11 @@ const Sidebar: React.FC<SidebarProps> = ({
 
             {/* Bottom Actions */}
             <div className="pt-4 mt-2 border-t border-slate-100 pb-safe space-y-1">
+                <div onClick={() => onChangeView(ViewType.Archive)} className={navItemClass(ViewType.Archive)}>
+                    <Archive size={18} className={iconClass(ViewType.Archive)} /> Archive
+                </div>
                 <div onClick={() => onChangeView(ViewType.Completed)} className={navItemClass(ViewType.Completed)}>
-                    <Archive size={18} className={iconClass(ViewType.Completed)} /> Completed
+                    <CheckSquare size={18} className={iconClass(ViewType.Completed)} /> Completed
                 </div>
                 <div onClick={() => onChangeView(ViewType.Trash)} className={navItemClass(ViewType.Trash)}>
                     <Trash2 size={18} className={iconClass(ViewType.Trash)} /> Trash

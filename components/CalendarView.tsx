@@ -86,7 +86,7 @@ const CalendarView: React.FC<CalendarViewProps> = ({
   };
 
   return (
-    <div className="h-full flex flex-col bg-white">
+    <div className="h-full flex flex-col bg-white flex-1 overflow-hidden">
       {/* Calendar Header */}
       <div className="p-4 border-b border-slate-100 flex items-center justify-between shrink-0">
          <div className="flex items-center gap-3">

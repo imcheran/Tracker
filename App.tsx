@@ -490,7 +490,12 @@ const App: React.FC = () => {
 
       <Sidebar 
           currentView={currentView as any} 
-          onChangeView={(v) => { setCurrentView(v); setIsSidebarOpen(false); }}
+          onChangeView={(v) => { 
+              setCurrentView(v); 
+              if (window.innerWidth < 768) {
+                  setIsSidebarOpen(false); 
+              }
+          }}
           lists={lists}
           onOpenSettings={() => setShowSettings(true)}
           isOpen={isSidebarOpen}

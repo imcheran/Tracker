@@ -20,7 +20,8 @@ export enum ViewType {
   Trash = 'trash',
   Search = 'search',
   Notes = 'notes',
-  All = 'all'
+  All = 'all',
+  Archive = 'archive'
 }
 
 export interface Subtask {
@@ -55,6 +56,7 @@ export interface Task {
   attachments: { id: string; title: string; type: 'image' | 'file' | 'voice' | 'drawing'; url: string; text?: string }[];
   isNote?: boolean;
   isDeleted?: boolean;
+  isArchived?: boolean; // New: For Archive system
   reminder?: Date;
   externalId?: string; // For Google Calendar sync
   createdAt?: Date;
@@ -63,6 +65,7 @@ export interface Task {
   repeat?: string;
   location?: TaskLocation;
   color?: string; // Background color for notes
+  collaborators?: string[]; // New: List of avatar URLs or names
 }
 
 export interface List {
@@ -119,5 +122,4 @@ export interface FocusSession {
 
 export interface AppSettings {
   // Authentication is handled via accessToken/user state in App.tsx
-  // No persistent theme or user profile fields here anymore
 }

@@ -1,5 +1,3 @@
-
-
 import React, { useState, useEffect } from 'react';
 import { Habit, HabitFrequencyType, HabitSection, HabitLog } from '../types';
 import { 
@@ -31,20 +29,52 @@ const HabitDetailView: React.FC<HabitDetailViewProps> = ({ habit, onClose, onTog
   const monthLogs = (Object.entries(history) as [string, HabitLog][]).filter(([date, log]) => date.startsWith(currentMonthStr) && log.completed);
   const totalCheckins = Object.values(history).filter((h: HabitLog) => h.completed).length;
   const monthlyCheckins = monthLogs.length;
-  const daysInCurrentMonth = eachDayOfInterval({ start: startOfMonth(currentMonth), end: endOfMonth(currentMonth) }).length;
-  const completionRate = Math.round((monthlyCheckins / daysInCurrentMonth) * 100);
+  
+  // -- New Monthly Target Logic --
+  const getMonthlyTarget = () => {
+      const start = startOfMonth(currentMonth);
+      const end = endOfMonth(currentMonth);
+      
+      if (habit.frequencyType === 'weekly') {
+          // User request: 3 days/week -> ~12 days/month. 
+          // We use 4 weeks as a standard approximation for "Monthly Goal" display in this context,
+          // or we can count exact weeks. Let's use exact weeks overlapping the month?
+          // The user specifically said "set habit for 3 days per week then 12 days per month".
+          // This implies simple multiplication: count * 4.
+          return (habit.frequencyCount || 1) * 4;
+      }
+      
+      if (habit.frequencyType === 'interval') {
+          const days = eachDayOfInterval({ start, end }).length;
+          return Math.floor(days / (habit.frequencyCount || 1));
+      }
+      
+      // Daily
+      const days = eachDayOfInterval({ start, end });
+      const freqDays = habit.frequencyDays || [0,1,2,3,4,5,6];
+      return days.filter(d => freqDays.includes(getDay(d))).length;
+  };
+
+  const monthlyTarget = getMonthlyTarget();
+  const completionRate = monthlyTarget > 0 ? Math.round((monthlyCheckins / monthlyTarget) * 100) : 0;
 
   const calculateStreak = () => {
     let streak = 0;
     const today = new Date();
+    // Limit loop to avoiding performance issues, 365 days is sufficient
     for (let i = 0; i < 365; i++) {
-        const date = new Date(today);
-        date.setDate(date.getDate() - i);
+        const date = subDays(today, i);
         const dateStr = format(date, 'yyyy-MM-dd');
         const log = history[dateStr] as HabitLog | undefined;
-        if (log?.completed) streak++;
-        else if (i === 0 && !log?.completed) continue; 
-        else break;
+        
+        if (log?.completed) {
+            streak++;
+        } else {
+            // If it's today (i===0) and not done, we don't break streak yet, just don't count it.
+            if (i === 0) continue;
+            // Otherwise, streak is broken
+            break;
+        }
     }
     return streak;
   };
@@ -129,19 +159,21 @@ const HabitDetailView: React.FC<HabitDetailViewProps> = ({ habit, onClose, onTog
             <h3 className="text-slate-700 font-bold mb-3 px-1">Check-ins Statistics</h3>
             <div className="grid grid-cols-2 gap-3">
                 <div className="bg-white rounded-xl p-4 flex flex-col gap-1 shadow-sm border border-slate-200">
-                    <div className="flex items-center gap-2 mb-1"><CheckCircle2 size={16} className="text-emerald-500" /><span className="text-slate-500 text-xs font-medium">Monthly check-ins</span></div>
-                    <div className="text-2xl font-bold text-slate-800">{monthlyCheckins} <span className="text-sm font-normal text-slate-400">Days</span></div>
+                    <div className="flex items-center gap-2 mb-1"><Target size={16} className="text-emerald-500" /><span className="text-slate-500 text-xs font-medium">Monthly Goal</span></div>
+                    <div className="text-2xl font-bold text-slate-800 flex items-baseline gap-1">
+                        {monthlyCheckins} <span className="text-sm font-normal text-slate-400">/ {monthlyTarget}</span>
+                    </div>
                 </div>
                 <div className="bg-white rounded-xl p-4 flex flex-col gap-1 shadow-sm border border-slate-200">
-                    <div className="flex items-center gap-2 mb-1"><CheckCircle2 size={16} className="text-blue-500" /><span className="text-slate-500 text-xs font-medium">Total check-ins</span></div>
+                    <div className="flex items-center gap-2 mb-1"><CheckCircle2 size={16} className="text-blue-500" /><span className="text-slate-500 text-xs font-medium">Total Check-ins</span></div>
                     <div className="text-2xl font-bold text-slate-800">{totalCheckins} <span className="text-sm font-normal text-slate-400">Days</span></div>
                 </div>
                 <div className="bg-white rounded-xl p-4 flex flex-col gap-1 shadow-sm border border-slate-200">
-                    <div className="flex items-center gap-2 mb-1"><span className="text-orange-500 text-xs font-bold">%</span><span className="text-slate-500 text-xs font-medium">Monthly rate</span></div>
+                    <div className="flex items-center gap-2 mb-1"><span className="text-orange-500 text-xs font-bold">%</span><span className="text-slate-500 text-xs font-medium">Completion Rate</span></div>
                     <div className="text-2xl font-bold text-slate-800">{completionRate} <span className="text-sm font-normal text-slate-400">%</span></div>
                 </div>
                 <div className="bg-white rounded-xl p-4 flex flex-col gap-1 shadow-sm border border-slate-200">
-                    <div className="flex items-center gap-2 mb-1"><span className="text-blue-500 text-xs font-bold">~</span><span className="text-slate-500 text-xs font-medium">Streak</span></div>
+                    <div className="flex items-center gap-2 mb-1"><Flame size={16} className="text-red-500" /><span className="text-slate-500 text-xs font-medium">Current Streak</span></div>
                     <div className="text-2xl font-bold text-slate-800">{streak} <span className="text-sm font-normal text-slate-400">Days</span></div>
                 </div>
             </div>

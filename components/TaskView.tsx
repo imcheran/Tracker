@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
-import { Task, Priority, ViewType, List } from '../types';
+import { Task, Priority, ViewType, List, Subtask } from '../types';
 import { 
   Circle, CheckCircle2, Flag, Calendar as CalendarIcon, Plus, 
   CheckSquare, Inbox, Search, Layers, Archive, Sun, CalendarDays, Trash2, Menu,
   MoreVertical, Check, FolderInput, LayoutList, X,
-  Notebook, Mic
+  Notebook, Mic, Pin, Image as ImageIcon, Users
 } from 'lucide-react';
 import { format, isSameDay, addDays, isAfter, isBefore, startOfDay, differenceInCalendarDays } from 'date-fns';
 import TaskInputSheet from './TaskInputSheet';
@@ -56,8 +56,15 @@ const TaskView: React.FC<TaskViewProps> = ({
 
     // 4. View Filters
     if (viewType === ViewType.Notes) {
-        return task.isNote;
+        return task.isNote && !task.isArchived;
     }
+    
+    if (viewType === ViewType.Archive) {
+        return task.isArchived;
+    }
+
+    // Exclude archived from other views unless specifically asked
+    if (task.isArchived) return false;
 
     const today = new Date();
     const hideCompleted = viewType !== ViewType.Completed && viewType !== ViewType.Search; 
@@ -96,8 +103,9 @@ const TaskView: React.FC<TaskViewProps> = ({
         case ViewType.All: return { title: "All Tasks", icon: <Layers size={24} className="text-slate-500"/>, subtitle: "Everything in one place" };
         case ViewType.Completed: return { title: "Completed", icon: <Archive size={24} className="text-emerald-500"/>, subtitle: "History" };
         case ViewType.Trash: return { title: "Trash", icon: <Trash2 size={24} className="text-red-500"/>, subtitle: "Deleted items" };
+        case ViewType.Archive: return { title: "Archive", icon: <Archive size={24} className="text-slate-500"/>, subtitle: "Stored notes" };
         case ViewType.Search: return { title: `Search`, icon: <Search size={24} className="text-slate-500"/>, subtitle: `"${searchQuery}"` };
-        case ViewType.Notes: return { title: "Notes", icon: <Notebook size={24} className="text-blue-500"/>, subtitle: "Ideas & Reference" };
+        case ViewType.Notes: return { title: "Notes", icon: <Notebook size={24} className="text-yellow-500"/>, subtitle: "Ideas & Capture" };
         default: 
             const list = lists.find(l => l.id === viewType);
             return { title: list?.name || "Tasks", icon: <CheckSquare size={24} style={{ color: list?.color }}/>, subtitle: "List" };
@@ -161,61 +169,165 @@ const TaskView: React.FC<TaskViewProps> = ({
       toggleSelectMode();
   };
 
-  const renderNoteGrid = () => (
-      <div className="p-4 sm:p-6 pb-32">
-          <div className="columns-1 sm:columns-2 lg:columns-3 xl:columns-4 gap-4 space-y-4">
-              {filteredTasks.map(note => {
-                  const isSelected = selectedIds.has(note.id);
-                  const firstImage = (note.attachments || []).find(a => a.type === 'image');
+  const handleToggleSubtaskInCard = (taskId: string, subtaskId: string) => {
+      const task = tasks.find(t => t.id === taskId);
+      if (!task || !task.subtasks) return;
+
+      const updatedSubtasks = task.subtasks.map(st => 
+          st.id === subtaskId ? { ...st, isCompleted: !st.isCompleted } : st
+      );
+
+      // Sort immediately: pending first, then completed
+      const sortedSubtasks = [...updatedSubtasks].sort((a, b) => {
+          if (a.isCompleted === b.isCompleted) return 0;
+          return a.isCompleted ? 1 : -1;
+      });
+
+      onUpdateTask({ ...task, subtasks: sortedSubtasks });
+  };
+
+  const renderNoteCard = (note: Task) => {
+      const isSelected = selectedIds.has(note.id);
+      const firstImage = (note.attachments || []).find(a => a.type === 'image' || a.type === 'drawing');
+      const voiceNotes = (note.attachments || []).filter(a => a.type === 'voice');
+      
+      // Sort subtasks: Unchecked first, then checked. 
+      // We limit to 5 items for preview
+      const sortedSubtasks = [...(note.subtasks || [])].sort((a, b) => {
+          if (a.isCompleted === b.isCompleted) return 0;
+          return a.isCompleted ? 1 : -1;
+      });
+      
+      const visibleSubtasks = sortedSubtasks.slice(0, 5);
+      const remainingCount = Math.max(0, (note.subtasks || []).length - 5);
+
+      return (
+          <div 
+              key={note.id}
+              className={`break-inside-avoid rounded-2xl shadow-sm border transition-all cursor-pointer hover:shadow-md relative group overflow-hidden mb-4 ${isSelected ? 'ring-2 ring-blue-500' : 'border-slate-200'}`}
+              style={{ backgroundColor: note.color || '#ffffff' }}
+              onClick={() => isSelectMode ? toggleSelection(note.id) : onSelectTask(note.id)}
+          >
+              {/* Image Preview */}
+              {firstImage && (
+                  <div className="h-40 overflow-hidden relative border-b border-black/5">
+                      <img src={firstImage.url} alt="Note Attachment" className="w-full h-full object-cover" />
+                  </div>
+              )}
+
+              {/* Selection Overlay */}
+              {isSelectMode && (
+                  <div className="absolute top-2 right-2 z-10">
+                      <div className={`w-6 h-6 rounded-full flex items-center justify-center border-2 ${isSelected ? 'bg-blue-500 border-blue-500 text-white' : 'bg-white/80 border-slate-300'}`}>
+                          {isSelected && <Check size={14} strokeWidth={3} />}
+                      </div>
+                  </div>
+              )}
+              
+              {/* Pin Indicator */}
+              {note.isPinned && !isSelectMode && (
+                  <div className="absolute top-2 right-2 z-10">
+                      <div className="w-6 h-6 rounded-full bg-black/10 flex items-center justify-center text-slate-700 backdrop-blur-sm">
+                          <Pin size={12} fill="currentColor" />
+                      </div>
+                  </div>
+              )}
+
+              <div className="p-4">
+                  {note.title && <h3 className="font-bold text-slate-800 text-lg mb-2 leading-tight">{note.title}</h3>}
                   
-                  return (
-                      <div 
-                          key={note.id}
-                          className={`break-inside-avoid rounded-2xl p-4 shadow-sm border transition-all cursor-pointer hover:shadow-md relative group overflow-hidden ${isSelected ? 'ring-2 ring-blue-500' : 'border-slate-200'}`}
-                          style={{ backgroundColor: note.color || '#ffffff' }}
-                          onClick={() => isSelectMode ? toggleSelection(note.id) : onSelectTask(note.id)}
-                      >
-                          {/* Image Preview */}
-                          {firstImage && (
-                              <div className="-mx-4 -mt-4 mb-3 h-40 overflow-hidden relative">
-                                  <img src={firstImage.url} alt="Note Attachment" className="w-full h-full object-cover" />
-                              </div>
-                          )}
+                  {note.description && (
+                      <p className="text-slate-700 text-sm line-clamp-6 whitespace-pre-line mb-3 font-medium opacity-90">
+                          {note.description}
+                      </p>
+                  )}
 
-                          {/* Selection Overlay */}
-                          {isSelectMode && (
-                              <div className="absolute top-2 right-2 z-10">
-                                  <div className={`w-6 h-6 rounded-full flex items-center justify-center border-2 ${isSelected ? 'bg-blue-500 border-blue-500 text-white' : 'bg-white/80 border-slate-300'}`}>
-                                      {isSelected && <Check size={14} strokeWidth={3} />}
-                                  </div>
-                              </div>
-                          )}
-
-                          <h3 className="font-bold text-slate-800 text-lg mb-2">{note.title}</h3>
-                          
-                          {note.description && (
-                              <p className="text-slate-600 text-sm line-clamp-6 whitespace-pre-line mb-3 font-medium">
-                                  {note.description}
-                              </p>
-                          )}
-
-                          {/* Chips */}
-                          <div className="flex flex-wrap gap-2">
-                              {(note.attachments || []).some(a => a.type === 'voice') && (
-                                  <span className="inline-flex items-center gap-1 px-2 py-1 bg-black/5 rounded-md text-xs font-bold text-slate-700">
-                                      <Mic size={10} /> Voice
+                  {/* Checklist Preview - Interactive */}
+                  {visibleSubtasks.length > 0 && (
+                      <div className="space-y-1 mb-3">
+                          {visibleSubtasks.map(st => (
+                              <div 
+                                key={st.id} 
+                                className="flex items-start gap-2 text-sm text-slate-700 group/item"
+                                onClick={(e) => e.stopPropagation()} // Stop propagation to allow checking without opening modal
+                              >
+                                  <button 
+                                    onClick={() => handleToggleSubtaskInCard(note.id, st.id)}
+                                    className={`mt-0.5 w-4 h-4 border rounded-sm flex items-center justify-center transition-colors ${st.isCompleted ? 'bg-slate-400 border-slate-400' : 'border-slate-400 hover:border-slate-600'}`}
+                                  >
+                                      {st.isCompleted && <Check size={10} className="text-white" strokeWidth={3} />}
+                                  </button>
+                                  <span className={`truncate flex-1 ${st.isCompleted ? 'line-through text-slate-400' : ''}`}>
+                                      {st.title}
                                   </span>
-                              )}
-                              {(note.tags || []).map(tag => (
-                                  <span key={tag} className="px-2 py-1 bg-black/5 rounded-md text-xs font-bold text-slate-700">#{tag}</span>
+                              </div>
+                          ))}
+                          {remainingCount > 0 && <div className="text-xs text-slate-400 pl-6">+{remainingCount} more items</div>}
+                      </div>
+                  )}
+
+                  {/* Voice Notes */}
+                  {voiceNotes.length > 0 && (
+                      <div className="flex gap-1 mb-3 flex-wrap">
+                          {voiceNotes.map(v => (
+                              <div key={v.id} className="flex items-center gap-1 px-2 py-1 bg-black/5 rounded-full text-xs font-bold text-slate-700 border border-black/5">
+                                  <Mic size={10} /> Voice
+                              </div>
+                          ))}
+                      </div>
+                  )}
+
+                  {/* Footer: Tags & Collab */}
+                  <div className="flex flex-wrap gap-2 items-center mt-2">
+                      {(note.tags || []).map(tag => (
+                          <span key={tag} className="px-2 py-0.5 bg-black/5 rounded-md text-[10px] font-bold text-slate-600 uppercase tracking-wide border border-black/5">#{tag}</span>
+                      ))}
+                      {note.reminder && (
+                          <span className="px-2 py-0.5 bg-black/5 rounded-full text-[10px] font-bold text-slate-600 flex items-center gap-1 border border-black/5">
+                              <CalendarIcon size={10} /> {format(new Date(note.reminder), 'MMM d')}
+                          </span>
+                      )}
+                      {(note.collaborators || []).length > 0 && (
+                          <div className="ml-auto flex -space-x-1.5">
+                              {note.collaborators?.map((c, i) => (
+                                  <div key={i} className="w-5 h-5 rounded-full bg-blue-500 border border-white flex items-center justify-center text-[8px] text-white font-bold">
+                                      {c.charAt(0)}
+                                  </div>
                               ))}
                           </div>
-                      </div>
-                  );
-              })}
+                      )}
+                  </div>
+              </div>
           </div>
-      </div>
-  );
+      );
+  };
+
+  const renderNoteGrid = () => {
+      const pinnedNotes = filteredTasks.filter(t => t.isPinned);
+      const otherNotes = filteredTasks.filter(t => !t.isPinned);
+
+      return (
+          <div className="p-4 sm:p-6 pb-32 space-y-8">
+              {pinnedNotes.length > 0 && (
+                  <div className="space-y-3">
+                      <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider ml-1">Pinned</h4>
+                      <div className="columns-1 sm:columns-2 lg:columns-3 xl:columns-4 gap-4">
+                          {pinnedNotes.map(renderNoteCard)}
+                      </div>
+                  </div>
+              )}
+
+              {otherNotes.length > 0 && (
+                  <div className="space-y-3">
+                      {pinnedNotes.length > 0 && <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider ml-1">Others</h4>}
+                      <div className="columns-1 sm:columns-2 lg:columns-3 xl:columns-4 gap-4">
+                          {otherNotes.map(renderNoteCard)}
+                      </div>
+                  </div>
+              )}
+          </div>
+      );
+  };
 
   return (
     <div className="flex-1 h-full flex flex-col bg-slate-50 relative overflow-hidden">
@@ -289,20 +401,22 @@ const TaskView: React.FC<TaskViewProps> = ({
                 <div className="mb-6 p-6 bg-white rounded-full shadow-sm border border-slate-100">
                     {viewType === ViewType.Trash ? <Trash2 size={48} strokeWidth={1.5} className="text-red-200" /> : 
                      viewType === ViewType.Search ? <Search size={48} strokeWidth={1.5} /> : 
-                     viewType === ViewType.Notes ? <Notebook size={48} strokeWidth={1.5} className="text-blue-200" /> :
+                     viewType === ViewType.Notes ? <Notebook size={48} strokeWidth={1.5} className="text-yellow-200" /> :
+                     viewType === ViewType.Archive ? <Archive size={48} strokeWidth={1.5} className="text-slate-200" /> :
                      <Sun size={48} strokeWidth={1.5} className="text-amber-200"/>}
                 </div>
                 <p className="text-lg font-medium text-slate-400">
                     {viewType === ViewType.Search ? "No matching items found." : 
                      viewType === ViewType.Trash ? "Trash is empty." :
-                     viewType === ViewType.Notes ? "Your notes will appear here." :
+                     viewType === ViewType.Notes ? "Your captured ideas appear here." :
+                     viewType === ViewType.Archive ? "No archived notes." :
                      "You're all clear for now!"}
                 </p>
-                {viewType !== ViewType.Search && viewType !== ViewType.Trash && <p className="text-sm text-slate-400 mt-2">Tap + to add a {viewType === ViewType.Notes ? 'note' : 'task'}</p>}
+                {viewType !== ViewType.Search && viewType !== ViewType.Trash && viewType !== ViewType.Archive && <p className="text-sm text-slate-400 mt-2">Tap + to add a {viewType === ViewType.Notes ? 'note' : 'task'}</p>}
             </div>
         ) : (
             // Render specific view
-            viewType === ViewType.Notes ? renderNoteGrid() : (
+            (viewType === ViewType.Notes || viewType === ViewType.Archive) ? renderNoteGrid() : (
                 <div className="max-w-5xl mx-auto p-4 sm:p-6 space-y-3 pb-32">
                     {filteredTasks.map(task => {
                         const now = new Date();
@@ -474,6 +588,7 @@ const TaskView: React.FC<TaskViewProps> = ({
           initialConfig={
               viewType === ViewType.Today ? { dueDate: new Date() } : 
               viewType === ViewType.Next7Days ? { dueDate: addDays(new Date(), 1) } :
+              viewType === ViewType.Notes ? { isNote: true } :
               (typeof viewType === 'string' && !Object.values(ViewType).includes(viewType as ViewType)) ? { listId: viewType } : 
               undefined
           }

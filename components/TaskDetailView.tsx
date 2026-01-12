@@ -37,7 +37,12 @@ import {
   CornerDownRight,
   Palette,
   Mic,
-  PlayCircle
+  PlayCircle,
+  Archive,
+  Copy,
+  Users,
+  PenTool,
+  ChevronDown
 } from 'lucide-react';
 import { 
     format, isBefore, startOfDay, addDays, nextMonday, 
@@ -72,6 +77,9 @@ const TaskDetailView: React.FC<TaskDetailViewProps> = ({
   const [subtasks, setSubtasks] = useState<Subtask[]>(task.subtasks || []);
   const [noteColor, setNoteColor] = useState(task.color || '#ffffff');
   
+  // Checklist Options
+  const [hideCompletedSubtasks, setHideCompletedSubtasks] = useState(false);
+
   // Subtask Editing State
   const [editingSubtaskId, setEditingSubtaskId] = useState<string | null>(null);
   
@@ -185,7 +193,7 @@ const TaskDetailView: React.FC<TaskDetailViewProps> = ({
         setSubtasks(updatedSubtasks);
         setEditingSubtaskId(null);
     } else {
-        // Create New
+        // Create New - Add to top or appropriate position
         const newSubtask: Subtask = {
             id: Date.now().toString(),
             title: finalTitle,
@@ -195,7 +203,10 @@ const TaskDetailView: React.FC<TaskDetailViewProps> = ({
             isAllDay: finalIsAllDay,
             tags: finalTags
         };
-        setSubtasks([...subtasks, newSubtask]);
+        // Add to the beginning of active tasks
+        const active = subtasks.filter(s => !s.isCompleted);
+        const completed = subtasks.filter(s => s.isCompleted);
+        setSubtasks([...active, newSubtask, ...completed]);
     }
     
     // Reset Input State
@@ -240,8 +251,16 @@ const TaskDetailView: React.FC<TaskDetailViewProps> = ({
   };
 
   const toggleSubtask = (id: string) => {
+    // When toggling, we want to visually move item to bottom/top
     const updatedSubtasks = subtasks.map(st => st.id === id ? { ...st, isCompleted: !st.isCompleted } : st);
-    setSubtasks(updatedSubtasks);
+    
+    // Auto Sort: Active first, Completed last
+    const sortedSubtasks = [...updatedSubtasks].sort((a, b) => {
+        if (a.isCompleted === b.isCompleted) return 0;
+        return a.isCompleted ? 1 : -1;
+    });
+
+    setSubtasks(sortedSubtasks);
   };
 
   const deleteSubtask = (id: string) => {
@@ -320,6 +339,33 @@ const TaskDetailView: React.FC<TaskDetailViewProps> = ({
           };
           reader.readAsDataURL(file);
       }
+  };
+
+  const handleAddDrawing = () => {
+      // Simulation of drawing interface - add a placeholder
+      const newAttachment = {
+          id: Date.now().toString(),
+          title: "Drawing",
+          type: 'drawing' as const,
+          url: "https://via.placeholder.com/400x300/e2e8f0/94a3b8?text=Drawing+Canvas"
+      };
+      onUpdateTask({
+          ...task,
+          attachments: [...(task.attachments || []), newAttachment]
+      });
+  };
+
+  const handleCopyToDocs = () => {
+      // Simulation
+      alert("Content copied to Google Docs (Simulated)");
+      setShowOptions(false);
+  };
+
+  const handleAddCollaborator = () => {
+      // Simulation
+      const newCollab = "User " + (Math.floor(Math.random() * 100));
+      onUpdateTask({ ...task, collaborators: [...(task.collaborators || []), newCollab] });
+      setShowOptions(false);
   };
 
   const currentList = lists.find(l => l.id === task.listId);
@@ -443,12 +489,19 @@ const TaskDetailView: React.FC<TaskDetailViewProps> = ({
       }
 
       return (
-          <div className="flex items-start gap-3 group py-2 hover:bg-slate-50 px-2 -mx-2 rounded-lg transition-colors cursor-pointer" onClick={() => startEditingSubtask(st)}>
-              <button onClick={(e) => { e.stopPropagation(); toggleSubtask(st.id); }} className={`mt-0.5 text-slate-400 hover:text-blue-500 ${st.isCompleted ? 'text-blue-500' : ''}`}>
-                  {st.isCompleted ? <CheckCircle2 size={18} /> : <Circle size={18} />}
+          <div className={`flex items-start gap-3 group py-2 hover:bg-black/5 px-2 -mx-2 rounded-lg transition-colors cursor-pointer ${st.isCompleted ? 'opacity-60' : ''}`} onClick={() => startEditingSubtask(st)}>
+              <button 
+                onClick={(e) => { e.stopPropagation(); toggleSubtask(st.id); }} 
+                className={`mt-0.5 transition-colors ${st.isCompleted ? 'text-slate-500' : 'text-slate-400 hover:text-slate-600'}`}
+              >
+                  {st.isCompleted ? (
+                      <Check size={20} className="text-slate-500" strokeWidth={2.5} />
+                  ) : (
+                      <div className="w-5 h-5 border-2 border-slate-300 rounded-sm hover:border-slate-500 transition-colors" />
+                  )}
               </button>
               <div className="flex-1 min-w-0">
-                  <div className={`text-sm ${st.isCompleted ? 'line-through text-slate-400' : 'text-slate-700'}`}>
+                  <div className={`text-sm leading-relaxed ${st.isCompleted ? 'line-through text-slate-500' : 'text-slate-800'}`}>
                       {st.title}
                   </div>
                   <div className="flex items-center gap-2 mt-1 flex-wrap">
@@ -489,7 +542,7 @@ const TaskDetailView: React.FC<TaskDetailViewProps> = ({
                     if (e.key === 'Enter') saveSubtask(); 
                     if (e.key === 'Escape') resetSubtaskInput();
                 }}
-                placeholder={isSubtaskInputFocused ? (editingSubtaskId ? "Edit subtask..." : "Type subtask...") : "Add subtask"}
+                placeholder={isSubtaskInputFocused ? (editingSubtaskId ? "Edit subtask..." : "Add checklist item...") : "List item"}
                 className="flex-1 bg-transparent text-sm outline-none placeholder-slate-400"
             />
             {subtaskTitleInput && (
@@ -556,6 +609,15 @@ const TaskDetailView: React.FC<TaskDetailViewProps> = ({
          </div>
          <div className="flex items-center gap-2">
              {task.isPinned && <Pin size={20} className="text-blue-500 mr-2 rotate-45" fill="currentColor" />}
+             {(task.collaborators || []).length > 0 && (
+                 <div className="flex -space-x-1.5 mr-2">
+                     {task.collaborators?.map((c, i) => (
+                         <div key={i} className="w-6 h-6 rounded-full bg-blue-500 border border-white flex items-center justify-center text-[8px] text-white font-bold">
+                             {c.charAt(0)}
+                         </div>
+                     ))}
+                 </div>
+             )}
              <button onClick={() => setShowOptions(!showOptions)} className={`p-2 rounded-full transition-colors relative ${showOptions ? 'bg-black/10 text-slate-800' : 'text-slate-500 hover:bg-black/5'}`}>
                  <MoreVertical size={22} />
              </button>
@@ -601,21 +663,21 @@ const TaskDetailView: React.FC<TaskDetailViewProps> = ({
                           <span className="text-xs font-bold text-slate-600">Pin</span>
                       </button>
                       
-                      <button className="flex flex-col items-center gap-2 p-2 rounded-xl hover:bg-slate-50 active:scale-95 transition-all">
+                      <button onClick={handleAddCollaborator} className="flex flex-col items-center gap-2 p-2 rounded-xl hover:bg-slate-50 active:scale-95 transition-all">
                           <div className="w-12 h-12 rounded-full bg-slate-100 text-slate-600 flex items-center justify-center text-xl">
-                              <Share2 size={22} />
+                              <Users size={22} />
                           </div>
                           <span className="text-xs font-bold text-slate-600">Share</span>
                       </button>
                       
                       <button 
-                         onClick={() => { handleSave({ isWontDo: !task.isWontDo }); setShowOptions(false); }}
+                         onClick={() => { handleSave({ isArchived: !task.isArchived }); setShowOptions(false); if (!task.isArchived) onClose(); }}
                          className="flex flex-col items-center gap-2 p-2 rounded-xl hover:bg-slate-50 active:scale-95 transition-all"
                       >
-                          <div className={`w-12 h-12 rounded-full flex items-center justify-center text-xl ${task.isWontDo ? 'bg-red-100 text-red-600' : 'bg-slate-100 text-slate-600'}`}>
-                              <XCircle size={22} />
+                          <div className={`w-12 h-12 rounded-full flex items-center justify-center text-xl ${task.isArchived ? 'bg-blue-100 text-blue-600' : 'bg-slate-100 text-slate-600'}`}>
+                              <Archive size={22} />
                           </div>
-                          <span className="text-xs font-bold text-slate-600">Won't Do</span>
+                          <span className="text-xs font-bold text-slate-600">{task.isArchived ? 'Unarchive' : 'Archive'}</span>
                       </button>
                       
                       <button 
@@ -631,9 +693,27 @@ const TaskDetailView: React.FC<TaskDetailViewProps> = ({
 
                   {/* Feature List */}
                   <div className="space-y-1 max-h-[40vh] overflow-y-auto">
+                      <button 
+                        onClick={() => { setHideCompletedSubtasks(!hideCompletedSubtasks); setShowOptions(false); }}
+                        className="w-full flex items-center gap-4 p-3 rounded-xl hover:bg-slate-50"
+                      >
+                          <CheckSquare size={20} className="text-slate-500" />
+                          <span className="font-medium text-slate-700">{hideCompletedSubtasks ? "Show Completed Items" : "Hide Completed Items"}</span>
+                      </button>
+
                       <button onClick={() => { setIsSubtaskInputFocused(true); setShowOptions(false); }} className="w-full flex items-center gap-4 p-3 rounded-xl hover:bg-slate-50">
                           <CheckSquare size={20} className="text-slate-500" />
                           <span className="font-medium text-slate-700">Add Subtask</span>
+                      </button>
+                      
+                      <button onClick={handleCopyToDocs} className="w-full flex items-center gap-4 p-3 rounded-xl hover:bg-slate-50">
+                          <Copy size={20} className="text-slate-500" />
+                          <span className="font-medium text-slate-700">Copy to Google Docs</span>
+                      </button>
+
+                      <button onClick={handleAddDrawing} className="w-full flex items-center gap-4 p-3 rounded-xl hover:bg-slate-50">
+                          <PenTool size={20} className="text-slate-500" />
+                          <span className="font-medium text-slate-700">Add Drawing</span>
                       </button>
                       
                       <button 
@@ -769,7 +849,7 @@ const TaskDetailView: React.FC<TaskDetailViewProps> = ({
                       <div className="flex flex-col gap-3 mt-4">
                           {task.attachments.map(att => (
                               <div key={att.id} className="relative group">
-                                  {att.type === 'image' && (
+                                  {(att.type === 'image' || att.type === 'drawing') && (
                                       <div className="rounded-xl overflow-hidden border border-black/5 shadow-sm">
                                           <img src={att.url} alt={att.title} className="w-full max-h-[300px] object-cover" />
                                           {att.text && (
@@ -778,6 +858,7 @@ const TaskDetailView: React.FC<TaskDetailViewProps> = ({
                                                   <p className="text-slate-700">{att.text}</p>
                                               </div>
                                           )}
+                                          {att.type === 'drawing' && <div className="absolute top-2 left-2 bg-black/50 text-white text-[10px] px-2 py-1 rounded-full backdrop-blur-sm">Drawing</div>}
                                       </div>
                                   )}
                                   
@@ -909,14 +990,39 @@ const TaskDetailView: React.FC<TaskDetailViewProps> = ({
                   </div>
                   
                   <div className="space-y-1">
-                      {subtasks.map(st => (
+                      {/* Active Subtasks */}
+                      {subtasks.filter(s => !s.isCompleted).map(st => (
                           <SubtaskItem key={st.id} st={st} />
                       ))}
                       
-                      {/* Add Subtask Input (Always visible at bottom if not editing existing) */}
+                      {/* Add Subtask Input (Always visible for appending new items) */}
                       {!editingSubtaskId && (
                           <div className={`mt-2 bg-white/50 rounded-xl border transition-colors ${isSubtaskInputFocused ? 'border-blue-200 shadow-sm ring-1 ring-blue-100' : 'border-transparent'}`}>
                               {renderSubtaskInputArea()}
+                          </div>
+                      )}
+
+                      {/* Completed Subtasks Section */}
+                      {subtasks.some(s => s.isCompleted) && !hideCompletedSubtasks && (
+                          <>
+                              <div className="h-px bg-black/5 my-4 mx-2" />
+                              <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wide px-2 mb-2 flex items-center gap-2">
+                                  Checked Items <span className="bg-slate-100 px-1.5 py-0.5 rounded text-[10px]">{subtasks.filter(s => s.isCompleted).length}</span>
+                              </h4>
+                              {subtasks.filter(s => s.isCompleted).map(st => (
+                                  <SubtaskItem key={st.id} st={st} />
+                              ))}
+                          </>
+                      )}
+                      
+                      {hideCompletedSubtasks && subtasks.some(s => s.isCompleted) && (
+                          <div className="mt-4 flex justify-center">
+                              <button 
+                                onClick={() => setHideCompletedSubtasks(false)}
+                                className="text-xs text-slate-400 hover:text-slate-600 bg-black/5 px-3 py-1.5 rounded-full font-medium transition-colors flex items-center gap-1"
+                              >
+                                  <ChevronDown size={12} /> Show {subtasks.filter(s => s.isCompleted).length} checked items
+                              </button>
                           </div>
                       )}
                   </div>
@@ -941,6 +1047,9 @@ const TaskDetailView: React.FC<TaskDetailViewProps> = ({
                  </button>
                  <button className="p-3 rounded-xl text-slate-500 hover:bg-black/5 transition-colors">
                      <Mic size={24} />
+                 </button>
+                 <button onClick={handleAddDrawing} className="p-3 rounded-xl text-slate-500 hover:bg-black/5 transition-colors">
+                     <PenTool size={24} />
                  </button>
               </div>
               <div className="flex items-center text-xs font-medium text-slate-400">
