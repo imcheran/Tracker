@@ -27,7 +27,7 @@ import {
   Edit2,
   Pin,
   XCircle,
-  Link,
+  Link as LinkIcon,
   FileText,
   Activity,
   Search,
@@ -42,7 +42,8 @@ import {
   Copy,
   Users,
   PenTool,
-  ChevronDown
+  ChevronDown,
+  ListTodo
 } from 'lucide-react';
 import { 
     format, isBefore, startOfDay, addDays, nextMonday, 
@@ -111,6 +112,7 @@ const TaskDetailView: React.FC<TaskDetailViewProps> = ({
   
   // File Input Ref
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const descRef = useRef<HTMLTextAreaElement>(null);
   
   // Time Picker State
   const [selectedHour, setSelectedHour] = useState('09');
@@ -342,7 +344,6 @@ const TaskDetailView: React.FC<TaskDetailViewProps> = ({
   };
 
   const handleAddDrawing = () => {
-      // Simulation of drawing interface - add a placeholder
       const newAttachment = {
           id: Date.now().toString(),
           title: "Drawing",
@@ -356,13 +357,11 @@ const TaskDetailView: React.FC<TaskDetailViewProps> = ({
   };
 
   const handleCopyToDocs = () => {
-      // Simulation
       alert("Content copied to Google Docs (Simulated)");
       setShowOptions(false);
   };
 
   const handleAddCollaborator = () => {
-      // Simulation
       const newCollab = "User " + (Math.floor(Math.random() * 100));
       onUpdateTask({ ...task, collaborators: [...(task.collaborators || []), newCollab] });
       setShowOptions(false);
@@ -401,7 +400,8 @@ const TaskDetailView: React.FC<TaskDetailViewProps> = ({
       const query = parentSearchQuery.toLowerCase();
       return tasks.filter(t => 
           t.id !== task.id && // Exclude self
-          !t.isDeleted && // Exclude deleted
+          !t.isNote && // Link to actual tasks primarily
+          !t.isDeleted && 
           (t.title.toLowerCase().includes(query) || (t.description || '').toLowerCase().includes(query))
       ).slice(0, 20); // Limit to top 20 matches
   }, [tasks, task.id, parentSearchQuery, isLinkingParent]);
@@ -504,23 +504,26 @@ const TaskDetailView: React.FC<TaskDetailViewProps> = ({
                   <div className={`text-sm leading-relaxed ${st.isCompleted ? 'line-through text-slate-500' : 'text-slate-800'}`}>
                       {st.title}
                   </div>
-                  <div className="flex items-center gap-2 mt-1 flex-wrap">
-                      {st.dueDate && (
-                          <span className="text-[10px] bg-orange-50 text-orange-600 px-1.5 rounded flex items-center gap-1 border border-orange-100 font-medium">
-                              <CalendarIcon size={10} /> 
-                              {format(new Date(st.dueDate), 'MMM d')}
-                              {!st.isAllDay && ` ${format(new Date(st.dueDate), 'HH:mm')}`}
-                          </span>
-                      )}
-                      {!!st.priority && (
-                          <span className={`text-[10px] px-1.5 rounded flex items-center gap-1 border ${getPriorityColor(st.priority)} border-current bg-white font-medium`}>
-                              <Flag size={10} fill="currentColor" /> {Priority[st.priority]}
-                          </span>
-                      )}
-                      {st.tags && st.tags.map(tag => (
-                          <span key={tag} className="text-[10px] bg-blue-50 text-blue-500 px-1.5 rounded font-medium border border-blue-100">#{tag}</span>
-                      ))}
-                  </div>
+                  {/* Hide meta for Note Subtasks unless they have specific data */}
+                  {(st.dueDate || st.priority || (st.tags && st.tags.length > 0)) && !task.isNote && (
+                      <div className="flex items-center gap-2 mt-1 flex-wrap">
+                          {st.dueDate && (
+                              <span className="text-[10px] bg-orange-50 text-orange-600 px-1.5 rounded flex items-center gap-1 border border-orange-100 font-medium">
+                                  <CalendarIcon size={10} /> 
+                                  {format(new Date(st.dueDate), 'MMM d')}
+                                  {!st.isAllDay && ` ${format(new Date(st.dueDate), 'HH:mm')}`}
+                              </span>
+                          )}
+                          {!!st.priority && (
+                              <span className={`text-[10px] px-1.5 rounded flex items-center gap-1 border ${getPriorityColor(st.priority)} border-current bg-white font-medium`}>
+                                  <Flag size={10} fill="currentColor" /> {Priority[st.priority]}
+                              </span>
+                          )}
+                          {st.tags && st.tags.map(tag => (
+                              <span key={tag} className="text-[10px] bg-blue-50 text-blue-500 px-1.5 rounded font-medium border border-blue-100">#{tag}</span>
+                          ))}
+                      </div>
+                  )}
               </div>
               <button onClick={(e) => { e.stopPropagation(); deleteSubtask(st.id); }} className="opacity-0 group-hover:opacity-100 p-1 text-slate-300 hover:text-red-500 transition-opacity">
                   <X size={16} />
@@ -542,7 +545,7 @@ const TaskDetailView: React.FC<TaskDetailViewProps> = ({
                     if (e.key === 'Enter') saveSubtask(); 
                     if (e.key === 'Escape') resetSubtaskInput();
                 }}
-                placeholder={isSubtaskInputFocused ? (editingSubtaskId ? "Edit subtask..." : "Add checklist item...") : "List item"}
+                placeholder={isSubtaskInputFocused ? (editingSubtaskId ? "Edit subtask..." : "Checklist item...") : "List item"}
                 className="flex-1 bg-transparent text-sm outline-none placeholder-slate-400"
             />
             {subtaskTitleInput && (
@@ -552,24 +555,29 @@ const TaskDetailView: React.FC<TaskDetailViewProps> = ({
             )}
         </div>
         
-        {/* Subtask Toolbar - Visible when focused or editing */}
+        {/* Subtask Toolbar - Visible when focused or editing. Simplified for Notes */}
         {(isSubtaskInputFocused || subtaskTitleInput || editingSubtaskId) && (
             <div className="flex items-center justify-between px-3 pb-2 animate-in slide-in-from-top-1">
                 <div className="flex gap-1">
-                    <button 
-                    onClick={() => setActiveSubtaskPicker(activeSubtaskPicker === 'date' ? 'none' : 'date')}
-                    className={`p-1.5 rounded-lg transition-colors ${subtaskDueDate || activeSubtaskPicker === 'date' ? 'text-orange-500 bg-orange-50' : 'text-slate-400 hover:bg-slate-200'}`}
-                    >
-                        <CalendarIcon size={16} />
-                        {subtaskDueDate && <span className="ml-1 text-[10px] font-bold">{format(subtaskDueDate, 'dd/MM')}</span>}
-                    </button>
-                    
-                    <button 
-                    onClick={() => setSubtaskPriority(prev => prev === Priority.High ? Priority.None : prev + 1)}
-                    className={`p-1.5 rounded-lg transition-colors ${subtaskPriority !== Priority.None ? 'bg-slate-200' : 'text-slate-400 hover:bg-slate-200'}`}
-                    >
-                        <Flag size={16} className={subtaskPriority !== Priority.None ? getPriorityColor(subtaskPriority) : ''} fill={subtaskPriority !== Priority.None ? "currentColor" : "none"}/>
-                    </button>
+                    {/* Only show date/priority in toolbar if NOT a note or explicitly needed */}
+                    {!task.isNote && (
+                        <>
+                            <button 
+                            onClick={() => setActiveSubtaskPicker(activeSubtaskPicker === 'date' ? 'none' : 'date')}
+                            className={`p-1.5 rounded-lg transition-colors ${subtaskDueDate || activeSubtaskPicker === 'date' ? 'text-orange-500 bg-orange-50' : 'text-slate-400 hover:bg-slate-200'}`}
+                            >
+                                <CalendarIcon size={16} />
+                                {subtaskDueDate && <span className="ml-1 text-[10px] font-bold">{format(subtaskDueDate, 'dd/MM')}</span>}
+                            </button>
+                            
+                            <button 
+                            onClick={() => setSubtaskPriority(prev => prev === Priority.High ? Priority.None : prev + 1)}
+                            className={`p-1.5 rounded-lg transition-colors ${subtaskPriority !== Priority.None ? 'bg-slate-200' : 'text-slate-400 hover:bg-slate-200'}`}
+                            >
+                                <Flag size={16} className={subtaskPriority !== Priority.None ? getPriorityColor(subtaskPriority) : ''} fill={subtaskPriority !== Priority.None ? "currentColor" : "none"}/>
+                            </button>
+                        </>
+                    )}
                     
                     <button 
                     onClick={() => setSubtaskTitleInput(prev => prev + " #")}
@@ -595,6 +603,67 @@ const TaskDetailView: React.FC<TaskDetailViewProps> = ({
             </div>
         )}
       </>
+  );
+
+  const SubtaskList = () => (
+      <div className={`${task.isNote ? 'mt-2' : 'pt-4 border-t border-black/5'}`}>
+          <div className="flex items-center justify-between mb-2">
+              {!task.isNote && (
+                  <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                      <CheckSquare size={16} className="text-slate-400" /> Subtasks
+                  </h3>
+              )}
+              {/* Only show AI for standard tasks or if user wants it */}
+              {!task.isNote && (
+                  <button 
+                    onClick={handleAiSubtasks}
+                    disabled={isGeneratingSubtasks}
+                    className="text-xs font-bold text-purple-600 bg-purple-50 hover:bg-purple-100 px-2 py-1 rounded-md transition-colors flex items-center gap-1"
+                  >
+                      {isGeneratingSubtasks ? <Loader2 size={12} className="animate-spin" /> : <Sparkles size={12} />}
+                      AI Breakdown
+                  </button>
+              )}
+          </div>
+          
+          <div className="space-y-1">
+              {/* Active Subtasks */}
+              {subtasks.filter(s => !s.isCompleted).map(st => (
+                  <SubtaskItem key={st.id} st={st} />
+              ))}
+              
+              {/* Add Subtask Input (Always visible for appending new items) */}
+              {!editingSubtaskId && (
+                  <div className={`mt-2 bg-white/50 rounded-xl border transition-colors ${isSubtaskInputFocused ? 'border-blue-200 shadow-sm ring-1 ring-blue-100' : 'border-transparent'}`}>
+                      {renderSubtaskInputArea()}
+                  </div>
+              )}
+
+              {/* Completed Subtasks Section */}
+              {subtasks.some(s => s.isCompleted) && !hideCompletedSubtasks && (
+                  <>
+                      <div className="h-px bg-black/5 my-4 mx-2" />
+                      <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wide px-2 mb-2 flex items-center gap-2">
+                          Checked Items <span className="bg-slate-100 px-1.5 py-0.5 rounded text-[10px]">{subtasks.filter(s => s.isCompleted).length}</span>
+                      </h4>
+                      {subtasks.filter(s => s.isCompleted).map(st => (
+                          <SubtaskItem key={st.id} st={st} />
+                      ))}
+                  </>
+              )}
+              
+              {hideCompletedSubtasks && subtasks.some(s => s.isCompleted) && (
+                  <div className="mt-4 flex justify-center">
+                      <button 
+                        onClick={() => setHideCompletedSubtasks(false)}
+                        className="text-xs text-slate-400 hover:text-slate-600 bg-black/5 px-3 py-1.5 rounded-full font-medium transition-colors flex items-center gap-1"
+                      >
+                          <ChevronDown size={12} /> Show {subtasks.filter(s => s.isCompleted).length} checked items
+                      </button>
+                  </div>
+              )}
+          </div>
+      </div>
   );
 
   return (
@@ -723,7 +792,7 @@ const TaskDetailView: React.FC<TaskDetailViewProps> = ({
                         }} 
                         className="w-full flex items-center gap-4 p-3 rounded-xl hover:bg-slate-50"
                       >
-                          <Link size={20} className="text-slate-500" />
+                          <LinkIcon size={20} className="text-slate-500" />
                           <span className="font-medium text-slate-700">Link Parent Task</span>
                       </button>
                       
@@ -745,7 +814,7 @@ const TaskDetailView: React.FC<TaskDetailViewProps> = ({
           </div>
       )}
 
-      {/* Parent Task Search Overlay */}
+      {/* Link Task Search Overlay */}
       {isLinkingParent && (
           <div className="absolute inset-0 z-50 bg-white flex flex-col animate-in fade-in">
               <div className="h-16 border-b border-slate-100 flex items-center gap-3 px-4 shrink-0">
@@ -758,7 +827,7 @@ const TaskDetailView: React.FC<TaskDetailViewProps> = ({
                           autoFocus
                           value={parentSearchQuery}
                           onChange={(e) => setParentSearchQuery(e.target.value)}
-                          placeholder="Search parent task..."
+                          placeholder={task.isNote ? "Search task to link..." : "Search parent task..."}
                           className="bg-transparent border-none outline-none w-full text-sm placeholder-slate-400"
                       />
                   </div>
@@ -780,7 +849,7 @@ const TaskDetailView: React.FC<TaskDetailViewProps> = ({
                                   key={t.id}
                                   onClick={() => {
                                       if (onLinkTask) {
-                                          onLinkTask(task.id, t.id);
+                                          onLinkTask(task.id, t.id); // For Note, this links note to task
                                           setIsLinkingParent(false);
                                       }
                                   }}
@@ -810,12 +879,14 @@ const TaskDetailView: React.FC<TaskDetailViewProps> = ({
               
               {/* Title & Checkbox */}
               <div className="flex items-start gap-4">
-                  <button 
-                      onClick={() => handleSave({ isCompleted: !task.isCompleted })}
-                      className={`mt-1 flex-shrink-0 transition-colors ${task.isCompleted ? 'text-blue-500' : getPriorityColor(priority)}`}
-                  >
-                      {task.isCompleted ? <CheckCircle2 size={26} /> : <Circle size={26} strokeWidth={2.5} />}
-                  </button>
+                  {!task.isNote && (
+                      <button 
+                          onClick={() => handleSave({ isCompleted: !task.isCompleted })}
+                          className={`mt-1 flex-shrink-0 transition-colors ${task.isCompleted ? 'text-blue-500' : getPriorityColor(priority)}`}
+                      >
+                          {task.isCompleted ? <CheckCircle2 size={26} /> : <Circle size={26} strokeWidth={2.5} />}
+                      </button>
+                  )}
                   <div className="flex-1">
                       <textarea 
                           value={title}
@@ -835,15 +906,46 @@ const TaskDetailView: React.FC<TaskDetailViewProps> = ({
               </div>
 
               {/* Description */}
-              <div className="pl-11">
+              <div className={task.isNote ? "" : "pl-11"}>
                   <textarea 
+                      ref={descRef}
                       value={description}
                       onChange={(e) => setDescription(e.target.value)}
                       onBlur={handleDescBlur}
-                      placeholder="Add details..."
+                      placeholder={task.isNote ? "Start typing..." : "Add details..."}
                       className="w-full text-base text-slate-700 bg-transparent border-none outline-none resize-none placeholder-slate-400/70 min-h-[80px]"
                   />
                   
+                  {/* Note Quick Toolbar */}
+                  {task.isNote && (
+                      <div className="flex items-center gap-2 mt-2 mb-4">
+                          <button 
+                            onClick={() => setIsSubtaskInputFocused(true)} 
+                            className="p-2 rounded-lg bg-black/5 hover:bg-black/10 text-slate-600 flex items-center gap-2 text-xs font-bold transition-colors"
+                          >
+                              <ListTodo size={16} /> Checklist
+                          </button>
+                          <button 
+                            onClick={() => fileInputRef.current?.click()} 
+                            className="p-2 rounded-lg bg-black/5 hover:bg-black/10 text-slate-600 transition-colors"
+                          >
+                              <ImageIcon size={16} />
+                          </button>
+                          <button 
+                            onClick={handleAddDrawing}
+                            className="p-2 rounded-lg bg-black/5 hover:bg-black/10 text-slate-600 transition-colors"
+                          >
+                              <PenTool size={16} />
+                          </button>
+                          <button 
+                            onClick={() => setIsLinkingParent(true)}
+                            className="p-2 rounded-lg bg-black/5 hover:bg-black/10 text-slate-600 flex items-center gap-2 text-xs font-bold transition-colors"
+                          >
+                              <LinkIcon size={16} /> Link Task
+                          </button>
+                      </div>
+                  )}
+
                   {/* Attachments List */}
                   {task.attachments && task.attachments.length > 0 && (
                       <div className="flex flex-col gap-3 mt-4">
@@ -888,145 +990,97 @@ const TaskDetailView: React.FC<TaskDetailViewProps> = ({
                           ))}
                       </div>
                   )}
-              </div>
-
-              {/* Properties Grid */}
-              <div className="space-y-4 pt-4 border-t border-black/5">
-                  {/* Date */}
-                  <div 
-                    className="flex items-center gap-4 py-2 hover:bg-black/5 rounded-lg px-2 -mx-2 transition-colors cursor-pointer relative"
-                    onClick={() => setShowDatePicker(!showDatePicker)}
-                  >
-                      <div className="w-8 h-8 rounded-lg bg-orange-50 text-orange-500 flex items-center justify-center shrink-0">
-                          <CalendarIcon size={18} />
-                      </div>
-                      <div className="flex-1">
-                          <div className="text-xs font-bold text-slate-400 uppercase tracking-wide">Due Date</div>
-                          <div className="text-sm font-medium text-slate-700">{getDateText(dueDate, task.isAllDay) || "No Date"}</div>
-                      </div>
-                      <ChevronRight size={16} className={`text-slate-300 transition-transform ${showDatePicker ? 'rotate-90' : ''}`} />
-                  </div>
-
-                  {showDatePicker && (
-                      <div className="bg-white/80 rounded-xl border border-black/5 overflow-hidden animate-in slide-in-from-top-2">
-                          <div className="flex border-b border-black/5">
-                              <button onClick={() => setDateTab('date')} className={`flex-1 py-2 text-xs font-bold ${dateTab === 'date' ? 'bg-white text-blue-600' : 'text-slate-500'}`}>Date</button>
-                              <button onClick={() => setDateTab('time')} className={`flex-1 py-2 text-xs font-bold ${dateTab === 'time' ? 'bg-white text-blue-600' : 'text-slate-500'}`}>Time</button>
-                          </div>
-                          {dateTab === 'date' ? renderCalendar() : renderTimePicker()}
-                      </div>
-                  )}
-
-                  {/* Priority */}
-                  <div className="flex items-center gap-4 py-2 hover:bg-black/5 rounded-lg px-2 -mx-2 transition-colors cursor-pointer" onClick={() => {
-                      const nextP = priority === Priority.High ? Priority.None : priority + 1;
-                      setPriority(nextP);
-                      handleSave({ priority: nextP });
-                  }}>
-                      <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 border ${priority === Priority.High ? 'bg-red-50 border-red-100' : 'bg-slate-50 border-slate-100'}`}>
-                          <Flag size={18} className={getPriorityColor(priority)} fill={priority !== Priority.None ? "currentColor" : "none"} />
-                      </div>
-                      <div className="flex-1">
-                          <div className="text-xs font-bold text-slate-400 uppercase tracking-wide">Priority</div>
-                          <div className="text-sm font-medium text-slate-700">{Priority[priority]}</div>
-                      </div>
-                  </div>
-
-                  {/* Tags */}
-                  <div className="flex items-center gap-4 py-2 hover:bg-black/5 rounded-lg px-2 -mx-2 transition-colors cursor-pointer">
-                      <div className="w-8 h-8 rounded-lg bg-blue-50 text-blue-500 flex items-center justify-center shrink-0">
-                          <Tag size={18} />
-                      </div>
-                      <div className="flex-1">
-                          <div className="text-xs font-bold text-slate-400 uppercase tracking-wide">Tags</div>
-                          <div className="flex gap-2 flex-wrap mt-1">
-                              {(task.tags || []).length > 0 ? (task.tags || []).map(t => (
-                                  <span key={t} className="text-xs bg-blue-100 text-blue-600 px-2 py-0.5 rounded font-medium">#{t}</span>
-                              )) : <span className="text-sm text-slate-400">None</span>}
-                          </div>
-                      </div>
-                  </div>
-
-                  {/* Location (Manual Input) */}
-                   <div className="flex items-center gap-4 py-2 hover:bg-black/5 rounded-lg px-2 -mx-2 transition-colors cursor-pointer" onClick={() => setShowLocationInput(!showLocationInput)}>
-                      <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-500 flex items-center justify-center shrink-0">
-                          <MapPin size={18} />
-                      </div>
-                      <div className="flex-1">
-                          <div className="text-xs font-bold text-slate-400 uppercase tracking-wide">Location</div>
-                          <div className="text-sm font-medium text-slate-700">{task.location?.name || "None"}</div>
-                      </div>
-                  </div>
-                  {showLocationInput && (
-                      <div className="flex gap-2 animate-in slide-in-from-top-2">
-                          <input 
-                              value={locationName}
-                              onChange={(e) => setLocationName(e.target.value)}
-                              placeholder="Enter location name..."
-                              className="flex-1 bg-white border border-slate-200 rounded-lg px-3 py-2 text-sm outline-none focus:border-blue-500"
-                              autoFocus
-                              onKeyDown={(e) => e.key === 'Enter' && handleLocationSave()}
-                          />
-                          <button onClick={handleLocationSave} className="bg-blue-600 text-white px-3 py-2 rounded-lg text-sm font-bold">OK</button>
-                      </div>
-                  )}
-
-              </div>
-
-              {/* Subtasks Section */}
-              <div className="pt-4 border-t border-black/5">
-                  <div className="flex items-center justify-between mb-3">
-                      <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                          <CheckSquare size={16} className="text-slate-400" /> Subtasks
-                      </h3>
-                      <button 
-                        onClick={handleAiSubtasks}
-                        disabled={isGeneratingSubtasks}
-                        className="text-xs font-bold text-purple-600 bg-purple-50 hover:bg-purple-100 px-2 py-1 rounded-md transition-colors flex items-center gap-1"
-                      >
-                          {isGeneratingSubtasks ? <Loader2 size={12} className="animate-spin" /> : <Sparkles size={12} />}
-                          AI Breakdown
-                      </button>
-                  </div>
                   
-                  <div className="space-y-1">
-                      {/* Active Subtasks */}
-                      {subtasks.filter(s => !s.isCompleted).map(st => (
-                          <SubtaskItem key={st.id} st={st} />
-                      ))}
-                      
-                      {/* Add Subtask Input (Always visible for appending new items) */}
-                      {!editingSubtaskId && (
-                          <div className={`mt-2 bg-white/50 rounded-xl border transition-colors ${isSubtaskInputFocused ? 'border-blue-200 shadow-sm ring-1 ring-blue-100' : 'border-transparent'}`}>
-                              {renderSubtaskInputArea()}
+                  {/* Note Subtasks (Moved up for notes) */}
+                  {task.isNote && <SubtaskList />}
+              </div>
+
+              {/* Properties Grid - HIDDEN FOR NOTES */}
+              {!task.isNote && (
+                  <div className="space-y-4 pt-4 border-t border-black/5">
+                      {/* Date */}
+                      <div 
+                        className="flex items-center gap-4 py-2 hover:bg-black/5 rounded-lg px-2 -mx-2 transition-colors cursor-pointer relative"
+                        onClick={() => setShowDatePicker(!showDatePicker)}
+                      >
+                          <div className="w-8 h-8 rounded-lg bg-orange-50 text-orange-500 flex items-center justify-center shrink-0">
+                              <CalendarIcon size={18} />
+                          </div>
+                          <div className="flex-1">
+                              <div className="text-xs font-bold text-slate-400 uppercase tracking-wide">Due Date</div>
+                              <div className="text-sm font-medium text-slate-700">{getDateText(dueDate, task.isAllDay) || "No Date"}</div>
+                          </div>
+                          <ChevronRight size={16} className={`text-slate-300 transition-transform ${showDatePicker ? 'rotate-90' : ''}`} />
+                      </div>
+
+                      {showDatePicker && (
+                          <div className="bg-white/80 rounded-xl border border-black/5 overflow-hidden animate-in slide-in-from-top-2">
+                              <div className="flex border-b border-black/5">
+                                  <button onClick={() => setDateTab('date')} className={`flex-1 py-2 text-xs font-bold ${dateTab === 'date' ? 'bg-white text-blue-600' : 'text-slate-500'}`}>Date</button>
+                                  <button onClick={() => setDateTab('time')} className={`flex-1 py-2 text-xs font-bold ${dateTab === 'time' ? 'bg-white text-blue-600' : 'text-slate-500'}`}>Time</button>
+                              </div>
+                              {dateTab === 'date' ? renderCalendar() : renderTimePicker()}
                           </div>
                       )}
 
-                      {/* Completed Subtasks Section */}
-                      {subtasks.some(s => s.isCompleted) && !hideCompletedSubtasks && (
-                          <>
-                              <div className="h-px bg-black/5 my-4 mx-2" />
-                              <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wide px-2 mb-2 flex items-center gap-2">
-                                  Checked Items <span className="bg-slate-100 px-1.5 py-0.5 rounded text-[10px]">{subtasks.filter(s => s.isCompleted).length}</span>
-                              </h4>
-                              {subtasks.filter(s => s.isCompleted).map(st => (
-                                  <SubtaskItem key={st.id} st={st} />
-                              ))}
-                          </>
-                      )}
-                      
-                      {hideCompletedSubtasks && subtasks.some(s => s.isCompleted) && (
-                          <div className="mt-4 flex justify-center">
-                              <button 
-                                onClick={() => setHideCompletedSubtasks(false)}
-                                className="text-xs text-slate-400 hover:text-slate-600 bg-black/5 px-3 py-1.5 rounded-full font-medium transition-colors flex items-center gap-1"
-                              >
-                                  <ChevronDown size={12} /> Show {subtasks.filter(s => s.isCompleted).length} checked items
-                              </button>
+                      {/* Priority */}
+                      <div className="flex items-center gap-4 py-2 hover:bg-black/5 rounded-lg px-2 -mx-2 transition-colors cursor-pointer" onClick={() => {
+                          const nextP = priority === Priority.High ? Priority.None : priority + 1;
+                          setPriority(nextP);
+                          handleSave({ priority: nextP });
+                      }}>
+                          <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 border ${priority === Priority.High ? 'bg-red-50 border-red-100' : 'bg-slate-50 border-slate-100'}`}>
+                              <Flag size={18} className={getPriorityColor(priority)} fill={priority !== Priority.None ? "currentColor" : "none"} />
+                          </div>
+                          <div className="flex-1">
+                              <div className="text-xs font-bold text-slate-400 uppercase tracking-wide">Priority</div>
+                              <div className="text-sm font-medium text-slate-700">{Priority[priority]}</div>
+                          </div>
+                      </div>
+
+                      {/* Tags */}
+                      <div className="flex items-center gap-4 py-2 hover:bg-black/5 rounded-lg px-2 -mx-2 transition-colors cursor-pointer">
+                          <div className="w-8 h-8 rounded-lg bg-blue-50 text-blue-500 flex items-center justify-center shrink-0">
+                              <Tag size={18} />
+                          </div>
+                          <div className="flex-1">
+                              <div className="text-xs font-bold text-slate-400 uppercase tracking-wide">Tags</div>
+                              <div className="flex gap-2 flex-wrap mt-1">
+                                  {(task.tags || []).length > 0 ? (task.tags || []).map(t => (
+                                      <span key={t} className="text-xs bg-blue-100 text-blue-600 px-2 py-0.5 rounded font-medium">#{t}</span>
+                                  )) : <span className="text-sm text-slate-400">None</span>}
+                              </div>
+                          </div>
+                      </div>
+
+                      {/* Location (Manual Input) */}
+                       <div className="flex items-center gap-4 py-2 hover:bg-black/5 rounded-lg px-2 -mx-2 transition-colors cursor-pointer" onClick={() => setShowLocationInput(!showLocationInput)}>
+                          <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-500 flex items-center justify-center shrink-0">
+                              <MapPin size={18} />
+                          </div>
+                          <div className="flex-1">
+                              <div className="text-xs font-bold text-slate-400 uppercase tracking-wide">Location</div>
+                              <div className="text-sm font-medium text-slate-700">{task.location?.name || "None"}</div>
+                          </div>
+                      </div>
+                      {showLocationInput && (
+                          <div className="flex gap-2 animate-in slide-in-from-top-2">
+                              <input 
+                                  value={locationName}
+                                  onChange={(e) => setLocationName(e.target.value)}
+                                  placeholder="Enter location name..."
+                                  className="flex-1 bg-white border border-slate-200 rounded-lg px-3 py-2 text-sm outline-none focus:border-blue-500"
+                                  autoFocus
+                                  onKeyDown={(e) => e.key === 'Enter' && handleLocationSave()}
+                              />
+                              <button onClick={handleLocationSave} className="bg-blue-600 text-white px-3 py-2 rounded-lg text-sm font-bold">OK</button>
                           </div>
                       )}
                   </div>
-              </div>
+              )}
+
+              {/* Subtasks Section - RENDER IF NOT A NOTE (Notes rendered above) */}
+              {!task.isNote && <SubtaskList />}
 
           </div>
       </div>
@@ -1052,8 +1106,18 @@ const TaskDetailView: React.FC<TaskDetailViewProps> = ({
                      <PenTool size={24} />
                  </button>
               </div>
-              <div className="flex items-center text-xs font-medium text-slate-400">
-                  {task.isNote ? "Edited just now" : "Created today"}
+              <div className="flex items-center gap-3">
+                  {task.isNote && (
+                      <button 
+                        onClick={() => { handleSave({ isArchived: !task.isArchived }); if(!task.isArchived) onClose(); }}
+                        className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-slate-500 hover:bg-black/5 hover:text-blue-600 transition-colors text-xs font-bold"
+                      >
+                          <Archive size={18} /> {task.isArchived ? "Unarchive" : "Archive"}
+                      </button>
+                  )}
+                  <div className="flex items-center text-xs font-medium text-slate-400">
+                      {task.isNote ? "Edited just now" : "Created today"}
+                  </div>
               </div>
           </div>
       </div>

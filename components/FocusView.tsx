@@ -33,8 +33,13 @@ const BACKGROUND_SOUNDS = [
 
 const FocusView: React.FC<FocusViewProps> = ({ categories, onAddCategory, activeTask, onFocusComplete, onMenuClick, focusSessions = [] }) => {
   const [activeTab, setActiveTab] = useState<FocusTab>('timer');
-  const [selectedCategory, setSelectedCategory] = useState<FocusCategory>(categories[0]);
-  const [timeLeft, setTimeLeft] = useState(selectedCategory.defaultDuration * 60);
+  
+  // Safe initialization
+  const [selectedCategory, setSelectedCategory] = useState<FocusCategory | null>(() => {
+      return categories.length > 0 ? categories[0] : null;
+  });
+
+  const [timeLeft, setTimeLeft] = useState(0);
   const [isActive, setIsActive] = useState(false);
   const [stopwatchTime, setStopwatchTime] = useState(0);
   const [tip, setTip] = useState<string>('');
@@ -65,12 +70,19 @@ const FocusView: React.FC<FocusViewProps> = ({ categories, onAddCategory, active
   const categoryIcons = ['briefcase', 'book', 'dumbbell', 'code', 'coffee', 'music', 'zap', 'brain'];
   const colors = ['#3b82f6', '#f59e0b', '#ef4444', '#10b981', '#8b5cf6', '#ec4899'];
 
+  // Effect to handle category updates or initialization
+  useEffect(() => {
+      if (categories.length > 0 && !selectedCategory) {
+          setSelectedCategory(categories[0]);
+      }
+  }, [categories, selectedCategory]);
+
   useEffect(() => {
       saveToStorage('ticktick_clone_focus_goal', dailyGoal);
   }, [dailyGoal]);
 
   useEffect(() => {
-    if (!isActive) {
+    if (!isActive && selectedCategory) {
         setTimeLeft(selectedCategory.defaultDuration * 60);
         setStopwatchTime(0);
     }
@@ -78,7 +90,7 @@ const FocusView: React.FC<FocusViewProps> = ({ categories, onAddCategory, active
 
   useEffect(() => {
     let interval: ReturnType<typeof setInterval> | null = null;
-    if (isActive) {
+    if (isActive && selectedCategory) {
       interval = setInterval(() => {
         if (selectedCategory.mode === 'pomo') {
             setTimeLeft((prev) => {
@@ -100,18 +112,18 @@ const FocusView: React.FC<FocusViewProps> = ({ categories, onAddCategory, active
     return () => {
       if (interval) clearInterval(interval);
     };
-  }, [isActive, selectedCategory.mode, activeTask, onFocusComplete, selectedCategory.defaultDuration, selectedCategory.id]);
+  }, [isActive, selectedCategory, activeTask, onFocusComplete]);
 
   useEffect(() => {
-    if (isActive) {
+    if (isActive && selectedCategory) {
          getProductivityTips(selectedCategory.defaultDuration, 5).then(setTip);
     }
-  }, [isActive, selectedCategory.defaultDuration]);
+  }, [isActive, selectedCategory]);
 
   const toggleTimer = () => setIsActive(!isActive);
   const resetTimer = () => {
     setIsActive(false);
-    setTimeLeft(selectedCategory.defaultDuration * 60);
+    if(selectedCategory) setTimeLeft(selectedCategory.defaultDuration * 60);
     setStopwatchTime(0);
   };
 
@@ -127,6 +139,7 @@ const FocusView: React.FC<FocusViewProps> = ({ categories, onAddCategory, active
   };
 
   const getProgress = () => {
+      if (!selectedCategory) return 0;
       if (selectedCategory.mode === 'stopwatch') return 100;
       
       let total = selectedCategory.defaultDuration * 60;
@@ -140,7 +153,7 @@ const FocusView: React.FC<FocusViewProps> = ({ categories, onAddCategory, active
   const handleEditTime = () => {
       if (isActive) setIsActive(false);
       
-      const currentSeconds = selectedCategory.mode === 'pomo' ? timeLeft : stopwatchTime;
+      const currentSeconds = selectedCategory?.mode === 'pomo' ? timeLeft : stopwatchTime;
       const h = Math.floor(currentSeconds / 3600).toString().padStart(2, '0');
       const m = Math.floor((currentSeconds % 3600) / 60).toString().padStart(2, '0');
       
@@ -154,7 +167,7 @@ const FocusView: React.FC<FocusViewProps> = ({ categories, onAddCategory, active
       const m = parseInt(editMinutes);
       const totalSeconds = (h * 3600) + (m * 60);
       
-      if (selectedCategory.mode === 'pomo') {
+      if (selectedCategory?.mode === 'pomo') {
           setTimeLeft(totalSeconds);
       } else {
           setStopwatchTime(totalSeconds);
@@ -195,7 +208,7 @@ const FocusView: React.FC<FocusViewProps> = ({ categories, onAddCategory, active
       setNewDuration(25);
   };
 
-  const isPomo = selectedCategory.mode === 'pomo';
+  const isPomo = selectedCategory?.mode === 'pomo';
 
   // --- Stats Logic ---
   const totalMinutes = focusSessions.reduce((acc, curr) => acc + curr.duration, 0);
@@ -221,96 +234,113 @@ const FocusView: React.FC<FocusViewProps> = ({ categories, onAddCategory, active
 
   // --- Render Functions ---
 
-  const renderTimerView = () => (
-      <div className="flex-1 flex flex-col items-center justify-center relative w-full h-full bg-slate-50">
-           {/* Active Task Indicator */}
-           {activeTask && (
-              <div className="absolute top-6 left-1/2 -translate-x-1/2 bg-white/80 backdrop-blur-sm px-6 py-2 rounded-full flex items-center gap-3 animate-in slide-in-from-top-4 border border-slate-200/50 shadow-sm z-20 max-w-[90%]">
-                  <div className="bg-blue-500 rounded-full p-1 shrink-0">
-                      <CheckSquare size={12} className="text-white"/>
+  const renderTimerView = () => {
+      if (!selectedCategory) {
+          return (
+              <div className="flex-1 flex flex-col items-center justify-center p-8 text-center bg-slate-50">
+                  <div className="w-16 h-16 bg-slate-200 rounded-full flex items-center justify-center mb-4">
+                      <Clock size={32} className="text-slate-400" />
                   </div>
-                  <div className="font-medium text-slate-700 text-sm truncate">
-                      {activeTask.title}
-                  </div>
-              </div>
-          )}
-
-          {/* Progress Circle / Timer */}
-          <div className="relative w-80 h-80 flex items-center justify-center">
-              {/* Outer Glow */}
-              {isActive && (
-                  <div className="absolute inset-0 rounded-full bg-current opacity-5 animate-ping" style={{ color: selectedCategory.color }} />
-              )}
-              
-              {/* SVG Circle */}
-              <svg className="absolute inset-0 w-full h-full -rotate-90 drop-shadow-xl">
-                  <circle cx="50%" cy="50%" r="145" fill="white" stroke="none" />
-                  <circle cx="50%" cy="50%" r="140" fill="none" stroke="#f1f5f9" strokeWidth="8" />
-                  <circle 
-                      cx="50%" cy="50%" r="140" fill="none" stroke={selectedCategory.color} strokeWidth="8" 
-                      strokeDasharray={2 * Math.PI * 140}
-                      strokeDashoffset={2 * Math.PI * 140 * (1 - getProgress() / 100)}
-                      strokeLinecap="round"
-                      className="transition-all duration-1000 ease-linear"
-                  />
-              </svg>
-
-              <div className="flex flex-col items-center z-10 group">
-                  <button 
-                      onClick={handleEditTime}
-                      className="text-7xl font-bold font-mono tracking-wider tabular-nums text-slate-800 hover:text-slate-600 transition-colors flex items-center gap-2 relative"
-                      title="Click to edit time"
-                  >
-                      {isPomo ? formatTime(timeLeft) : formatTime(stopwatchTime)}
+                  <h3 className="text-xl font-bold text-slate-700 mb-2">No Categories</h3>
+                  <p className="text-slate-500 mb-6">Create a focus category to start tracking your time.</p>
+                  <button onClick={() => setShowAddModal(true)} className="bg-blue-600 text-white px-6 py-3 rounded-xl font-bold hover:bg-blue-700">
+                      Create Category
                   </button>
-                  <div className={`font-medium mt-3 flex items-center gap-2 bg-slate-50 px-3 py-1.5 rounded-full border border-slate-100`}>
-                       {getIcon(selectedCategory.icon, 14, selectedCategory.color)} 
-                       <span className="text-sm font-bold text-slate-600">{selectedCategory.name}</span>
-                  </div>
               </div>
-          </div>
+          );
+      }
 
-          {/* Controls */}
-          <div className="mt-16 flex items-center gap-8">
-              <button 
-                  onClick={() => setShowSoundPicker(true)}
-                  className={`p-4 rounded-full transition-all shadow-sm border ${backgroundSound !== 'none' ? 'bg-blue-50 border-blue-200 text-blue-600' : 'bg-white hover:bg-slate-50 text-slate-400 border-slate-200'}`}
-              >
-                  {BACKGROUND_SOUNDS.find(s => s.id === backgroundSound)?.icon || <Music size={24} />}
-              </button>
+      return (
+        <div className="flex-1 flex flex-col items-center justify-center relative w-full h-full bg-slate-50">
+            {/* Active Task Indicator */}
+            {activeTask && (
+                <div className="absolute top-6 left-1/2 -translate-x-1/2 bg-white/80 backdrop-blur-sm px-6 py-2 rounded-full flex items-center gap-3 animate-in slide-in-from-top-4 border border-slate-200/50 shadow-sm z-20 max-w-[90%]">
+                    <div className="bg-blue-500 rounded-full p-1 shrink-0">
+                        <CheckSquare size={12} className="text-white"/>
+                    </div>
+                    <div className="font-medium text-slate-700 text-sm truncate">
+                        {activeTask.title}
+                    </div>
+                </div>
+            )}
 
-              <button 
-                  onClick={toggleTimer}
-                  className={`w-24 h-24 rounded-full flex items-center justify-center text-white shadow-2xl shadow-blue-200/50 transition-all hover:scale-105 active:scale-95`}
-                  style={{ backgroundColor: isActive ? '#ef4444' : selectedCategory.color }}
-              >
-                  {isActive ? <Pause size={36} fill="currentColor" /> : <Play size={36} fill="currentColor" className="ml-1" />}
-              </button>
+            {/* Progress Circle / Timer */}
+            <div className="relative w-80 h-80 flex items-center justify-center">
+                {/* Outer Glow */}
+                {isActive && (
+                    <div className="absolute inset-0 rounded-full bg-current opacity-5 animate-ping" style={{ color: selectedCategory.color }} />
+                )}
+                
+                {/* SVG Circle */}
+                <svg className="absolute inset-0 w-full h-full -rotate-90 drop-shadow-xl">
+                    <circle cx="50%" cy="50%" r="145" fill="white" stroke="none" />
+                    <circle cx="50%" cy="50%" r="140" fill="none" stroke="#f1f5f9" strokeWidth="8" />
+                    <circle 
+                        cx="50%" cy="50%" r="140" fill="none" stroke={selectedCategory.color} strokeWidth="8" 
+                        strokeDasharray={2 * Math.PI * 140}
+                        strokeDashoffset={2 * Math.PI * 140 * (1 - getProgress() / 100)}
+                        strokeLinecap="round"
+                        className="transition-all duration-1000 ease-linear"
+                    />
+                </svg>
 
-              <button 
-                  onClick={resetTimer}
-                  className="p-4 rounded-full transition-all shadow-sm border bg-white hover:bg-slate-50 text-slate-400 border-slate-200"
-                  disabled={!isActive && (isPomo ? timeLeft === selectedCategory.defaultDuration * 60 : stopwatchTime === 0)}
-              >
-                  <RotateCcw size={24} />
-              </button>
-          </div>
+                <div className="flex flex-col items-center z-10 group">
+                    <button 
+                        onClick={handleEditTime}
+                        className="text-7xl font-bold font-mono tracking-wider tabular-nums text-slate-800 hover:text-slate-600 transition-colors flex items-center gap-2 relative"
+                        title="Click to edit time"
+                    >
+                        {isPomo ? formatTime(timeLeft) : formatTime(stopwatchTime)}
+                    </button>
+                    <div className={`font-medium mt-3 flex items-center gap-2 bg-slate-50 px-3 py-1.5 rounded-full border border-slate-100`}>
+                        {getIcon(selectedCategory.icon, 14, selectedCategory.color)} 
+                        <span className="text-sm font-bold text-slate-600">{selectedCategory.name}</span>
+                    </div>
+                </div>
+            </div>
 
-          {/* Tip / Sound Info */}
-          <div className="absolute bottom-8 left-0 right-0 text-center px-8 h-10 flex items-center justify-center">
-              {backgroundSound !== 'none' && isActive ? (
-                  <div className="flex items-center gap-2 text-blue-500 bg-blue-50 px-3 py-1 rounded-full animate-pulse">
-                      <Volume2 size={14} />
-                      <span className="text-xs font-bold">Playing: {BACKGROUND_SOUNDS.find(s => s.id === backgroundSound)?.name}</span>
-                  </div>
-              ) : (
-                  <p className="text-sm font-medium text-slate-400 animate-in fade-in slide-in-from-bottom-2">
-                      {tip || "Stay focused. You got this."}
-                  </p>
-              )}
-          </div>
-      </div>
-  );
+            {/* Controls */}
+            <div className="mt-16 flex items-center gap-8">
+                <button 
+                    onClick={() => setShowSoundPicker(true)}
+                    className={`p-4 rounded-full transition-all shadow-sm border ${backgroundSound !== 'none' ? 'bg-blue-50 border-blue-200 text-blue-600' : 'bg-white hover:bg-slate-50 text-slate-400 border-slate-200'}`}
+                >
+                    {BACKGROUND_SOUNDS.find(s => s.id === backgroundSound)?.icon || <Music size={24} />}
+                </button>
+
+                <button 
+                    onClick={toggleTimer}
+                    className={`w-24 h-24 rounded-full flex items-center justify-center text-white shadow-2xl shadow-blue-200/50 transition-all hover:scale-105 active:scale-95`}
+                    style={{ backgroundColor: isActive ? '#ef4444' : selectedCategory.color }}
+                >
+                    {isActive ? <Pause size={36} fill="currentColor" /> : <Play size={36} fill="currentColor" className="ml-1" />}
+                </button>
+
+                <button 
+                    onClick={resetTimer}
+                    className="p-4 rounded-full transition-all shadow-sm border bg-white hover:bg-slate-50 text-slate-400 border-slate-200"
+                    disabled={!isActive && (isPomo ? timeLeft === selectedCategory.defaultDuration * 60 : stopwatchTime === 0)}
+                >
+                    <RotateCcw size={24} />
+                </button>
+            </div>
+
+            {/* Tip / Sound Info */}
+            <div className="absolute bottom-8 left-0 right-0 text-center px-8 h-10 flex items-center justify-center">
+                {backgroundSound !== 'none' && isActive ? (
+                    <div className="flex items-center gap-2 text-blue-500 bg-blue-50 px-3 py-1 rounded-full animate-pulse">
+                        <Volume2 size={14} />
+                        <span className="text-xs font-bold">Playing: {BACKGROUND_SOUNDS.find(s => s.id === backgroundSound)?.name}</span>
+                    </div>
+                ) : (
+                    <p className="text-sm font-medium text-slate-400 animate-in fade-in slide-in-from-bottom-2">
+                        {tip || "Stay focused. You got this."}
+                    </p>
+                )}
+            </div>
+        </div>
+      );
+  };
 
   const renderStatsView = () => (
       <div className="flex-1 overflow-y-auto custom-scrollbar p-6 space-y-6 w-full max-w-4xl mx-auto bg-slate-50">
@@ -441,7 +471,7 @@ const FocusView: React.FC<FocusViewProps> = ({ categories, onAddCategory, active
                         <button 
                             key={cat.id}
                             onClick={() => setSelectedCategory(cat)}
-                            className={`p-2 rounded-full transition-all shrink-0 ${selectedCategory.id === cat.id ? 'bg-slate-900 text-white shadow-md scale-110' : 'text-slate-400 hover:bg-slate-100'}`}
+                            className={`p-2 rounded-full transition-all shrink-0 ${selectedCategory?.id === cat.id ? 'bg-slate-900 text-white shadow-md scale-110' : 'text-slate-400 hover:bg-slate-100'}`}
                             title={cat.name}
                         >
                             {getIcon(cat.icon, 16)}
