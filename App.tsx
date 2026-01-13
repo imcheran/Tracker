@@ -65,6 +65,7 @@ const App: React.FC = () => {
           dueDate: t.dueDate && !isNaN(new Date(t.dueDate).getTime()) ? new Date(t.dueDate) : undefined,
           endDate: t.endDate && !isNaN(new Date(t.endDate).getTime()) ? new Date(t.endDate) : undefined,
           reminder: t.reminder && !isNaN(new Date(t.reminder).getTime()) ? new Date(t.reminder) : undefined,
+          linkedTasks: Array.isArray(t.linkedTasks) ? t.linkedTasks : [],
       }));
   });
 
@@ -219,33 +220,19 @@ const App: React.FC = () => {
       if (selectedTaskId === taskId) setSelectedTaskId(null);
   };
 
-  const handleLinkTask = (childTaskId: string, parentTaskId: string) => {
-      const childTask = tasks.find(t => t.id === childTaskId);
-      const parentTask = tasks.find(t => t.id === parentTaskId);
-      
-      if (!childTask || !parentTask) return;
-
-      const newSubtask: Subtask = {
-          id: childTask.id,
-          title: childTask.title,
-          isCompleted: childTask.isCompleted,
-          dueDate: childTask.dueDate,
-          isAllDay: childTask.isAllDay,
-          priority: childTask.priority,
-          tags: childTask.tags
-      };
-
-      const updatedParent = {
-          ...parentTask,
-          subtasks: [...(parentTask.subtasks || []), newSubtask]
-      };
-
-      setTasks(prev => prev
-          .filter(t => t.id !== childTaskId)
-          .map(t => t.id === parentTaskId ? updatedParent : t)
-      );
-      
-      setSelectedTaskId(null);
+  const handleLinkTask = (id1: string, id2: string) => {
+      setTasks(prev => prev.map(t => {
+          // Bi-directional linking
+          if (t.id === id1) {
+              const links = t.linkedTasks || [];
+              if (!links.includes(id2)) return { ...t, linkedTasks: [...links, id2] };
+          }
+          if (t.id === id2) {
+              const links = t.linkedTasks || [];
+              if (!links.includes(id1)) return { ...t, linkedTasks: [...links, id1] };
+          }
+          return t;
+      }));
   };
 
   const handleStartFocus = (taskId?: string) => {
@@ -521,6 +508,7 @@ const App: React.FC = () => {
                         onStartFocus={handleStartFocus}
                         onPermanentDelete={handlePermanentDeleteTask}
                         onLinkTask={handleLinkTask}
+                        onSelectTask={setSelectedTaskId} // Pass navigation handler
                      />
                  ) : null}
              </div>

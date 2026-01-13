@@ -66,6 +66,7 @@ export interface Task {
   location?: TaskLocation;
   color?: string; // Background color for notes
   collaborators?: string[]; // New: List of avatar URLs or names
+  linkedTasks?: string[]; // New: IDs of linked tasks/notes
 }
 
 export interface List {
@@ -122,4 +123,10 @@ export interface FocusSession {
 
 export interface AppSettings {
   // Authentication is handled via accessToken/user state in App.tsx
+  stats?: {
+      karmaScore?: number;
+      totalFocusMinutes?: number;
+      level?: number;
+      completedTaskCount?: number;
+  }
 }

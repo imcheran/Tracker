@@ -44,7 +44,8 @@ import {
   PenTool,
   ChevronDown,
   ListTodo,
-  CornerDownLeft
+  CornerDownLeft,
+  ArrowRight
 } from 'lucide-react';
 import { 
     format, isBefore, startOfDay, addDays, nextMonday, 
@@ -65,12 +66,13 @@ interface TaskDetailViewProps {
   onStartFocus?: (taskId: string) => void;
   onPermanentDelete?: (taskId: string) => void;
   onLinkTask?: (childId: string, parentId: string) => void;
+  onSelectTask?: (taskId: string) => void;
 }
 
 const NOTE_COLORS = ['#ffffff', '#f28b82', '#fbbc04', '#fff475', '#ccff90', '#a7ffeb', '#cbf0f8', '#aecbfa', '#d7aefb', '#fdcfe8', '#e6c9a8', '#e8eaed'];
 
 const TaskDetailView: React.FC<TaskDetailViewProps> = ({ 
-    task, lists, tasks = [], onClose, onUpdateTask, onDeleteTask, onStartFocus, onPermanentDelete, onLinkTask 
+    task, lists, tasks = [], onClose, onUpdateTask, onDeleteTask, onStartFocus, onPermanentDelete, onLinkTask, onSelectTask 
 }) => {
   const [title, setTitle] = useState(task.title);
   const [description, setDescription] = useState(task.description || '');
@@ -414,11 +416,16 @@ const TaskDetailView: React.FC<TaskDetailViewProps> = ({
       const query = parentSearchQuery.toLowerCase();
       return tasks.filter(t => 
           t.id !== task.id && // Exclude self
-          !t.isNote && // Link to actual tasks primarily
           !t.isDeleted && 
           (t.title.toLowerCase().includes(query) || (t.description || '').toLowerCase().includes(query))
       ).slice(0, 20); // Limit to top 20 matches
   }, [tasks, task.id, parentSearchQuery, isLinkingParent]);
+
+  // --- Find Linked Tasks Objects ---
+  const linkedTaskObjects = useMemo(() => {
+      if (!task.linkedTasks || task.linkedTasks.length === 0) return [];
+      return tasks.filter(t => task.linkedTasks?.includes(t.id));
+  }, [task.linkedTasks, tasks]);
 
   // --- Renderers for Date Picker ---
   const renderCalendar = (isSubtask = false) => {
@@ -825,7 +832,7 @@ const TaskDetailView: React.FC<TaskDetailViewProps> = ({
                         className="w-full flex items-center gap-4 p-3 rounded-xl hover:bg-slate-50"
                       >
                           <LinkIcon size={20} className="text-slate-500" />
-                          <span className="font-medium text-slate-700">Link Parent Task</span>
+                          <span className="font-medium text-slate-700">Link Task</span>
                       </button>
                       
                       <button onClick={() => { onStartFocus?.(task.id); setShowOptions(false); }} className="w-full flex items-center gap-4 p-3 rounded-xl hover:bg-slate-50">
@@ -881,7 +888,7 @@ const TaskDetailView: React.FC<TaskDetailViewProps> = ({
                                   key={t.id}
                                   onClick={() => {
                                       if (onLinkTask) {
-                                          onLinkTask(task.id, t.id); // For Note, this links note to task
+                                          onLinkTask(task.id, t.id); // Bi-directional link
                                           setIsLinkingParent(false);
                                       }
                                   }}
@@ -948,32 +955,56 @@ const TaskDetailView: React.FC<TaskDetailViewProps> = ({
                       className="w-full text-base text-slate-700 bg-transparent border-none outline-none resize-none placeholder-slate-400/70 min-h-[80px]"
                   />
                   
+                  {/* Linked Tasks Section */}
+                  {linkedTaskObjects.length > 0 && (
+                      <div className="mt-4 mb-2">
+                          <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wide mb-2 flex items-center gap-2">
+                              <LinkIcon size={12} /> Linked Items
+                          </h4>
+                          <div className="space-y-2">
+                              {linkedTaskObjects.map(linkedTask => (
+                                  <div 
+                                    key={linkedTask.id}
+                                    onClick={() => onSelectTask?.(linkedTask.id)}
+                                    className="flex items-center gap-3 p-3 bg-white/60 border border-black/5 rounded-xl hover:bg-white cursor-pointer transition-colors group"
+                                  >
+                                      <div className={`w-2 h-2 rounded-full ${linkedTask.isNote ? 'bg-yellow-400' : 'bg-blue-500'}`} />
+                                      <span className={`text-sm font-medium flex-1 truncate ${linkedTask.isCompleted ? 'line-through text-slate-400' : 'text-slate-700'}`}>
+                                          {linkedTask.title}
+                                      </span>
+                                      <ArrowRight size={14} className="text-slate-300 group-hover:text-blue-500 transition-colors" />
+                                  </div>
+                              ))}
+                          </div>
+                      </div>
+                  )}
+
                   {/* Note Quick Toolbar */}
                   {task.isNote && (
-                      <div className="flex items-center gap-2 mt-2 mb-4">
+                      <div className="flex items-center gap-2 mt-4 mb-4 overflow-x-auto no-scrollbar pb-2">
                           <button 
                             onClick={() => setIsSubtaskInputFocused(true)} 
-                            className="p-2 rounded-lg bg-black/5 hover:bg-black/10 text-slate-600 flex items-center gap-2 text-xs font-bold transition-colors"
+                            className="px-3 py-2 rounded-xl bg-black/5 hover:bg-black/10 text-slate-600 flex items-center gap-2 text-xs font-bold transition-colors whitespace-nowrap"
                           >
                               <ListTodo size={16} /> Checklist
                           </button>
                           <button 
                             onClick={() => fileInputRef.current?.click()} 
-                            className="p-2 rounded-lg bg-black/5 hover:bg-black/10 text-slate-600 transition-colors"
+                            className="px-3 py-2 rounded-xl bg-black/5 hover:bg-black/10 text-slate-600 transition-colors"
                           >
                               <ImageIcon size={16} />
                           </button>
                           <button 
                             onClick={handleAddDrawing}
-                            className="p-2 rounded-lg bg-black/5 hover:bg-black/10 text-slate-600 transition-colors"
+                            className="px-3 py-2 rounded-xl bg-black/5 hover:bg-black/10 text-slate-600 transition-colors"
                           >
                               <PenTool size={16} />
                           </button>
                           <button 
                             onClick={() => setIsLinkingParent(true)}
-                            className="p-2 rounded-lg bg-black/5 hover:bg-black/10 text-slate-600 flex items-center gap-2 text-xs font-bold transition-colors"
+                            className="px-3 py-2 rounded-xl bg-black/5 hover:bg-black/10 text-slate-600 flex items-center gap-2 text-xs font-bold transition-colors whitespace-nowrap"
                           >
-                              <LinkIcon size={16} /> Link Task
+                              <LinkIcon size={16} /> Link
                           </button>
                       </div>
                   )}
