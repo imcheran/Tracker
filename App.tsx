@@ -408,6 +408,7 @@ const App: React.FC = () => {
           onSelectTask={setSelectedTaskId}
           onDeleteTask={currentView === ViewType.Trash ? handlePermanentDeleteTask : handleDeleteTask}
           onMenuClick={() => setIsSidebarOpen(true)}
+          onChangeView={setCurrentView} // Passed here
       />;
   };
 

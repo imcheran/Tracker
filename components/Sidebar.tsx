@@ -11,7 +11,6 @@ import {
   KanbanSquare,
   Tags,
   Layers,
-  Archive,
   Settings,
   Trash2,
   X,
@@ -216,18 +215,9 @@ const Sidebar: React.FC<SidebarProps> = ({
 
             {/* Bottom Actions */}
             <div className="pt-4 mt-2 border-t border-slate-100 pb-safe space-y-1">
-                <div onClick={() => onChangeView(ViewType.Archive)} className={navItemClass(ViewType.Archive)}>
-                    <Archive size={18} className={iconClass(ViewType.Archive)} /> Archive
-                </div>
-                <div onClick={() => onChangeView(ViewType.Completed)} className={navItemClass(ViewType.Completed)}>
-                    <CheckSquare size={18} className={iconClass(ViewType.Completed)} /> Completed
-                </div>
-                <div onClick={() => onChangeView(ViewType.Trash)} className={navItemClass(ViewType.Trash)}>
-                    <Trash2 size={18} className={iconClass(ViewType.Trash)} /> Trash
-                </div>
                 <button 
                     onClick={onOpenSettings}
-                    className="w-full flex items-center gap-3 px-3.5 py-3 text-slate-500 hover:text-slate-900 hover:bg-slate-50 rounded-xl cursor-pointer transition-all mt-4 font-medium active:scale-95"
+                    className="w-full flex items-center gap-3 px-3.5 py-3 text-slate-500 hover:text-slate-900 hover:bg-slate-50 rounded-xl cursor-pointer transition-all font-medium active:scale-95"
                 >
                     <Settings size={20} />
                     <span className="text-sm">Settings</span>

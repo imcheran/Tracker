@@ -20,11 +20,12 @@ interface TaskViewProps {
   onSelectTask: (taskId: string) => void;
   onDeleteTask?: (taskId: string) => void;
   onMenuClick?: () => void;
+  onChangeView?: (view: ViewType | string) => void;
 }
 
 const TaskView: React.FC<TaskViewProps> = ({ 
     tasks, lists, viewType, searchQuery, 
-    onToggleTask, onAddTask, onUpdateTask, onSelectTask, onDeleteTask, onMenuClick
+    onToggleTask, onAddTask, onUpdateTask, onSelectTask, onDeleteTask, onMenuClick, onChangeView
 }) => {
   const [isQuickAddOpen, setIsQuickAddOpen] = useState(false);
   const [isSelectMode, setIsSelectMode] = useState(false);
@@ -36,6 +37,9 @@ const TaskView: React.FC<TaskViewProps> = ({
   // Note specific state
   const [noteFilter, setNoteFilter] = useState<'active' | 'archive' | 'trash'>('active');
   const [showNoteFilterMenu, setShowNoteFilterMenu] = useState(false);
+  
+  // Task View Dropdown State
+  const [showTaskViewMenu, setShowTaskViewMenu] = useState(false);
 
   // Filter tasks based on view
   const filteredTasks = tasks.filter(task => {
@@ -77,8 +81,7 @@ const TaskView: React.FC<TaskViewProps> = ({
 
     const today = new Date();
     const hideCompleted = true; // Default behavior for lists is to hide completed often, or show at bottom. 
-    // For simplicity in this view, we hide completed in main lists unless it's the "Completed" view.
-    // However, user might want to see them. Let's filter strictly if standard view.
+    
     if (hideCompleted && task.isCompleted) return false;
 
     if (viewType === ViewType.Inbox) return task.listId === 'inbox';
@@ -344,6 +347,8 @@ const TaskView: React.FC<TaskViewProps> = ({
       );
   };
 
+  const isTaskView = viewType !== ViewType.Notes && viewType !== ViewType.Search;
+
   return (
     <div className="flex-1 h-full flex flex-col bg-slate-50 relative overflow-hidden">
       {/* Header */}
@@ -377,6 +382,42 @@ const TaskView: React.FC<TaskViewProps> = ({
                                                 <Archive size={16} className="text-slate-500"/> Archive
                                             </button>
                                             <button onClick={() => { setNoteFilter('trash'); setShowNoteFilterMenu(false); }} className="w-full text-left px-4 py-2 hover:bg-slate-50 text-sm font-medium flex items-center gap-2 text-red-600">
+                                                <Trash2 size={16} /> Trash
+                                            </button>
+                                        </div>
+                                    </>
+                                )}
+                            </div>
+                        ) : isTaskView ? (
+                            <div className="relative">
+                                <button 
+                                    onClick={() => setShowTaskViewMenu(!showTaskViewMenu)}
+                                    className="flex items-center gap-2 text-xl font-bold text-slate-800 hover:opacity-70 transition-opacity"
+                                >
+                                    {icon}
+                                    {title}
+                                    <ChevronDown size={16} className="text-slate-400" />
+                                </button>
+                                
+                                {showTaskViewMenu && (
+                                    <>
+                                        <div className="fixed inset-0 z-20" onClick={() => setShowTaskViewMenu(false)}/>
+                                        <div className="absolute top-full left-0 mt-2 w-52 bg-white rounded-xl shadow-xl ring-1 ring-slate-100 z-30 py-1 animate-in slide-in-from-top-2">
+                                            <div className="px-4 py-2 text-[10px] font-bold text-slate-400 uppercase tracking-wide">Views</div>
+                                            <button onClick={() => { onChangeView?.(ViewType.Inbox); setShowTaskViewMenu(false); }} className="w-full text-left px-4 py-2 hover:bg-slate-50 text-sm font-medium flex items-center gap-2">
+                                                <Inbox size={16} className="text-blue-500"/> Inbox
+                                            </button>
+                                            <button onClick={() => { onChangeView?.(ViewType.All); setShowTaskViewMenu(false); }} className="w-full text-left px-4 py-2 hover:bg-slate-50 text-sm font-medium flex items-center gap-2">
+                                                <Layers size={16} className="text-slate-500"/> All Tasks
+                                            </button>
+                                            <div className="my-1 border-t border-slate-100" />
+                                            <button onClick={() => { onChangeView?.(ViewType.Completed); setShowTaskViewMenu(false); }} className="w-full text-left px-4 py-2 hover:bg-slate-50 text-sm font-medium flex items-center gap-2">
+                                                <CheckSquare size={16} className="text-emerald-500"/> Completed
+                                            </button>
+                                            <button onClick={() => { onChangeView?.(ViewType.Archive); setShowTaskViewMenu(false); }} className="w-full text-left px-4 py-2 hover:bg-slate-50 text-sm font-medium flex items-center gap-2">
+                                                <Archive size={16} className="text-slate-500"/> Archive
+                                            </button>
+                                            <button onClick={() => { onChangeView?.(ViewType.Trash); setShowTaskViewMenu(false); }} className="w-full text-left px-4 py-2 hover:bg-slate-50 text-sm font-medium flex items-center gap-2 text-red-600">
                                                 <Trash2 size={16} /> Trash
                                             </button>
                                         </div>
