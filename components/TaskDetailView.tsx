@@ -45,7 +45,8 @@ import {
   ChevronDown,
   ListTodo,
   CornerDownLeft,
-  ArrowRight
+  ArrowRight,
+  RefreshCw
 } from 'lucide-react';
 import { 
     format, isBefore, startOfDay, addDays, nextMonday, 
@@ -778,15 +779,27 @@ const TaskDetailView: React.FC<TaskDetailViewProps> = ({
                           <span className="text-xs font-bold text-slate-600">Share</span>
                       </button>
                       
-                      <button 
-                         onClick={() => { handleSave({ isArchived: !task.isArchived }); setShowOptions(false); if (!task.isArchived) onClose(); }}
-                         className="flex flex-col items-center gap-2 p-2 rounded-xl hover:bg-slate-50 active:scale-95 transition-all"
-                      >
-                          <div className={`w-12 h-12 rounded-full flex items-center justify-center text-xl ${task.isArchived ? 'bg-blue-100 text-blue-600' : 'bg-slate-100 text-slate-600'}`}>
-                              <Archive size={22} />
-                          </div>
-                          <span className="text-xs font-bold text-slate-600">{task.isArchived ? 'Unarchive' : 'Archive'}</span>
-                      </button>
+                      {task.isDeleted ? (
+                          <button 
+                             onClick={() => { handleSave({ isDeleted: false }); setShowOptions(false); }}
+                             className="flex flex-col items-center gap-2 p-2 rounded-xl hover:bg-slate-50 active:scale-95 transition-all"
+                          >
+                              <div className={`w-12 h-12 rounded-full flex items-center justify-center text-xl bg-blue-100 text-blue-600`}>
+                                  <RefreshCw size={22} />
+                              </div>
+                              <span className="text-xs font-bold text-slate-600">Restore</span>
+                          </button>
+                      ) : (
+                          <button 
+                             onClick={() => { handleSave({ isArchived: !task.isArchived }); setShowOptions(false); if (!task.isArchived) onClose(); }}
+                             className="flex flex-col items-center gap-2 p-2 rounded-xl hover:bg-slate-50 active:scale-95 transition-all"
+                          >
+                              <div className={`w-12 h-12 rounded-full flex items-center justify-center text-xl ${task.isArchived ? 'bg-blue-100 text-blue-600' : 'bg-slate-100 text-slate-600'}`}>
+                                  <Archive size={22} />
+                              </div>
+                              <span className="text-xs font-bold text-slate-600">{task.isArchived ? 'Unarchive' : 'Archive'}</span>
+                          </button>
+                      )}
                       
                       <button 
                          onClick={() => { if(task.isDeleted) onPermanentDelete?.(task.id); else onDeleteTask(task.id); setShowOptions(false); onClose(); }}
@@ -795,7 +808,7 @@ const TaskDetailView: React.FC<TaskDetailViewProps> = ({
                           <div className="w-12 h-12 rounded-full bg-slate-100 text-red-500 flex items-center justify-center text-xl">
                               <Trash2 size={22} />
                           </div>
-                          <span className="text-xs font-bold text-slate-600">Delete</span>
+                          <span className="text-xs font-bold text-slate-600">{task.isDeleted ? 'Delete Permanently' : 'Delete'}</span>
                       </button>
                   </div>
 

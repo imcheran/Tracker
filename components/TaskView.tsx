@@ -4,7 +4,7 @@ import {
   Circle, CheckCircle2, Flag, Calendar as CalendarIcon, Plus, 
   CheckSquare, Inbox, Search, Layers, Archive, Sun, CalendarDays, Trash2, Menu,
   MoreVertical, Check, FolderInput, LayoutList, X,
-  Notebook, Mic, Pin, Image as ImageIcon, Users
+  Notebook, Mic, Pin, Image as ImageIcon, Users, ChevronDown, RefreshCw
 } from 'lucide-react';
 import { format, isSameDay, addDays, isAfter, isBefore, startOfDay, differenceInCalendarDays } from 'date-fns';
 import TaskInputSheet from './TaskInputSheet';
@@ -32,58 +32,69 @@ const TaskView: React.FC<TaskViewProps> = ({
   const [showMenu, setShowMenu] = useState(false);
   const [showDetails, setShowDetails] = useState(false);
   const [showMoveMenu, setShowMoveMenu] = useState(false);
+  
+  // Note specific state
+  const [noteFilter, setNoteFilter] = useState<'active' | 'archive' | 'trash'>('active');
+  const [showNoteFilterMenu, setShowNoteFilterMenu] = useState(false);
 
   // Filter tasks based on view
   const filteredTasks = tasks.filter(task => {
     // 1. Search Filter
     if (viewType === ViewType.Search) {
         if (!searchQuery) return false;
-        if (task.isDeleted) return false;
+        // Search searches everything including archived, but maybe excludes deleted unless specifically in trash
+        if (task.isDeleted) return false; 
         const query = searchQuery.toLowerCase();
         return (task.title || '').toLowerCase().includes(query) || 
                (task.description || '').toLowerCase().includes(query) ||
                (task.tags || []).some(t => t.toLowerCase().includes(query));
     }
 
-    // 2. Trash View
-    if (viewType === ViewType.Trash) {
-        return task.isDeleted || task.isWontDo;
+    // 2. View Specific Logic
+    if (viewType === ViewType.Notes) {
+        if (noteFilter === 'active') return task.isNote && !task.isArchived && !task.isDeleted;
+        if (noteFilter === 'archive') return task.isNote && task.isArchived && !task.isDeleted;
+        if (noteFilter === 'trash') return task.isNote && task.isDeleted;
+        return false;
     }
 
-    // 3. Global Exclusion
-    if (task.isDeleted) return false;
-    if (task.isWontDo) return false;
-
-    // 4. View Filters
-    if (viewType === ViewType.Notes) {
-        return task.isNote && !task.isArchived;
+    // 3. Global Views (Trash, Archive, Completed) - NOW EXCLUDE NOTES
+    if (viewType === ViewType.Trash) {
+        return (task.isDeleted || task.isWontDo) && !task.isNote;
     }
     
     if (viewType === ViewType.Archive) {
-        return task.isArchived;
+        return task.isArchived && !task.isNote;
     }
 
-    // Exclude archived from other views unless specifically asked
-    if (task.isArchived) return false;
+    if (viewType === ViewType.Completed) {
+        return task.isCompleted && !task.isNote && !task.isDeleted && !task.isArchived;
+    }
+
+    // 4. Standard Task Views (Inbox, Today, etc.) - Implicitly active tasks only
+    if (task.isDeleted || task.isArchived || task.isNote) return false;
+    if (task.isWontDo) return false;
 
     const today = new Date();
-    const hideCompleted = viewType !== ViewType.Completed && viewType !== ViewType.Search; 
+    const hideCompleted = true; // Default behavior for lists is to hide completed often, or show at bottom. 
+    // For simplicity in this view, we hide completed in main lists unless it's the "Completed" view.
+    // However, user might want to see them. Let's filter strictly if standard view.
     if (hideCompleted && task.isCompleted) return false;
 
-    if (viewType === ViewType.Inbox) return task.listId === 'inbox' && !task.isNote;
-    if (viewType === ViewType.All) return !task.isNote;
-    if (viewType === ViewType.Completed) return task.isCompleted;
+    if (viewType === ViewType.Inbox) return task.listId === 'inbox';
+    if (viewType === ViewType.All) return true;
     
     if (viewType === ViewType.Today) {
-      return !task.isNote && task.dueDate && isSameDay(new Date(task.dueDate), today);
+      return task.dueDate && isSameDay(new Date(task.dueDate), today);
     }
     
     if (viewType === ViewType.Next7Days) {
       const nextWeek = addDays(today, 7);
-      return !task.isNote && task.dueDate && isAfter(new Date(task.dueDate), today) && !isAfter(new Date(task.dueDate), nextWeek);
+      return task.dueDate && isAfter(new Date(task.dueDate), today) && !isAfter(new Date(task.dueDate), nextWeek);
     }
 
-    return task.listId === viewType && !task.isNote;
+    // Custom Lists
+    return task.listId === viewType;
   });
 
   const getPriorityColor = (p: Priority) => {
@@ -101,11 +112,15 @@ const TaskView: React.FC<TaskViewProps> = ({
         case ViewType.Today: return { title: "Today", icon: <Sun size={24} className="text-amber-500"/>, subtitle: format(new Date(), 'EEEE, MMMM do') };
         case ViewType.Next7Days: return { title: "Next 7 Days", icon: <CalendarDays size={24} className="text-purple-500"/>, subtitle: "Plan ahead" };
         case ViewType.All: return { title: "All Tasks", icon: <Layers size={24} className="text-slate-500"/>, subtitle: "Everything in one place" };
-        case ViewType.Completed: return { title: "Completed", icon: <Archive size={24} className="text-emerald-500"/>, subtitle: "History" };
+        case ViewType.Completed: return { title: "Completed", icon: <CheckSquare size={24} className="text-emerald-500"/>, subtitle: "History" };
         case ViewType.Trash: return { title: "Trash", icon: <Trash2 size={24} className="text-red-500"/>, subtitle: "Deleted items" };
-        case ViewType.Archive: return { title: "Archive", icon: <Archive size={24} className="text-slate-500"/>, subtitle: "Stored notes" };
+        case ViewType.Archive: return { title: "Archive", icon: <Archive size={24} className="text-slate-500"/>, subtitle: "Stored tasks" };
         case ViewType.Search: return { title: `Search`, icon: <Search size={24} className="text-slate-500"/>, subtitle: `"${searchQuery}"` };
-        case ViewType.Notes: return { title: "Notes", icon: <Notebook size={24} className="text-yellow-500"/>, subtitle: "Ideas & Capture" };
+        case ViewType.Notes: 
+            let subtitle = "Ideas & Capture";
+            if (noteFilter === 'archive') subtitle = "Archived Notes";
+            if (noteFilter === 'trash') subtitle = "Deleted Notes";
+            return { title: "Notes", icon: <Notebook size={24} className="text-yellow-500"/>, subtitle };
         default: 
             const list = lists.find(l => l.id === viewType);
             return { title: list?.name || "Tasks", icon: <CheckSquare size={24} style={{ color: list?.color }}/>, subtitle: "List" };
@@ -151,6 +166,14 @@ const TaskView: React.FC<TaskViewProps> = ({
       toggleSelectMode();
   };
   
+  const handleBulkRestore = () => {
+      selectedIds.forEach(id => {
+          const task = tasks.find(t => t.id === id);
+          if (task) onUpdateTask({ ...task, isDeleted: false });
+      });
+      toggleSelectMode();
+  };
+  
   const handleBulkDate = () => {
      const today = new Date();
      selectedIds.forEach(id => {
@@ -191,8 +214,6 @@ const TaskView: React.FC<TaskViewProps> = ({
       const firstImage = (note.attachments || []).find(a => a.type === 'image' || a.type === 'drawing');
       const voiceNotes = (note.attachments || []).filter(a => a.type === 'voice');
       
-      // Sort subtasks: Unchecked first, then checked. 
-      // We limit to 5 items for preview
       const sortedSubtasks = [...(note.subtasks || [])].sort((a, b) => {
           if (a.isCompleted === b.isCompleted) return 0;
           return a.isCompleted ? 1 : -1;
@@ -208,14 +229,12 @@ const TaskView: React.FC<TaskViewProps> = ({
               style={{ backgroundColor: note.color || '#ffffff' }}
               onClick={() => isSelectMode ? toggleSelection(note.id) : onSelectTask(note.id)}
           >
-              {/* Image Preview */}
               {firstImage && (
                   <div className="h-40 overflow-hidden relative border-b border-black/5">
                       <img src={firstImage.url} alt="Note Attachment" className="w-full h-full object-cover" />
                   </div>
               )}
 
-              {/* Selection Overlay */}
               {isSelectMode && (
                   <div className="absolute top-2 right-2 z-10">
                       <div className={`w-6 h-6 rounded-full flex items-center justify-center border-2 ${isSelected ? 'bg-blue-500 border-blue-500 text-white' : 'bg-white/80 border-slate-300'}`}>
@@ -224,7 +243,6 @@ const TaskView: React.FC<TaskViewProps> = ({
                   </div>
               )}
               
-              {/* Pin Indicator */}
               {note.isPinned && !isSelectMode && (
                   <div className="absolute top-2 right-2 z-10">
                       <div className="w-6 h-6 rounded-full bg-black/10 flex items-center justify-center text-slate-700 backdrop-blur-sm">
@@ -242,14 +260,13 @@ const TaskView: React.FC<TaskViewProps> = ({
                       </p>
                   )}
 
-                  {/* Checklist Preview - Interactive */}
                   {visibleSubtasks.length > 0 && (
                       <div className="space-y-1 mb-3">
                           {visibleSubtasks.map(st => (
                               <div 
                                 key={st.id} 
                                 className="flex items-start gap-2 text-sm text-slate-700 group/item"
-                                onClick={(e) => e.stopPropagation()} // Stop propagation to allow checking without opening modal
+                                onClick={(e) => e.stopPropagation()} 
                               >
                                   <button 
                                     onClick={() => handleToggleSubtaskInCard(note.id, st.id)}
@@ -266,7 +283,6 @@ const TaskView: React.FC<TaskViewProps> = ({
                       </div>
                   )}
 
-                  {/* Voice Notes */}
                   {voiceNotes.length > 0 && (
                       <div className="flex gap-1 mb-3 flex-wrap">
                           {voiceNotes.map(v => (
@@ -277,7 +293,6 @@ const TaskView: React.FC<TaskViewProps> = ({
                       </div>
                   )}
 
-                  {/* Footer: Tags & Collab */}
                   <div className="flex flex-wrap gap-2 items-center mt-2">
                       {(note.tags || []).map(tag => (
                           <span key={tag} className="px-2 py-0.5 bg-black/5 rounded-md text-[10px] font-bold text-slate-600 uppercase tracking-wide border border-black/5">#{tag}</span>
@@ -340,10 +355,40 @@ const TaskView: React.FC<TaskViewProps> = ({
                         <Menu size={24} />
                     </button>
                     <div>
-                        <h1 className="text-xl font-bold text-slate-800 flex items-center gap-3">
-                            {icon}
-                            {title}
-                        </h1>
+                        {viewType === ViewType.Notes ? (
+                            <div className="relative">
+                                <button 
+                                    onClick={() => setShowNoteFilterMenu(!showNoteFilterMenu)}
+                                    className="flex items-center gap-2 text-xl font-bold text-slate-800 hover:opacity-70 transition-opacity"
+                                >
+                                    {icon}
+                                    {noteFilter === 'active' ? "Notes" : noteFilter === 'archive' ? "Archive" : "Trash"}
+                                    <ChevronDown size={16} className="text-slate-400" />
+                                </button>
+                                
+                                {showNoteFilterMenu && (
+                                    <>
+                                        <div className="fixed inset-0 z-20" onClick={() => setShowNoteFilterMenu(false)}/>
+                                        <div className="absolute top-full left-0 mt-2 w-48 bg-white rounded-xl shadow-xl ring-1 ring-slate-100 z-30 py-1 animate-in slide-in-from-top-2">
+                                            <button onClick={() => { setNoteFilter('active'); setShowNoteFilterMenu(false); }} className="w-full text-left px-4 py-2 hover:bg-slate-50 text-sm font-medium flex items-center gap-2">
+                                                <Notebook size={16} className="text-yellow-500"/> My Notes
+                                            </button>
+                                            <button onClick={() => { setNoteFilter('archive'); setShowNoteFilterMenu(false); }} className="w-full text-left px-4 py-2 hover:bg-slate-50 text-sm font-medium flex items-center gap-2">
+                                                <Archive size={16} className="text-slate-500"/> Archive
+                                            </button>
+                                            <button onClick={() => { setNoteFilter('trash'); setShowNoteFilterMenu(false); }} className="w-full text-left px-4 py-2 hover:bg-slate-50 text-sm font-medium flex items-center gap-2 text-red-600">
+                                                <Trash2 size={16} /> Trash
+                                            </button>
+                                        </div>
+                                    </>
+                                )}
+                            </div>
+                        ) : (
+                            <h1 className="text-xl font-bold text-slate-800 flex items-center gap-3">
+                                {icon}
+                                {title}
+                            </h1>
+                        )}
                         <p className="text-xs font-medium text-slate-400 mt-0.5 ml-9">{subtitle}</p>
                     </div>
                 </div>
@@ -399,24 +444,25 @@ const TaskView: React.FC<TaskViewProps> = ({
         {filteredTasks.length === 0 ? (
             <div className="text-center py-32 text-slate-300 flex flex-col items-center select-none">
                 <div className="mb-6 p-6 bg-white rounded-full shadow-sm border border-slate-100">
-                    {viewType === ViewType.Trash ? <Trash2 size={48} strokeWidth={1.5} className="text-red-200" /> : 
+                    {(viewType === ViewType.Trash || noteFilter === 'trash') ? <Trash2 size={48} strokeWidth={1.5} className="text-red-200" /> : 
                      viewType === ViewType.Search ? <Search size={48} strokeWidth={1.5} /> : 
-                     viewType === ViewType.Notes ? <Notebook size={48} strokeWidth={1.5} className="text-yellow-200" /> :
-                     viewType === ViewType.Archive ? <Archive size={48} strokeWidth={1.5} className="text-slate-200" /> :
+                     (viewType === ViewType.Notes && noteFilter === 'active') ? <Notebook size={48} strokeWidth={1.5} className="text-yellow-200" /> :
+                     (viewType === ViewType.Archive || noteFilter === 'archive') ? <Archive size={48} strokeWidth={1.5} className="text-slate-200" /> :
                      <Sun size={48} strokeWidth={1.5} className="text-amber-200"/>}
                 </div>
                 <p className="text-lg font-medium text-slate-400">
                     {viewType === ViewType.Search ? "No matching items found." : 
-                     viewType === ViewType.Trash ? "Trash is empty." :
-                     viewType === ViewType.Notes ? "Your captured ideas appear here." :
-                     viewType === ViewType.Archive ? "No archived notes." :
+                     (viewType === ViewType.Trash || noteFilter === 'trash') ? "Trash is empty." :
+                     (viewType === ViewType.Notes && noteFilter === 'active') ? "Your captured ideas appear here." :
+                     (viewType === ViewType.Archive || noteFilter === 'archive') ? "No archived items." :
                      "You're all clear for now!"}
                 </p>
-                {viewType !== ViewType.Search && viewType !== ViewType.Trash && viewType !== ViewType.Archive && <p className="text-sm text-slate-400 mt-2">Tap + to add a {viewType === ViewType.Notes ? 'note' : 'task'}</p>}
+                {viewType === ViewType.Notes && noteFilter === 'active' && <p className="text-sm text-slate-400 mt-2">Tap + to add a note</p>}
+                {viewType !== ViewType.Search && viewType !== ViewType.Trash && viewType !== ViewType.Archive && viewType !== ViewType.Notes && viewType !== ViewType.Completed && <p className="text-sm text-slate-400 mt-2">Tap + to add a task</p>}
             </div>
         ) : (
             // Render specific view
-            (viewType === ViewType.Notes || viewType === ViewType.Archive) ? renderNoteGrid() : (
+            (viewType === ViewType.Notes) ? renderNoteGrid() : (
                 <div className="max-w-5xl mx-auto p-4 sm:p-6 space-y-3 pb-32">
                     {filteredTasks.map(task => {
                         const now = new Date();
@@ -514,7 +560,7 @@ const TaskView: React.FC<TaskViewProps> = ({
       </div>
 
       {/* Footer Quick Add / FAB */}
-      {viewType !== ViewType.Trash && viewType !== ViewType.Completed && !isSelectMode && (
+      {viewType !== ViewType.Trash && viewType !== ViewType.Completed && viewType !== ViewType.Archive && noteFilter === 'active' && !isSelectMode && (
           <div className="absolute bottom-8 right-8 z-20 animate-in zoom-in duration-300">
               <button 
                 onClick={() => setIsQuickAddOpen(true)}
@@ -529,25 +575,40 @@ const TaskView: React.FC<TaskViewProps> = ({
       {/* Bulk Action Bar - Premium floating aesthetic */}
       {isSelectMode && (
           <div className="absolute bottom-6 left-1/2 -translate-x-1/2 w-[90%] max-w-md bg-white/90 backdrop-blur-xl border border-white/20 shadow-2xl rounded-2xl p-2 flex justify-between items-center z-30 animate-in slide-in-from-bottom-6">
-              <button onClick={handleBulkComplete} className="flex-1 flex flex-col items-center gap-1 py-2 text-slate-600 hover:text-blue-600 hover:bg-blue-50/50 rounded-xl active:scale-95 transition-all">
-                  <CheckSquare size={20} />
-                  <span className="text-[10px] font-bold">Done</span>
-              </button>
-              <button onClick={handleBulkDate} className="flex-1 flex flex-col items-center gap-1 py-2 text-slate-600 hover:text-orange-600 hover:bg-orange-50/50 rounded-xl active:scale-95 transition-all">
-                  <CalendarIcon size={20} />
-                  <span className="text-[10px] font-bold">Date</span>
-              </button>
-              <button 
-                  onClick={() => setShowMoveMenu(true)}
-                  className="flex-1 flex flex-col items-center gap-1 py-2 text-slate-600 hover:text-purple-600 hover:bg-purple-50/50 rounded-xl active:scale-95 transition-all"
-              >
-                  <FolderInput size={20} />
-                  <span className="text-[10px] font-bold">Move</span>
-              </button>
-              <button onClick={handleBulkDelete} className="flex-1 flex flex-col items-center gap-1 py-2 text-slate-600 hover:text-red-600 hover:bg-red-50/50 rounded-xl active:scale-95 transition-all">
-                  <Trash2 size={20} />
-                  <span className="text-[10px] font-bold">Delete</span>
-              </button>
+              {(viewType === ViewType.Trash || noteFilter === 'trash') ? (
+                  <>
+                    <button onClick={handleBulkRestore} className="flex-1 flex flex-col items-center gap-1 py-2 text-slate-600 hover:text-blue-600 hover:bg-blue-50/50 rounded-xl active:scale-95 transition-all">
+                        <RefreshCw size={20} />
+                        <span className="text-[10px] font-bold">Restore</span>
+                    </button>
+                    <button onClick={handleBulkDelete} className="flex-1 flex flex-col items-center gap-1 py-2 text-slate-600 hover:text-red-600 hover:bg-red-50/50 rounded-xl active:scale-95 transition-all">
+                        <Trash2 size={20} />
+                        <span className="text-[10px] font-bold">Delete Forever</span>
+                    </button>
+                  </>
+              ) : (
+                  <>
+                    <button onClick={handleBulkComplete} className="flex-1 flex flex-col items-center gap-1 py-2 text-slate-600 hover:text-blue-600 hover:bg-blue-50/50 rounded-xl active:scale-95 transition-all">
+                        <CheckSquare size={20} />
+                        <span className="text-[10px] font-bold">Done</span>
+                    </button>
+                    <button onClick={handleBulkDate} className="flex-1 flex flex-col items-center gap-1 py-2 text-slate-600 hover:text-orange-600 hover:bg-orange-50/50 rounded-xl active:scale-95 transition-all">
+                        <CalendarIcon size={20} />
+                        <span className="text-[10px] font-bold">Date</span>
+                    </button>
+                    <button 
+                        onClick={() => setShowMoveMenu(true)}
+                        className="flex-1 flex flex-col items-center gap-1 py-2 text-slate-600 hover:text-purple-600 hover:bg-purple-50/50 rounded-xl active:scale-95 transition-all"
+                    >
+                        <FolderInput size={20} />
+                        <span className="text-[10px] font-bold">Move</span>
+                    </button>
+                    <button onClick={handleBulkDelete} className="flex-1 flex flex-col items-center gap-1 py-2 text-slate-600 hover:text-red-600 hover:bg-red-50/50 rounded-xl active:scale-95 transition-all">
+                        <Trash2 size={20} />
+                        <span className="text-[10px] font-bold">Delete</span>
+                    </button>
+                  </>
+              )}
           </div>
       )}
 
