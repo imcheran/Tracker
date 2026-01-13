@@ -43,7 +43,8 @@ import {
   Users,
   PenTool,
   ChevronDown,
-  ListTodo
+  ListTodo,
+  CornerDownLeft
 } from 'lucide-react';
 import { 
     format, isBefore, startOfDay, addDays, nextMonday, 
@@ -113,6 +114,7 @@ const TaskDetailView: React.FC<TaskDetailViewProps> = ({
   // File Input Ref
   const fileInputRef = useRef<HTMLInputElement>(null);
   const descRef = useRef<HTMLTextAreaElement>(null);
+  const subtaskInputRef = useRef<HTMLInputElement>(null);
   
   // Time Picker State
   const [selectedHour, setSelectedHour] = useState('09');
@@ -193,7 +195,9 @@ const TaskDetailView: React.FC<TaskDetailViewProps> = ({
             return s;
         });
         setSubtasks(updatedSubtasks);
+        // Exit Edit Mode
         setEditingSubtaskId(null);
+        resetSubtaskInput();
     } else {
         // Create New - Add to top or appropriate position
         const newSubtask: Subtask = {
@@ -209,10 +213,17 @@ const TaskDetailView: React.FC<TaskDetailViewProps> = ({
         const active = subtasks.filter(s => !s.isCompleted);
         const completed = subtasks.filter(s => s.isCompleted);
         setSubtasks([...active, newSubtask, ...completed]);
+        
+        // FAST ADD: Clear input but KEEP edit mode active (focus remains)
+        setSubtaskTitleInput('');
+        setSubtaskPriority(Priority.None);
+        setSubtaskDueDate(undefined);
+        setSubtaskIsAllDay(true);
+        setActiveSubtaskPicker('none');
+        
+        // Ensure focus stays
+        setTimeout(() => subtaskInputRef.current?.focus(), 0);
     }
-    
-    // Reset Input State
-    resetSubtaskInput();
   };
 
   const resetSubtaskInput = () => {
@@ -250,6 +261,9 @@ const TaskDetailView: React.FC<TaskDetailViewProps> = ({
       setSubtaskDueDate(st.dueDate ? new Date(st.dueDate) : undefined);
       setSubtaskIsAllDay(st.isAllDay !== undefined ? st.isAllDay : true);
       setIsSubtaskInputFocused(true);
+      
+      // Focus after render
+      setTimeout(() => subtaskInputRef.current?.focus(), 50);
   };
 
   const toggleSubtask = (id: string) => {
@@ -478,79 +492,32 @@ const TaskDetailView: React.FC<TaskDetailViewProps> = ({
       </div>
   );
 
-  const SubtaskItem: React.FC<{ st: Subtask }> = ({ st }) => {
-      if (editingSubtaskId === st.id) {
-          // Render Input Form for this item
-          return (
-              <div className="bg-slate-50 rounded-xl border border-blue-200 shadow-sm ring-1 ring-blue-100 mt-2 mb-2">
-                  {renderSubtaskInputArea()}
-              </div>
-          );
-      }
-
-      return (
-          <div className={`flex items-start gap-3 group py-2 hover:bg-black/5 px-2 -mx-2 rounded-lg transition-colors cursor-pointer ${st.isCompleted ? 'opacity-60' : ''}`} onClick={() => startEditingSubtask(st)}>
-              <button 
-                onClick={(e) => { e.stopPropagation(); toggleSubtask(st.id); }} 
-                className={`mt-0.5 transition-colors ${st.isCompleted ? 'text-slate-500' : 'text-slate-400 hover:text-slate-600'}`}
-              >
-                  {st.isCompleted ? (
-                      <Check size={20} className="text-slate-500" strokeWidth={2.5} />
-                  ) : (
-                      <div className="w-5 h-5 border-2 border-slate-300 rounded-sm hover:border-slate-500 transition-colors" />
-                  )}
-              </button>
-              <div className="flex-1 min-w-0">
-                  <div className={`text-sm leading-relaxed ${st.isCompleted ? 'line-through text-slate-500' : 'text-slate-800'}`}>
-                      {st.title}
-                  </div>
-                  {/* Hide meta for Note Subtasks unless they have specific data */}
-                  {(st.dueDate || st.priority || (st.tags && st.tags.length > 0)) && !task.isNote && (
-                      <div className="flex items-center gap-2 mt-1 flex-wrap">
-                          {st.dueDate && (
-                              <span className="text-[10px] bg-orange-50 text-orange-600 px-1.5 rounded flex items-center gap-1 border border-orange-100 font-medium">
-                                  <CalendarIcon size={10} /> 
-                                  {format(new Date(st.dueDate), 'MMM d')}
-                                  {!st.isAllDay && ` ${format(new Date(st.dueDate), 'HH:mm')}`}
-                              </span>
-                          )}
-                          {!!st.priority && (
-                              <span className={`text-[10px] px-1.5 rounded flex items-center gap-1 border ${getPriorityColor(st.priority)} border-current bg-white font-medium`}>
-                                  <Flag size={10} fill="currentColor" /> {Priority[st.priority]}
-                              </span>
-                          )}
-                          {st.tags && st.tags.map(tag => (
-                              <span key={tag} className="text-[10px] bg-blue-50 text-blue-500 px-1.5 rounded font-medium border border-blue-100">#{tag}</span>
-                          ))}
-                      </div>
-                  )}
-              </div>
-              <button onClick={(e) => { e.stopPropagation(); deleteSubtask(st.id); }} className="opacity-0 group-hover:opacity-100 p-1 text-slate-300 hover:text-red-500 transition-opacity">
-                  <X size={16} />
-              </button>
-          </div>
-      );
-  };
-
   const renderSubtaskInputArea = () => (
       <>
         <div className="flex items-center gap-3 p-3">
             <Plus size={18} className="text-slate-400" />
             <input 
+                ref={subtaskInputRef}
                 value={subtaskTitleInput}
                 onChange={(e) => setSubtaskTitleInput(e.target.value)}
                 onFocus={() => setIsSubtaskInputFocused(true)}
-                autoFocus={!!editingSubtaskId}
                 onKeyDown={(e) => { 
-                    if (e.key === 'Enter') saveSubtask(); 
+                    if (e.key === 'Enter') {
+                        e.preventDefault(); // Prevent line break in textarea if we were using one, but safe for input
+                        saveSubtask(); 
+                    }
                     if (e.key === 'Escape') resetSubtaskInput();
                 }}
-                placeholder={isSubtaskInputFocused ? (editingSubtaskId ? "Edit subtask..." : "Checklist item...") : "List item"}
+                placeholder={isSubtaskInputFocused ? (editingSubtaskId ? "Edit subtask..." : "Add next item...") : "List item"}
                 className="flex-1 bg-transparent text-sm outline-none placeholder-slate-400"
             />
             {subtaskTitleInput && (
-                <button onClick={saveSubtask} className="text-blue-500 bg-blue-100 p-1 rounded-full hover:bg-blue-200 transition-colors">
-                    <ArrowUp size={16} />
+                <button 
+                    onClick={saveSubtask} 
+                    className="text-white bg-blue-500 p-1.5 rounded-full hover:bg-blue-600 transition-colors shadow-sm"
+                    title="Add Item"
+                >
+                    <CornerDownLeft size={14} strokeWidth={3} />
                 </button>
             )}
         </div>
@@ -629,7 +596,54 @@ const TaskDetailView: React.FC<TaskDetailViewProps> = ({
           <div className="space-y-1">
               {/* Active Subtasks */}
               {subtasks.filter(s => !s.isCompleted).map(st => (
-                  <SubtaskItem key={st.id} st={st} />
+                  <div key={st.id}>
+                      {editingSubtaskId === st.id ? (
+                          <div className="bg-slate-50 rounded-xl border border-blue-200 shadow-sm ring-1 ring-blue-100 mt-2 mb-2">
+                              {renderSubtaskInputArea()}
+                          </div>
+                      ) : (
+                          <div className={`flex items-start gap-3 group py-2 hover:bg-black/5 px-2 -mx-2 rounded-lg transition-colors cursor-pointer ${st.isCompleted ? 'opacity-60' : ''}`} onClick={() => startEditingSubtask(st)}>
+                              <button 
+                                onClick={(e) => { e.stopPropagation(); toggleSubtask(st.id); }} 
+                                className={`mt-0.5 transition-colors ${st.isCompleted ? 'text-slate-500' : 'text-slate-400 hover:text-slate-600'}`}
+                              >
+                                  {st.isCompleted ? (
+                                      <Check size={20} className="text-slate-500" strokeWidth={2.5} />
+                                  ) : (
+                                      <div className="w-5 h-5 border-2 border-slate-300 rounded-sm hover:border-slate-500 transition-colors" />
+                                  )}
+                              </button>
+                              <div className="flex-1 min-w-0">
+                                  <div className={`text-sm leading-relaxed ${st.isCompleted ? 'line-through text-slate-500' : 'text-slate-800'}`}>
+                                      {st.title}
+                                  </div>
+                                  {/* Hide meta for Note Subtasks unless they have specific data */}
+                                  {(st.dueDate || st.priority || (st.tags && st.tags.length > 0)) && !task.isNote && (
+                                      <div className="flex items-center gap-2 mt-1 flex-wrap">
+                                          {st.dueDate && (
+                                              <span className="text-[10px] bg-orange-50 text-orange-600 px-1.5 rounded flex items-center gap-1 border border-orange-100 font-medium">
+                                                  <CalendarIcon size={10} /> 
+                                                  {format(new Date(st.dueDate), 'MMM d')}
+                                                  {!st.isAllDay && ` ${format(new Date(st.dueDate), 'HH:mm')}`}
+                                              </span>
+                                          )}
+                                          {!!st.priority && (
+                                              <span className={`text-[10px] px-1.5 rounded flex items-center gap-1 border ${getPriorityColor(st.priority)} border-current bg-white font-medium`}>
+                                                  <Flag size={10} fill="currentColor" /> {Priority[st.priority]}
+                                              </span>
+                                          )}
+                                          {st.tags && st.tags.map(tag => (
+                                              <span key={tag} className="text-[10px] bg-blue-50 text-blue-500 px-1.5 rounded font-medium border border-blue-100">#{tag}</span>
+                                          ))}
+                                      </div>
+                                  )}
+                              </div>
+                              <button onClick={(e) => { e.stopPropagation(); deleteSubtask(st.id); }} className="opacity-0 group-hover:opacity-100 p-1 text-slate-300 hover:text-red-500 transition-opacity">
+                                  <X size={16} />
+                              </button>
+                          </div>
+                      )}
+                  </div>
               ))}
               
               {/* Add Subtask Input (Always visible for appending new items) */}
@@ -647,7 +661,26 @@ const TaskDetailView: React.FC<TaskDetailViewProps> = ({
                           Checked Items <span className="bg-slate-100 px-1.5 py-0.5 rounded text-[10px]">{subtasks.filter(s => s.isCompleted).length}</span>
                       </h4>
                       {subtasks.filter(s => s.isCompleted).map(st => (
-                          <SubtaskItem key={st.id} st={st} />
+                          <div key={st.id} className={`flex items-start gap-3 group py-2 hover:bg-black/5 px-2 -mx-2 rounded-lg transition-colors cursor-pointer ${st.isCompleted ? 'opacity-60' : ''}`} onClick={() => startEditingSubtask(st)}>
+                              <button 
+                                onClick={(e) => { e.stopPropagation(); toggleSubtask(st.id); }} 
+                                className={`mt-0.5 transition-colors ${st.isCompleted ? 'text-slate-500' : 'text-slate-400 hover:text-slate-600'}`}
+                              >
+                                  {st.isCompleted ? (
+                                      <Check size={20} className="text-slate-500" strokeWidth={2.5} />
+                                  ) : (
+                                      <div className="w-5 h-5 border-2 border-slate-300 rounded-sm hover:border-slate-500 transition-colors" />
+                                  )}
+                              </button>
+                              <div className="flex-1 min-w-0">
+                                  <div className={`text-sm leading-relaxed ${st.isCompleted ? 'line-through text-slate-500' : 'text-slate-800'}`}>
+                                      {st.title}
+                                  </div>
+                              </div>
+                              <button onClick={(e) => { e.stopPropagation(); deleteSubtask(st.id); }} className="opacity-0 group-hover:opacity-100 p-1 text-slate-300 hover:text-red-500 transition-opacity">
+                                  <X size={16} />
+                              </button>
+                          </div>
                       ))}
                   </>
               )}
