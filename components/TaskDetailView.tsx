@@ -503,7 +503,7 @@ const TaskDetailView: React.FC<TaskDetailViewProps> = ({
                 onFocus={() => setIsSubtaskInputFocused(true)}
                 onKeyDown={(e) => { 
                     if (e.key === 'Enter') {
-                        e.preventDefault(); // Prevent line break in textarea if we were using one, but safe for input
+                        e.preventDefault(); 
                         saveSubtask(); 
                     }
                     if (e.key === 'Escape') resetSubtaskInput();
@@ -526,7 +526,6 @@ const TaskDetailView: React.FC<TaskDetailViewProps> = ({
         {(isSubtaskInputFocused || subtaskTitleInput || editingSubtaskId) && (
             <div className="flex items-center justify-between px-3 pb-2 animate-in slide-in-from-top-1">
                 <div className="flex gap-1">
-                    {/* Only show date/priority in toolbar if NOT a note or explicitly needed */}
                     {!task.isNote && (
                         <>
                             <button 
@@ -572,7 +571,7 @@ const TaskDetailView: React.FC<TaskDetailViewProps> = ({
       </>
   );
 
-  const SubtaskList = () => (
+  const renderSubtaskList = () => (
       <div className={`${task.isNote ? 'mt-2' : 'pt-4 border-t border-black/5'}`}>
           <div className="flex items-center justify-between mb-2">
               {!task.isNote && (
@@ -1025,7 +1024,7 @@ const TaskDetailView: React.FC<TaskDetailViewProps> = ({
                   )}
                   
                   {/* Note Subtasks (Moved up for notes) */}
-                  {task.isNote && <SubtaskList />}
+                  {task.isNote && renderSubtaskList()}
               </div>
 
               {/* Properties Grid - HIDDEN FOR NOTES */}
@@ -1113,7 +1112,7 @@ const TaskDetailView: React.FC<TaskDetailViewProps> = ({
               )}
 
               {/* Subtasks Section - RENDER IF NOT A NOTE (Notes rendered above) */}
-              {!task.isNote && <SubtaskList />}
+              {!task.isNote && renderSubtaskList()}
 
           </div>
       </div>
