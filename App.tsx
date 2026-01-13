@@ -412,6 +412,8 @@ const App: React.FC = () => {
       />;
   };
 
+  const isNoteSelected = selectedTaskId && tasks.find(t => t.id === selectedTaskId)?.isNote;
+
   return (
     <div className="flex h-screen bg-slate-50 text-slate-900 overflow-hidden font-sans selection:bg-blue-100 selection:text-blue-700">
       {/* Offline Banner */}
@@ -496,8 +498,14 @@ const App: React.FC = () => {
       {renderMainContent()}
 
       {selectedTaskId && (
-          <div className="fixed inset-0 z-40 bg-slate-900/20 backdrop-blur-sm flex justify-end">
-             <div className="w-full md:w-[480px] bg-white h-full shadow-2xl animate-in slide-in-from-right duration-300 md:rounded-l-3xl overflow-hidden border-l border-white/20">
+          <div className={`fixed inset-0 z-40 bg-slate-900/40 backdrop-blur-sm flex ${isNoteSelected ? 'items-center justify-center' : 'justify-end'}`}>
+             <div 
+                className={`
+                    ${isNoteSelected ? 'w-full max-w-2xl bg-white rounded-2xl shadow-2xl h-[85vh] m-4 animate-in zoom-in-95' : 'w-full md:w-[480px] bg-white h-full shadow-2xl animate-in slide-in-from-right duration-300 md:rounded-l-3xl border-l border-white/20'} 
+                    overflow-hidden relative
+                `}
+                onClick={(e) => e.stopPropagation()}
+             >
                  {tasks.find(t => t.id === selectedTaskId) ? (
                      <TaskDetailView 
                         task={tasks.find(t => t.id === selectedTaskId)!}
@@ -513,6 +521,8 @@ const App: React.FC = () => {
                      />
                  ) : null}
              </div>
+             {/* Note Modal Backdrop Click Handler */}
+             {isNoteSelected && <div className="absolute inset-0 -z-10" onClick={() => setSelectedTaskId(null)} />}
           </div>
       )}
     </div>
