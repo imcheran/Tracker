@@ -121,40 +121,42 @@ const HabitDetailView: React.FC<HabitDetailViewProps> = ({
 
   return (
     <div className="h-full flex flex-col bg-slate-50">
-      {/* Header */}
-      <div className="h-16 flex items-center justify-between px-4 bg-white border-b border-slate-100 shrink-0">
-          <button onClick={onClose} className="p-2 -ml-2 text-slate-500 hover:bg-slate-50 rounded-full">
-              <ChevronLeft size={24} />
-          </button>
-          <div className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-full flex items-center justify-center text-lg" style={{ backgroundColor: `${habit.color}20` }}>
-                  {habit.icon}
-              </div>
-              <span className="font-bold text-slate-800">{habit.name}</span>
-          </div>
-          <div className="relative">
-              <button onClick={() => setShowMenu(!showMenu)} className="p-2 -mr-2 text-slate-500 hover:bg-slate-50 rounded-full">
-                  <MoreVertical size={24} />
+      {/* Header with Safe Area Wrapper */}
+      <div className="bg-white border-b border-slate-100 shrink-0 pt-safe">
+          <div className="h-16 flex items-center justify-between px-4">
+              <button onClick={onClose} className="p-2 -ml-2 text-slate-500 hover:bg-slate-50 rounded-full">
+                  <ChevronLeft size={24} />
               </button>
-              {showMenu && (
-                  <>
-                    <div className="fixed inset-0 z-10" onClick={() => setShowMenu(false)}/>
-                    <div className="absolute right-0 top-full mt-2 w-48 bg-white rounded-xl shadow-xl border border-slate-100 z-20 py-1 animate-in zoom-in-95">
-                        <button 
-                            onClick={() => { setIsEditing(true); setShowMenu(false); }}
-                            className="w-full text-left px-4 py-3 hover:bg-slate-50 text-sm font-medium text-slate-700 flex items-center gap-3"
-                        >
-                            <Edit2 size={16} /> Edit Habit
-                        </button>
-                        <button 
-                            onClick={() => { onDelete(habit.id); onClose(); }}
-                            className="w-full text-left px-4 py-3 hover:bg-slate-50 text-sm font-medium text-red-600 flex items-center gap-3"
-                        >
-                            <Trash2 size={16} /> Delete Habit
-                        </button>
-                    </div>
-                  </>
-              )}
+              <div className="flex items-center gap-2">
+                  <div className="w-8 h-8 rounded-full flex items-center justify-center text-lg" style={{ backgroundColor: `${habit.color}20` }}>
+                      {habit.icon}
+                  </div>
+                  <span className="font-bold text-slate-800">{habit.name}</span>
+              </div>
+              <div className="relative">
+                  <button onClick={() => setShowMenu(!showMenu)} className="p-2 -mr-2 text-slate-500 hover:bg-slate-50 rounded-full">
+                      <MoreVertical size={24} />
+                  </button>
+                  {showMenu && (
+                      <>
+                        <div className="fixed inset-0 z-10" onClick={() => setShowMenu(false)}/>
+                        <div className="absolute right-0 top-full mt-2 w-48 bg-white rounded-xl shadow-xl border border-slate-100 z-20 py-1 animate-in zoom-in-95">
+                            <button 
+                                onClick={() => { setIsEditing(true); setShowMenu(false); }}
+                                className="w-full text-left px-4 py-3 hover:bg-slate-50 text-sm font-medium text-slate-700 flex items-center gap-3"
+                            >
+                                <Edit2 size={16} /> Edit Habit
+                            </button>
+                            <button 
+                                onClick={() => { onDelete(habit.id); onClose(); }}
+                                className="w-full text-left px-4 py-3 hover:bg-slate-50 text-sm font-medium text-red-600 flex items-center gap-3"
+                            >
+                                <Trash2 size={16} /> Delete Habit
+                            </button>
+                        </div>
+                      </>
+                  )}
+              </div>
           </div>
       </div>
 

@@ -276,7 +276,7 @@ const FocusView: React.FC<FocusViewProps> = ({ categories, onAddCategory, active
                     <circle cx="50%" cy="50%" r="145" fill="white" stroke="none" />
                     <circle cx="50%" cy="50%" r="140" fill="none" stroke="#f1f5f9" strokeWidth="8" />
                     <circle 
-                        cx="50%" cy="50%" r="140" fill="none" stroke={selectedCategory.color} strokeWidth="8" 
+                        cx="50%" cy="50%" r={140} fill="none" stroke={selectedCategory.color} strokeWidth="8" 
                         strokeDasharray={2 * Math.PI * 140}
                         strokeDashoffset={2 * Math.PI * 140 * (1 - getProgress() / 100)}
                         strokeLinecap="round"
@@ -437,49 +437,51 @@ const FocusView: React.FC<FocusViewProps> = ({ categories, onAddCategory, active
 
   return (
     <div className="flex-1 h-full flex flex-col relative overflow-hidden transition-colors duration-500 animate-in fade-in bg-slate-50 text-slate-900">
-      {/* Header */}
-      <div className="h-16 flex items-center justify-between px-6 shrink-0 z-10 border-b border-slate-200 bg-white">
-          <div className="flex items-center gap-3">
-               <button onClick={onMenuClick} className="p-2 -ml-2 rounded-full transition-colors hover:bg-slate-100 text-slate-600">
-                   <Menu size={20} />
-               </button>
-               
-               <div className="flex bg-slate-100 rounded-lg p-1 gap-1">
-                   <button 
-                       onClick={() => setActiveTab('timer')}
-                       className={`px-3 py-1.5 rounded-md transition-all flex items-center gap-2 text-xs font-bold ${activeTab === 'timer' ? 'bg-white shadow-sm text-slate-900' : 'hover:bg-slate-200 text-slate-500'}`}
-                   >
-                       <Clock size={14} /> Timer
+      {/* Header with Safe Area Wrapper */}
+      <div className="shrink-0 z-10 border-b border-slate-200 bg-white pt-safe">
+          <div className="h-16 flex items-center justify-between px-6">
+              <div className="flex items-center gap-3">
+                   <button onClick={onMenuClick} className="p-2 -ml-2 rounded-full transition-colors hover:bg-slate-100 text-slate-600">
+                       <Menu size={20} />
                    </button>
-                   <button 
-                       onClick={() => setActiveTab('stats')}
-                       className={`px-3 py-1.5 rounded-md transition-all flex items-center gap-2 text-xs font-bold ${activeTab === 'stats' ? 'bg-white shadow-sm text-slate-900' : 'hover:bg-slate-200 text-slate-500'}`}
-                   >
-                       <TrendingUp size={14} /> Stats
-                   </button>
-               </div>
-          </div>
-          
-          {activeTab === 'timer' && (
-              <div className="flex items-center gap-2">
-                <button onClick={() => setShowAddModal(true)} className="p-2 bg-slate-50 hover:bg-slate-100 rounded-full transition-colors">
-                   <Plus size={20} className="text-slate-600" />
-                </button>
-                <div className="w-px h-6 bg-slate-200 mx-1" />
-                <div className="flex gap-1 overflow-x-auto no-scrollbar max-w-[120px] sm:max-w-none">
-                    {categories.map(cat => (
-                        <button 
-                            key={cat.id}
-                            onClick={() => setSelectedCategory(cat)}
-                            className={`p-2 rounded-full transition-all shrink-0 ${selectedCategory?.id === cat.id ? 'bg-slate-900 text-white shadow-md scale-110' : 'text-slate-400 hover:bg-slate-100'}`}
-                            title={cat.name}
-                        >
-                            {getIcon(cat.icon, 16)}
-                        </button>
-                    ))}
-                </div>
+                   
+                   <div className="flex bg-slate-100 rounded-lg p-1 gap-1">
+                       <button 
+                           onClick={() => setActiveTab('timer')}
+                           className={`px-3 py-1.5 rounded-md transition-all flex items-center gap-2 text-xs font-bold ${activeTab === 'timer' ? 'bg-white shadow-sm text-slate-900' : 'hover:bg-slate-200 text-slate-500'}`}
+                       >
+                           <Clock size={14} /> Timer
+                       </button>
+                       <button 
+                           onClick={() => setActiveTab('stats')}
+                           className={`px-3 py-1.5 rounded-md transition-all flex items-center gap-2 text-xs font-bold ${activeTab === 'stats' ? 'bg-white shadow-sm text-slate-900' : 'hover:bg-slate-200 text-slate-500'}`}
+                       >
+                           <TrendingUp size={14} /> Stats
+                       </button>
+                   </div>
               </div>
-          )}
+              
+              {activeTab === 'timer' && (
+                  <div className="flex items-center gap-2">
+                    <button onClick={() => setShowAddModal(true)} className="p-2 bg-slate-50 hover:bg-slate-100 rounded-full transition-colors">
+                       <Plus size={20} className="text-slate-600" />
+                    </button>
+                    <div className="w-px h-6 bg-slate-200 mx-1" />
+                    <div className="flex gap-1 overflow-x-auto no-scrollbar max-w-[120px] sm:max-w-none">
+                        {categories.map(cat => (
+                            <button 
+                                key={cat.id}
+                                onClick={() => setSelectedCategory(cat)}
+                                className={`p-2 rounded-full transition-all shrink-0 ${selectedCategory?.id === cat.id ? 'bg-slate-900 text-white shadow-md scale-110' : 'text-slate-400 hover:bg-slate-100'}`}
+                                title={cat.name}
+                            >
+                                {getIcon(cat.icon, 16)}
+                            </button>
+                        ))}
+                    </div>
+                  </div>
+              )}
+          </div>
       </div>
 
       {activeTab === 'timer' && renderTimerView()}

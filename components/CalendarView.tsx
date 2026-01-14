@@ -87,26 +87,28 @@ const CalendarView: React.FC<CalendarViewProps> = ({
 
   return (
     <div className="h-full flex flex-col bg-white flex-1 overflow-hidden">
-      {/* Calendar Header */}
-      <div className="p-4 border-b border-slate-100 flex items-center justify-between shrink-0">
-         <div className="flex items-center gap-3">
-            <button onClick={onMenuClick} className="md:hidden text-slate-500 hover:bg-slate-100 p-2 rounded-md"><Menu size={20}/></button>
-            <h1 className="text-xl font-bold text-slate-800">{format(currentMonthDate, 'MMMM yyyy')}</h1>
-            <div className="flex items-center gap-1 ml-4 bg-slate-100 rounded-lg p-1">
-                <button onClick={() => setCurrentMonthDate(subMonths(currentMonthDate, 1))} className="p-1 hover:bg-white rounded shadow-sm transition-colors"><ChevronLeft size={16}/></button>
-                <button onClick={() => setCurrentMonthDate(addMonths(currentMonthDate, 1))} className="p-1 hover:bg-white rounded shadow-sm transition-colors"><ChevronRight size={16}/></button>
-            </div>
-         </div>
-         <div className="flex gap-2">
-             <button onClick={() => { const now = new Date(); setCurrentMonthDate(now); setSelectedDate(now); }} className="text-xs font-bold bg-slate-100 px-3 py-1.5 rounded-lg hover:bg-slate-200 transition-colors">
-                 Today
-             </button>
-             {!accessToken && (
-                 <button onClick={onConnectGCal} className="text-xs flex items-center gap-1 bg-blue-50 text-blue-600 px-3 py-1.5 rounded-lg font-bold hover:bg-blue-100 transition-colors">
-                     <RefreshCw size={12}/> Sync
+      {/* Calendar Header with Safe Area */}
+      <div className="border-b border-slate-100 shrink-0 pt-safe bg-white">
+          <div className="p-4 flex items-center justify-between">
+             <div className="flex items-center gap-3">
+                <button onClick={onMenuClick} className="md:hidden text-slate-500 hover:bg-slate-100 p-2 rounded-md"><Menu size={20}/></button>
+                <h1 className="text-xl font-bold text-slate-800">{format(currentMonthDate, 'MMMM yyyy')}</h1>
+                <div className="flex items-center gap-1 ml-4 bg-slate-100 rounded-lg p-1">
+                    <button onClick={() => setCurrentMonthDate(subMonths(currentMonthDate, 1))} className="p-1 hover:bg-white rounded shadow-sm transition-colors"><ChevronLeft size={16}/></button>
+                    <button onClick={() => setCurrentMonthDate(addMonths(currentMonthDate, 1))} className="p-1 hover:bg-white rounded shadow-sm transition-colors"><ChevronRight size={16}/></button>
+                </div>
+             </div>
+             <div className="flex gap-2">
+                 <button onClick={() => { const now = new Date(); setCurrentMonthDate(now); setSelectedDate(now); }} className="text-xs font-bold bg-slate-100 px-3 py-1.5 rounded-lg hover:bg-slate-200 transition-colors">
+                     Today
                  </button>
-             )}
-         </div>
+                 {!accessToken && (
+                     <button onClick={onConnectGCal} className="text-xs flex items-center gap-1 bg-blue-50 text-blue-600 px-3 py-1.5 rounded-lg font-bold hover:bg-blue-100 transition-colors">
+                         <RefreshCw size={12}/> Sync
+                     </button>
+                 )}
+             </div>
+          </div>
       </div>
 
       {/* Weekday Header */}

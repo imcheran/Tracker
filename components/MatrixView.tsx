@@ -139,17 +139,19 @@ const MatrixView: React.FC<MatrixViewProps> = ({ tasks, lists, onMenuClick, onUp
   );
 
   return (
-    <div className="flex-1 h-full p-4 bg-slate-50 overflow-hidden flex flex-col">
-       <div className="h-14 flex items-center justify-between mb-2">
-         <div className="flex items-center gap-3">
-             <button onClick={onMenuClick} className="p-1 -ml-1 text-slate-500 hover:bg-slate-100 rounded-md transition-colors">
-                 <Menu size={24} />
-             </button>
-             <h1 className="text-2xl font-bold text-slate-800">Eisenhower Matrix</h1>
-         </div>
+    <div className="flex-1 h-full bg-slate-50 overflow-hidden flex flex-col">
+       <div className="pt-safe px-4 pt-4 shrink-0">
+           <div className="h-14 flex items-center justify-between mb-2">
+             <div className="flex items-center gap-3">
+                 <button onClick={onMenuClick} className="p-1 -ml-1 text-slate-500 hover:bg-slate-100 rounded-md transition-colors">
+                     <Menu size={24} />
+                 </button>
+                 <h1 className="text-2xl font-bold text-slate-800">Eisenhower Matrix</h1>
+             </div>
+           </div>
        </div>
        
-       <div className="flex-1 grid grid-cols-2 grid-rows-2 gap-4 min-h-0">
+       <div className="flex-1 grid grid-cols-2 grid-rows-2 gap-4 min-h-0 px-4 pb-4">
           <Quadrant id="Q1" title="Urgent & Important" items={q1} color="text-red-600" bg="bg-red-50" border="border-red-100" />
           <Quadrant id="Q2" title="Not Urgent & Important" items={q2} color="text-yellow-600" bg="bg-yellow-50" border="border-yellow-100" />
           <Quadrant id="Q3" title="Urgent & Unimportant" items={q3} color="text-blue-600" bg="bg-blue-50" border="border-blue-100" />

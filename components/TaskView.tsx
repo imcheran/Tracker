@@ -578,132 +578,134 @@ const TaskView: React.FC<TaskViewProps> = ({
 
   return (
     <div className="flex-1 h-full flex flex-col bg-slate-50 relative overflow-hidden">
-      {/* Header */}
-      <div className="h-20 flex items-center justify-between px-6 sticky top-0 z-20 shrink-0 bg-white/80 backdrop-blur-xl border-b border-slate-200/50 transition-all">
-        {!isSelectMode ? (
-            <>
-                <div className="flex items-center gap-4">
-                    <button onClick={onMenuClick} className="md:hidden p-2 -ml-2 text-slate-500 hover:bg-slate-100 rounded-full transition-colors active:scale-95">
-                        <Menu size={24} />
-                    </button>
-                    <div>
-                        {viewType === ViewType.Notes ? (
-                            <div className="relative">
-                                <button 
-                                    onClick={() => setShowNoteFilterMenu(!showNoteFilterMenu)}
-                                    className="flex items-center gap-2 text-xl font-bold text-slate-800 hover:opacity-70 transition-opacity"
-                                >
-                                    {icon}
-                                    {noteFilter === 'active' ? "Keep" : noteFilter === 'archive' ? "Archive" : "Trash"}
-                                </button>
-                                
-                                {showNoteFilterMenu && (
-                                    <>
-                                        <div className="fixed inset-0 z-20" onClick={() => setShowNoteFilterMenu(false)}/>
-                                        <div className="absolute top-full left-0 mt-2 w-48 bg-white rounded-xl shadow-xl ring-1 ring-slate-100 z-30 py-1 animate-in slide-in-from-top-2">
-                                            <button onClick={() => { setNoteFilter('active'); setShowNoteFilterMenu(false); }} className="w-full text-left px-4 py-2 hover:bg-slate-50 text-sm font-medium flex items-center gap-2">
-                                                <Notebook size={16} className="text-yellow-500"/> Notes
-                                            </button>
-                                            <button onClick={() => { setNoteFilter('archive'); setShowNoteFilterMenu(false); }} className="w-full text-left px-4 py-2 hover:bg-slate-50 text-sm font-medium flex items-center gap-2">
-                                                <Archive size={16} className="text-slate-500"/> Archive
-                                            </button>
-                                            <button onClick={() => { setNoteFilter('trash'); setShowNoteFilterMenu(false); }} className="w-full text-left px-4 py-2 hover:bg-slate-50 text-sm font-medium flex items-center gap-2 text-red-600">
-                                                <Trash2 size={16} /> Trash
-                                            </button>
-                                        </div>
-                                    </>
-                                )}
-                            </div>
-                        ) : isTaskView ? (
-                            <div className="relative">
-                                <button 
-                                    onClick={() => setShowTaskViewMenu(!showTaskViewMenu)}
-                                    className="flex items-center gap-2 text-xl font-bold text-slate-800 hover:opacity-70 transition-opacity"
-                                >
+      {/* Header - Wrapper Strategy for Safe Area */}
+      <div className="sticky top-0 z-20 shrink-0 bg-white/80 backdrop-blur-xl border-b border-slate-200/50 transition-all pt-safe">
+        <div className="h-20 flex items-center justify-between px-6">
+            {!isSelectMode ? (
+                <>
+                    <div className="flex items-center gap-4">
+                        <button onClick={onMenuClick} className="md:hidden p-2 -ml-2 text-slate-500 hover:bg-slate-100 rounded-full transition-colors active:scale-95">
+                            <Menu size={24} />
+                        </button>
+                        <div>
+                            {viewType === ViewType.Notes ? (
+                                <div className="relative">
+                                    <button 
+                                        onClick={() => setShowNoteFilterMenu(!showNoteFilterMenu)}
+                                        className="flex items-center gap-2 text-xl font-bold text-slate-800 hover:opacity-70 transition-opacity"
+                                    >
+                                        {icon}
+                                        {noteFilter === 'active' ? "Keep" : noteFilter === 'archive' ? "Archive" : "Trash"}
+                                    </button>
+                                    
+                                    {showNoteFilterMenu && (
+                                        <>
+                                            <div className="fixed inset-0 z-20" onClick={() => setShowNoteFilterMenu(false)}/>
+                                            <div className="absolute top-full left-0 mt-2 w-48 bg-white rounded-xl shadow-xl ring-1 ring-slate-100 z-30 py-1 animate-in slide-in-from-top-2">
+                                                <button onClick={() => { setNoteFilter('active'); setShowNoteFilterMenu(false); }} className="w-full text-left px-4 py-2 hover:bg-slate-50 text-sm font-medium flex items-center gap-2">
+                                                    <Notebook size={16} className="text-yellow-500"/> Notes
+                                                </button>
+                                                <button onClick={() => { setNoteFilter('archive'); setShowNoteFilterMenu(false); }} className="w-full text-left px-4 py-2 hover:bg-slate-50 text-sm font-medium flex items-center gap-2">
+                                                    <Archive size={16} className="text-slate-500"/> Archive
+                                                </button>
+                                                <button onClick={() => { setNoteFilter('trash'); setShowNoteFilterMenu(false); }} className="w-full text-left px-4 py-2 hover:bg-slate-50 text-sm font-medium flex items-center gap-2 text-red-600">
+                                                    <Trash2 size={16} /> Trash
+                                                </button>
+                                            </div>
+                                        </>
+                                    )}
+                                </div>
+                            ) : isTaskView ? (
+                                <div className="relative">
+                                    <button 
+                                        onClick={() => setShowTaskViewMenu(!showTaskViewMenu)}
+                                        className="flex items-center gap-2 text-xl font-bold text-slate-800 hover:opacity-70 transition-opacity"
+                                    >
+                                        {icon}
+                                        {title}
+                                        <ChevronDown size={16} className="text-slate-400" />
+                                    </button>
+                                    
+                                    {showTaskViewMenu && (
+                                        <>
+                                            <div className="fixed inset-0 z-20" onClick={() => setShowTaskViewMenu(false)}/>
+                                            <div className="absolute top-full left-0 mt-2 w-52 bg-white rounded-xl shadow-xl ring-1 ring-slate-100 z-30 py-1 animate-in slide-in-from-top-2">
+                                                <div className="px-4 py-2 text-[10px] font-bold text-slate-400 uppercase tracking-wide">Views</div>
+                                                <button onClick={() => { onChangeView?.(ViewType.Inbox); setShowTaskViewMenu(false); }} className="w-full text-left px-4 py-2 hover:bg-slate-50 text-sm font-medium flex items-center gap-2">
+                                                    <Inbox size={16} className="text-blue-500"/> Inbox
+                                                </button>
+                                                <button onClick={() => { onChangeView?.(ViewType.All); setShowTaskViewMenu(false); }} className="w-full text-left px-4 py-2 hover:bg-slate-50 text-sm font-medium flex items-center gap-2">
+                                                    <Layers size={16} className="text-slate-500"/> All Tasks
+                                                </button>
+                                                <div className="my-1 border-t border-slate-100" />
+                                                <button onClick={() => { onChangeView?.(ViewType.Completed); setShowTaskViewMenu(false); }} className="w-full text-left px-4 py-2 hover:bg-slate-50 text-sm font-medium flex items-center gap-2">
+                                                    <CheckSquare size={16} className="text-emerald-500"/> Completed
+                                                </button>
+                                                <button onClick={() => { onChangeView?.(ViewType.Archive); setShowTaskViewMenu(false); }} className="w-full text-left px-4 py-2 hover:bg-slate-50 text-sm font-medium flex items-center gap-2">
+                                                    <Archive size={16} className="text-slate-500"/> Archive
+                                                </button>
+                                                <button onClick={() => { onChangeView?.(ViewType.Trash); setShowTaskViewMenu(false); }} className="w-full text-left px-4 py-2 hover:bg-slate-50 text-sm font-medium flex items-center gap-2 text-red-600">
+                                                    <Trash2 size={16} /> Trash
+                                                </button>
+                                            </div>
+                                        </>
+                                    )}
+                                </div>
+                            ) : (
+                                <h1 className="text-xl font-bold text-slate-800 flex items-center gap-3">
                                     {icon}
                                     {title}
-                                    <ChevronDown size={16} className="text-slate-400" />
-                                </button>
-                                
-                                {showTaskViewMenu && (
-                                    <>
-                                        <div className="fixed inset-0 z-20" onClick={() => setShowTaskViewMenu(false)}/>
-                                        <div className="absolute top-full left-0 mt-2 w-52 bg-white rounded-xl shadow-xl ring-1 ring-slate-100 z-30 py-1 animate-in slide-in-from-top-2">
-                                            <div className="px-4 py-2 text-[10px] font-bold text-slate-400 uppercase tracking-wide">Views</div>
-                                            <button onClick={() => { onChangeView?.(ViewType.Inbox); setShowTaskViewMenu(false); }} className="w-full text-left px-4 py-2 hover:bg-slate-50 text-sm font-medium flex items-center gap-2">
-                                                <Inbox size={16} className="text-blue-500"/> Inbox
-                                            </button>
-                                            <button onClick={() => { onChangeView?.(ViewType.All); setShowTaskViewMenu(false); }} className="w-full text-left px-4 py-2 hover:bg-slate-50 text-sm font-medium flex items-center gap-2">
-                                                <Layers size={16} className="text-slate-500"/> All Tasks
-                                            </button>
-                                            <div className="my-1 border-t border-slate-100" />
-                                            <button onClick={() => { onChangeView?.(ViewType.Completed); setShowTaskViewMenu(false); }} className="w-full text-left px-4 py-2 hover:bg-slate-50 text-sm font-medium flex items-center gap-2">
-                                                <CheckSquare size={16} className="text-emerald-500"/> Completed
-                                            </button>
-                                            <button onClick={() => { onChangeView?.(ViewType.Archive); setShowTaskViewMenu(false); }} className="w-full text-left px-4 py-2 hover:bg-slate-50 text-sm font-medium flex items-center gap-2">
-                                                <Archive size={16} className="text-slate-500"/> Archive
-                                            </button>
-                                            <button onClick={() => { onChangeView?.(ViewType.Trash); setShowTaskViewMenu(false); }} className="w-full text-left px-4 py-2 hover:bg-slate-50 text-sm font-medium flex items-center gap-2 text-red-600">
-                                                <Trash2 size={16} /> Trash
-                                            </button>
-                                        </div>
-                                    </>
-                                )}
-                            </div>
-                        ) : (
-                            <h1 className="text-xl font-bold text-slate-800 flex items-center gap-3">
-                                {icon}
-                                {title}
-                            </h1>
-                        )}
-                        <p className="text-xs font-medium text-slate-400 mt-0.5 ml-9">{subtitle}</p>
+                                </h1>
+                            )}
+                            <p className="text-xs font-medium text-slate-400 mt-0.5 ml-9">{subtitle}</p>
+                        </div>
                     </div>
-                </div>
-                <div className="flex items-center gap-3">
-                   {viewType !== ViewType.Search && viewType !== ViewType.Notes && (
-                        <div className="bg-slate-100 px-3 py-1 rounded-full text-xs font-bold text-slate-500 shadow-sm border border-slate-200/50">{filteredTasks.length}</div>
-                   )}
-                   <div className="relative">
-                       <button onClick={() => setShowMenu(!showMenu)} className="p-2 text-slate-500 hover:bg-slate-100 rounded-full transition-colors active:scale-95">
-                           <MoreVertical size={20} />
-                       </button>
-                       {/* Dropdown Menu */}
-                       {showMenu && (
-                           <>
-                               <div className="fixed inset-0 z-20" onClick={() => setShowMenu(false)} />
-                               <div className="absolute right-0 top-full mt-2 w-56 bg-white rounded-2xl shadow-xl ring-1 ring-slate-100 z-30 py-2 animate-in zoom-in-95 origin-top-right">
-                                   <button 
-                                      onClick={() => { setShowDetails(!showDetails); setShowMenu(false); }}
-                                      className="w-full text-left px-4 py-3 hover:bg-slate-50 text-sm font-medium text-slate-700 flex items-center gap-3"
-                                   >
-                                       <LayoutList size={16} /> {showDetails ? "Simple View" : "Detailed View"}
-                                   </button>
-                                   <button 
-                                      onClick={toggleSelectMode}
-                                      className="w-full text-left px-4 py-3 hover:bg-slate-50 text-sm font-medium text-slate-700 flex items-center gap-3"
+                    <div className="flex items-center gap-3">
+                    {viewType !== ViewType.Search && viewType !== ViewType.Notes && (
+                            <div className="bg-slate-100 px-3 py-1 rounded-full text-xs font-bold text-slate-500 shadow-sm border border-slate-200/50">{filteredTasks.length}</div>
+                    )}
+                    <div className="relative">
+                        <button onClick={() => setShowMenu(!showMenu)} className="p-2 text-slate-500 hover:bg-slate-100 rounded-full transition-colors active:scale-95">
+                            <MoreVertical size={20} />
+                        </button>
+                        {/* Dropdown Menu */}
+                        {showMenu && (
+                            <>
+                                <div className="fixed inset-0 z-20" onClick={() => setShowMenu(false)} />
+                                <div className="absolute right-0 top-full mt-2 w-56 bg-white rounded-2xl shadow-xl ring-1 ring-slate-100 z-30 py-2 animate-in zoom-in-95 origin-top-right">
+                                    <button 
+                                        onClick={() => { setShowDetails(!showDetails); setShowMenu(false); }}
+                                        className="w-full text-left px-4 py-3 hover:bg-slate-50 text-sm font-medium text-slate-700 flex items-center gap-3"
                                     >
-                                       <CheckSquare size={16} /> Select Multiple
-                                   </button>
-                               </div>
-                           </>
-                       )}
-                   </div>
-                </div>
-            </>
-        ) : (
-            // Select Mode Header
-            <>
-                <div className="flex items-center gap-4">
-                    <button onClick={toggleSelectMode} className="p-2 -ml-2 text-slate-500 hover:bg-slate-100 rounded-full">
-                        <X size={24} />
+                                        <LayoutList size={16} /> {showDetails ? "Simple View" : "Detailed View"}
+                                    </button>
+                                    <button 
+                                        onClick={toggleSelectMode}
+                                        className="w-full text-left px-4 py-3 hover:bg-slate-50 text-sm font-medium text-slate-700 flex items-center gap-3"
+                                        >
+                                        <CheckSquare size={16} /> Select Multiple
+                                    </button>
+                                </div>
+                            </>
+                        )}
+                    </div>
+                    </div>
+                </>
+            ) : (
+                // Select Mode Header
+                <>
+                    <div className="flex items-center gap-4">
+                        <button onClick={toggleSelectMode} className="p-2 -ml-2 text-slate-500 hover:bg-slate-100 rounded-full">
+                            <X size={24} />
+                        </button>
+                        <span className="text-lg font-bold text-slate-800">{selectedIds.size} Selected</span>
+                    </div>
+                    <button onClick={selectAll} className="p-2 text-blue-600 font-medium text-sm hover:bg-blue-50 rounded-lg">
+                        {selectedIds.size === filteredTasks.length ? "Deselect All" : "Select All"}
                     </button>
-                    <span className="text-lg font-bold text-slate-800">{selectedIds.size} Selected</span>
-                </div>
-                <button onClick={selectAll} className="p-2 text-blue-600 font-medium text-sm hover:bg-blue-50 rounded-lg">
-                    {selectedIds.size === filteredTasks.length ? "Deselect All" : "Select All"}
-                </button>
-            </>
-        )}
+                </>
+            )}
+        </div>
       </div>
 
       {/* Content Area */}
