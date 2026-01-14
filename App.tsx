@@ -15,6 +15,7 @@ import { createCalendarEvent, updateCalendarEvent, fetchCalendarEvents, deleteCa
 import { requestNotificationPermission, sendNotification, playAlarmSound } from './services/notificationService';
 import { X, LogOut, WifiOff, Settings, Loader2, RefreshCw } from 'lucide-react';
 import { isSameMinute, startOfMonth, endOfMonth, addMonths, subMonths } from 'date-fns';
+import { LiveUpdate } from '@capawesome/capacitor-live-update';
 
 const App: React.FC = () => {
   // --- Main App State ---
@@ -113,6 +114,19 @@ const App: React.FC = () => {
       const success = initFirebase();
       setIsFirebaseReady(success);
       setIsLoading(false);
+
+      // Check for App Updates (Capacitor Live Update)
+      const initLiveUpdate = async () => {
+          try {
+              // Only check on native platforms to avoid web errors (though try/catch handles it)
+              // We sync with 'production' channel by default
+              await LiveUpdate.sync({ channel: 'production' });
+              console.log('Live Update sync completed');
+          } catch (error) {
+              console.warn('Live Update failed (normal in web dev):', error);
+          }
+      };
+      initLiveUpdate();
 
       // Auth Listener
       const unsubscribeAuth = subscribeToAuthChanges(async (authUser) => {
