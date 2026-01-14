@@ -1,0 +1,39 @@
+{
+  "project_info": {
+    "project_number": "965709257556",
+    "project_id": "tracker-8fefe",
+    "storage_bucket": "tracker-8fefe.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:965709257556:android:87a9a283aae69bead946c1",
+        "android_client_info": {
+          "package_name": "com.cheran.tracker"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "965709257556-i7958klip6ut3mb5fgaffh2p55q3attn.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyB2Y7lRwWryfNB89FYQOTzWyfjJsXb1fvY"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "965709257556-i7958klip6ut3mb5fgaffh2p55q3attn.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
