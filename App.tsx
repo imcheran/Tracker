@@ -10,10 +10,10 @@ import KanbanView from './components/KanbanView';
 import TagsView from './components/TagsView';
 import { Task, Priority, ViewType, Habit, FocusCategory, List, AppSettings, FocusSession, Subtask } from './types';
 import { loadFromStorage, saveToStorage, STORAGE_KEYS } from './services/storageService';
-import { initFirebase, loginWithGoogle, logoutUser } from './services/firebaseService';
+import { initFirebase, loginWithGoogle, logoutUser, subscribeToAuthChanges, saveUserDataToFirestore, loadUserDataFromFirestore } from './services/firebaseService';
 import { createCalendarEvent, updateCalendarEvent } from './services/googleCalendarService';
 import { requestNotificationPermission, sendNotification, playAlarmSound } from './services/notificationService';
-import { X, LogOut, WifiOff, Settings } from 'lucide-react';
+import { X, LogOut, WifiOff, Settings, Loader2 } from 'lucide-react';
 import { isSameMinute } from 'date-fns';
 
 const App: React.FC = () => {
@@ -23,15 +23,17 @@ const App: React.FC = () => {
   const [focusTaskId, setFocusTaskId] = useState<string | undefined>(undefined);
   const [searchQuery, setSearchQuery] = useState('');
   const [showSettings, setShowSettings] = useState(false);
-  const [settings, setSettings] = useState<AppSettings>(() => loadFromStorage(STORAGE_KEYS.SETTINGS, {}));
   
-  // --- Network State ---
-  const [isOnline, setIsOnline] = useState(navigator.onLine);
-  
-  // --- Sidebar State ---
-  const [isSidebarOpen, setIsSidebarOpen] = useState(true);
+  // --- Loading State ---
+  const [isLoading, setIsLoading] = useState(true);
 
-  // --- Data Initialization with Safety Checks ---
+  // --- Auth State ---
+  const [user, setUser] = useState<any>(null);
+  const [accessToken, setAccessToken] = useState<string | null>(() => loadFromStorage(STORAGE_KEYS.TOKEN, null));
+  const [isFirebaseReady, setIsFirebaseReady] = useState(false);
+  
+  // --- Data States (Initialized with LocalStorage for offline/guest) ---
+  const [settings, setSettings] = useState<AppSettings>(() => loadFromStorage(STORAGE_KEYS.SETTINGS, {}));
   const [lists, setLists] = useState<List[]>(() => {
       const loaded = loadFromStorage(STORAGE_KEYS.LISTS, []);
       return Array.isArray(loaded) ? loaded : [
@@ -56,7 +58,6 @@ const App: React.FC = () => {
         attachments: []
       }];
       const raw = Array.isArray(loaded) ? loaded : defaultTasks;
-      // Sanitize data to prevent crashes
       return raw.map((t: any) => ({
           ...t,
           tags: Array.isArray(t.tags) ? t.tags : [],
@@ -72,7 +73,6 @@ const App: React.FC = () => {
   const [habits, setHabits] = useState<Habit[]>(() => {
       const loaded = loadFromStorage(STORAGE_KEYS.HABITS, []);
       const raw = Array.isArray(loaded) ? loaded : [];
-      // Sanitize data
       return raw.map((h: any) => ({
           ...h,
           history: h.history || {},
@@ -96,19 +96,85 @@ const App: React.FC = () => {
       return Array.isArray(loaded) ? loaded : [];
   });
 
-  // --- Auth State ---
-  const [user, setUser] = useState<any>(null);
-  const [accessToken, setAccessToken] = useState<string | null>(() => loadFromStorage(STORAGE_KEYS.TOKEN, null));
-  const [isFirebaseReady, setIsFirebaseReady] = useState(false);
+  // --- Network State ---
+  const [isOnline, setIsOnline] = useState(navigator.onLine);
+  const [isSidebarOpen, setIsSidebarOpen] = useState(true);
 
-  // --- Persistence Effects ---
-  useEffect(() => saveToStorage(STORAGE_KEYS.TASKS, tasks), [tasks]);
-  useEffect(() => saveToStorage(STORAGE_KEYS.LISTS, lists), [lists]);
-  useEffect(() => saveToStorage(STORAGE_KEYS.HABITS, habits), [habits]);
-  useEffect(() => saveToStorage(STORAGE_KEYS.FOCUS, focusCategories), [focusCategories]);
-  useEffect(() => saveToStorage(STORAGE_KEYS.FOCUS_SESSIONS, focusSessions), [focusSessions]);
-  useEffect(() => saveToStorage(STORAGE_KEYS.SETTINGS, settings), [settings]);
-  useEffect(() => saveToStorage(STORAGE_KEYS.TOKEN, accessToken), [accessToken]);
+  // --- Refs for Debouncing ---
+  const saveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // --- Initialization Effects ---
+  useEffect(() => {
+      const success = initFirebase();
+      setIsFirebaseReady(success);
+      setIsLoading(false);
+
+      // Auth Listener
+      const unsubscribe = subscribeToAuthChanges(async (authUser) => {
+          if (authUser) {
+              setUser(authUser);
+              // Load data from Firestore
+              setIsLoading(true);
+              const cloudData = await loadUserDataFromFirestore(authUser.uid);
+              if (cloudData) {
+                  // Revive dates from JSON/Firestore
+                  const reviveDates = (data: any) => {
+                      if (!data) return data;
+                      // Basic revival for known fields or deep traversal
+                      if (data.tasks) data.tasks = data.tasks.map((t: any) => ({ ...t, dueDate: t.dueDate ? new Date(t.dueDate) : undefined, reminder: t.reminder ? new Date(t.reminder) : undefined }));
+                      if (data.habits) data.habits = data.habits.map((h: any) => ({ ...h, startDate: h.startDate ? new Date(h.startDate) : undefined, endDate: h.endDate ? new Date(h.endDate) : undefined }));
+                      if (data.focusSessions) data.focusSessions = data.focusSessions.map((s: any) => ({ ...s, timestamp: s.timestamp ? new Date(s.timestamp) : new Date() }));
+                      return data;
+                  };
+                  
+                  const cleanData = reviveDates(cloudData);
+                  
+                  if (cleanData.tasks) setTasks(cleanData.tasks);
+                  if (cleanData.lists) setLists(cleanData.lists);
+                  if (cleanData.habits) setHabits(cleanData.habits);
+                  if (cleanData.focusCategories) setFocusCategories(cleanData.focusCategories);
+                  if (cleanData.focusSessions) setFocusSessions(cleanData.focusSessions);
+                  if (cleanData.settings) setSettings(cleanData.settings);
+              }
+              setIsLoading(false);
+          } else {
+              setUser(null);
+              // Fallback to local storage (Guest Mode) or clear? 
+              // For now, we keep current state (which might be local if init just happened)
+              // Or better, reload from local storage explicitly to ensure clean slate from guest persistence
+              const localTasks = loadFromStorage(STORAGE_KEYS.TASKS, []);
+              setTasks(Array.isArray(localTasks) ? localTasks.map((t: any) => ({...t, dueDate: t.dueDate ? new Date(t.dueDate) : undefined})) : []);
+              // ... load others similarly if strict separation needed. 
+              // For simplicity, we assume state is already correct from initial render if guest.
+          }
+      });
+
+      return () => unsubscribe();
+  }, []);
+
+  // --- Persistence Strategy ---
+  useEffect(() => {
+      // 1. Always save to LocalStorage (Guest/Backup)
+      saveToStorage(STORAGE_KEYS.TASKS, tasks);
+      saveToStorage(STORAGE_KEYS.LISTS, lists);
+      saveToStorage(STORAGE_KEYS.HABITS, habits);
+      saveToStorage(STORAGE_KEYS.FOCUS, focusCategories);
+      saveToStorage(STORAGE_KEYS.FOCUS_SESSIONS, focusSessions);
+      saveToStorage(STORAGE_KEYS.SETTINGS, settings);
+      saveToStorage(STORAGE_KEYS.TOKEN, accessToken);
+
+      // 2. If User Logged In -> Sync to Firestore (Debounced)
+      if (user && isFirebaseReady) {
+          if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
+          
+          saveTimeoutRef.current = setTimeout(() => {
+              const fullData = {
+                  tasks, lists, habits, focusCategories, focusSessions, settings
+              };
+              saveUserDataToFirestore(user.uid, fullData);
+          }, 2000); // 2 second debounce
+      }
+  }, [tasks, lists, habits, focusCategories, focusSessions, settings, user, isFirebaseReady]);
 
   // --- Online/Offline Listener ---
   useEffect(() => {
@@ -120,12 +186,6 @@ const App: React.FC = () => {
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
     };
-  }, []);
-
-  // --- Firebase Init ---
-  useEffect(() => {
-      const success = initFirebase();
-      setIsFirebaseReady(success);
   }, []);
 
   // --- Notification & Alarm System ---
@@ -315,8 +375,8 @@ const App: React.FC = () => {
     if (!isOnline) return;
     try {
         const result = await loginWithGoogle();
-        setUser(result.user);
-        setAccessToken(result.accessToken);
+        // State update handled by onAuthStateChanged subscription
+        if (result.accessToken) setAccessToken(result.accessToken);
     } catch (e) {
         console.error("Login failed", e);
     }
@@ -324,13 +384,24 @@ const App: React.FC = () => {
 
   const handleLogout = async () => {
       await logoutUser();
-      setUser(null);
+      // State update handled by onAuthStateChanged subscription
       setAccessToken(null);
       setShowSettings(false);
   };
 
   // --- Render Logic ---
   const renderMainContent = () => {
+      if (isLoading) {
+          return (
+              <div className="flex-1 flex items-center justify-center bg-slate-50">
+                  <div className="flex flex-col items-center gap-3">
+                      <Loader2 size={40} className="text-blue-500 animate-spin" />
+                      <p className="text-slate-400 font-medium">Syncing data...</p>
+                  </div>
+              </div>
+          );
+      }
+
       if (currentView === ViewType.Habits) {
            return <HabitView 
               habits={habits}
@@ -408,7 +479,7 @@ const App: React.FC = () => {
           onSelectTask={setSelectedTaskId}
           onDeleteTask={currentView === ViewType.Trash ? handlePermanentDeleteTask : handleDeleteTask}
           onMenuClick={() => setIsSidebarOpen(true)}
-          onChangeView={setCurrentView} // Passed here
+          onChangeView={setCurrentView} 
       />;
   };
 

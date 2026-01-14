@@ -1,30 +1,117 @@
-// Mock implementation for demo purposes without real Firebase config
+import { initializeApp } from "firebase/app";
+import { getAuth, signInWithPopup, GoogleAuthProvider, signOut, onAuthStateChanged } from "firebase/auth";
+import { getAnalytics } from "firebase/analytics";
+import { getFirestore, doc, setDoc, getDoc } from "firebase/firestore";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyBliJyouiIZ0opeozDFvjUkcFBzVruOBzI",
+  authDomain: "tracker-8fefe.firebaseapp.com",
+  projectId: "tracker-8fefe",
+  storageBucket: "tracker-8fefe.firebasestorage.app",
+  messagingSenderId: "965709257556",
+  appId: "1:965709257556:web:956f5086d934ad2ed946c1",
+  measurementId: "G-131FE9F98E"
+};
+
+let app: any;
+let auth: any;
+let analytics: any;
+let db: any;
+
 export const initFirebase = (): boolean => {
-  console.log("Firebase initialized (Mock)");
-  return true;
+  try {
+    if (!app) {
+      app = initializeApp(firebaseConfig);
+      analytics = getAnalytics(app);
+      auth = getAuth(app);
+      db = getFirestore(app);
+      console.log("Firebase initialized");
+    }
+    return true;
+  } catch (error) {
+    console.error("Firebase initialization error", error);
+    return false;
+  }
 };
 
 export const loginWithGoogle = async (): Promise<{ user: any; accessToken: string }> => {
-  return new Promise((resolve) => {
-    setTimeout(() => {
-      resolve({
-        user: {
-          uid: 'mock-user-123',
-          displayName: 'Demo User',
-          email: 'user@example.com',
-          photoURL: 'https://picsum.photos/200'
-        },
-        accessToken: 'mock-access-token-xyz'
-      });
-    }, 1000);
-  });
+  if (!auth) initFirebase();
+  const provider = new GoogleAuthProvider();
+  // Request Calendar scope to support calendar sync features
+  provider.addScope('https://www.googleapis.com/auth/calendar.events');
+
+  try {
+    const result = await signInWithPopup(auth, provider);
+    const credential = GoogleAuthProvider.credentialFromResult(result);
+    const token = credential?.accessToken || '';
+    const user = result.user;
+
+    return {
+      user: {
+        uid: user.uid,
+        displayName: user.displayName,
+        email: user.email,
+        photoURL: user.photoURL
+      },
+      accessToken: token
+    };
+  } catch (error) {
+    console.error("Google login error", error);
+    throw error;
+  }
 };
 
 export const logoutUser = async (): Promise<void> => {
-  return new Promise((resolve) => {
-    setTimeout(() => {
-      console.log("Logged out");
-      resolve();
-    }, 500);
-  });
+  if (!auth) initFirebase();
+  try {
+    await signOut(auth);
+    console.log("Logged out from Firebase");
+  } catch (error) {
+    console.error("Sign out error", error);
+  }
+};
+
+export const subscribeToAuthChanges = (callback: (user: any) => void) => {
+    if (!auth) initFirebase();
+    return onAuthStateChanged(auth, (user) => {
+        if (user) {
+            callback({
+                uid: user.uid,
+                displayName: user.displayName,
+                email: user.email,
+                photoURL: user.photoURL
+            });
+        } else {
+            callback(null);
+        }
+    });
+};
+
+export const saveUserDataToFirestore = async (uid: string, data: any) => {
+    if (!db) initFirebase();
+    try {
+        // Sanitize data to remove undefined values which Firestore doesn't like
+        const sanitized = JSON.parse(JSON.stringify(data));
+        await setDoc(doc(db, "users", uid), sanitized, { merge: true });
+        console.log("Data saved to Firestore");
+    } catch (e) {
+        console.error("Error saving data to Firestore", e);
+    }
+};
+
+export const loadUserDataFromFirestore = async (uid: string) => {
+    if (!db) initFirebase();
+    try {
+        const docRef = doc(db, "users", uid);
+        const docSnap = await getDoc(docRef);
+        if (docSnap.exists()) {
+            return docSnap.data();
+        } else {
+            console.log("No such document!");
+            return null;
+        }
+    } catch (e) {
+        console.error("Error loading data from Firestore", e);
+        return null;
+    }
 };

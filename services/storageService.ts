@@ -5,7 +5,8 @@ export const STORAGE_KEYS = {
   FOCUS: 'ticktick_clone_focus_categories',
   FOCUS_SESSIONS: 'ticktick_clone_focus_sessions',
   SETTINGS: 'ticktick_clone_settings',
-  TOKEN: 'ticktick_clone_token'
+  TOKEN: 'ticktick_clone_token',
+  USER: 'ticktick_clone_user'
 };
 
 export const loadFromStorage = <T,>(key: string, defaultValue: T): T => {
