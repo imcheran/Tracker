@@ -125,7 +125,7 @@ const TaskDetailView: React.FC<TaskDetailViewProps> = ({
   const hours = Array.from({ length: 24 }, (_, i) => i.toString().padStart(2, '0'));
   const minutes = Array.from({ length: 12 }, (_, i) => (i * 5).toString().padStart(2, '0'));
 
-  // Sync state if task prop changes
+  // Sync state if task prop changes (Remote Sync Support)
   useEffect(() => {
     setTitle(task.title);
     setDescription(task.description || '');
@@ -136,7 +136,7 @@ const TaskDetailView: React.FC<TaskDetailViewProps> = ({
          setSubtasks(task.subtasks || []);
     }
     setLocationName(task.location?.name || '');
-  }, [task.id]); 
+  }, [task]); // Watch the entire task object for remote updates
 
   const handleSave = (updatedFields: Partial<Task> = {}) => {
     onUpdateTask({
@@ -154,11 +154,14 @@ const TaskDetailView: React.FC<TaskDetailViewProps> = ({
   const handleTitleBlur = () => handleSave({ title });
   const handleDescBlur = () => handleSave({ description });
 
+  // Debounced subtask update to avoid excessive writes
   useEffect(() => {
-    // Only update if current subtasks state is different from prop to avoid loop but ensure persistence
-    if (JSON.stringify(subtasks) !== JSON.stringify(task.subtasks)) {
-        onUpdateTask({ ...task, subtasks });
-    }
+    const handler = setTimeout(() => {
+        if (JSON.stringify(subtasks) !== JSON.stringify(task.subtasks)) {
+            onUpdateTask({ ...task, subtasks });
+        }
+    }, 500);
+    return () => clearTimeout(handler);
   }, [subtasks]);
 
   const saveSubtask = () => {
@@ -712,8 +715,8 @@ const TaskDetailView: React.FC<TaskDetailViewProps> = ({
       <div className="h-16 flex items-center justify-between px-4 border-b border-black/5 shrink-0 safe-pt">
          <div className="flex items-center gap-4">
              <div className="flex items-center gap-2 bg-white/50 px-3 py-1.5 rounded-lg border border-black/5 backdrop-blur-sm">
-                 <div className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: currentList?.color || '#ccc' }} />
-                 <span className="text-sm font-medium text-slate-700">{currentList?.name || 'Inbox'}</span>
+                 <div className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: lists.find(l => l.id === task.listId)?.color || '#ccc' }} />
+                 <span className="text-sm font-medium text-slate-700">{lists.find(l => l.id === task.listId)?.name || 'Inbox'}</span>
              </div>
          </div>
          <div className="flex items-center gap-2">

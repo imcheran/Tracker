@@ -25,7 +25,7 @@ export const initFirebase = (): boolean => {
       analytics = getAnalytics(app);
       auth = getAuth(app);
       db = getFirestore(app);
-      console.log("Firebase initialized");
+      console.log("Firebase initialized successfully");
     }
     return true;
   } catch (error) {
@@ -93,7 +93,7 @@ export const saveUserDataToFirestore = async (uid: string, data: any) => {
         // Sanitize data to remove undefined values which Firestore doesn't like
         const sanitized = JSON.parse(JSON.stringify(data));
         await setDoc(doc(db, "users", uid), sanitized, { merge: true });
-        console.log("Data saved to Firestore");
+        console.log("Data saved to Firestore for user:", uid);
     } catch (e) {
         console.error("Error saving data to Firestore", e);
     }
@@ -119,9 +119,22 @@ export const loadUserDataFromFirestore = async (uid: string) => {
 export const subscribeToDataChanges = (uid: string, callback: (data: any) => void) => {
     if (!db) initFirebase();
     const docRef = doc(db, "users", uid);
-    return onSnapshot(docRef, (doc) => {
-        if (doc.exists()) {
-            callback(doc.data());
+    
+    console.log("Setting up snapshot listener for:", uid);
+    
+    return onSnapshot(docRef, 
+        (doc) => {
+            if (doc.exists()) {
+                console.log("Snapshot received from Firestore");
+                callback(doc.data());
+            } else {
+                console.log("Snapshot received but document does not exist");
+                // Optionally handle new user setup here if needed, 
+                // but usually the first save handles creation.
+            }
+        }, 
+        (error) => {
+            console.error("Snapshot listener error:", error);
         }
-    });
+    );
 };

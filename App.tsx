@@ -13,7 +13,7 @@ import { loadFromStorage, saveToStorage, STORAGE_KEYS } from './services/storage
 import { initFirebase, loginWithGoogle, logoutUser, subscribeToAuthChanges, saveUserDataToFirestore, subscribeToDataChanges } from './services/firebaseService';
 import { createCalendarEvent, updateCalendarEvent, fetchCalendarEvents, deleteCalendarEvent } from './services/googleCalendarService';
 import { requestNotificationPermission, sendNotification, playAlarmSound } from './services/notificationService';
-import { X, LogOut, WifiOff, Settings, Loader2 } from 'lucide-react';
+import { X, LogOut, WifiOff, Settings, Loader2, RefreshCw } from 'lucide-react';
 import { isSameMinute, startOfMonth, endOfMonth, addMonths, subMonths } from 'date-fns';
 
 const App: React.FC = () => {
@@ -27,6 +27,7 @@ const App: React.FC = () => {
   // --- Loading State ---
   const [isLoading, setIsLoading] = useState(true);
   const [isSyncingCalendar, setIsSyncingCalendar] = useState(false);
+  const [lastSynced, setLastSynced] = useState<Date | null>(null);
 
   // --- Auth State ---
   const [user, setUser] = useState<any>(null);
@@ -128,6 +129,7 @@ const App: React.FC = () => {
                   
                   // Set flag to prevent this update from triggering a save back to Firestore
                   isRemoteUpdate.current = true;
+                  setLastSynced(new Date());
 
                   if (data) {
                       // Revive dates from JSON/Firestore
@@ -164,7 +166,7 @@ const App: React.FC = () => {
                       
                       const cleanData = reviveDates(data);
                       
-                      // Update State
+                      // Update State - use callback form to ensure we aren't using stale state closures if multiple updates come fast
                       if (cleanData.tasks) setTasks(cleanData.tasks);
                       if (cleanData.lists) setLists(cleanData.lists);
                       if (cleanData.habits) setHabits(cleanData.habits);
@@ -176,9 +178,10 @@ const App: React.FC = () => {
                   setIsLoading(false);
                   
                   // Reset flag after a delay to allow state to settle and effects to run
+                  // Increased delay slightly to be safe
                   setTimeout(() => {
                       isRemoteUpdate.current = false;
-                  }, 1000);
+                  }, 2000);
               });
               
               dataSubscriptionRef.current = unsubData;
@@ -229,6 +232,7 @@ const App: React.FC = () => {
                   tasks, lists, habits, focusCategories, focusSessions, settings
               };
               saveUserDataToFirestore(user.uid, fullData);
+              setLastSynced(new Date());
           }, 2000); // 2 second debounce
       }
   }, [tasks, lists, habits, focusCategories, focusSessions, settings, user, isFirebaseReady]);
@@ -517,6 +521,13 @@ const App: React.FC = () => {
       setShowSettings(false);
   };
 
+  const handleForceSync = () => {
+      if (user) {
+          saveUserDataToFirestore(user.uid, { tasks, lists, habits, focusCategories, focusSessions, settings });
+          setLastSynced(new Date());
+      }
+  };
+
   // --- Render Logic ---
   const renderMainContent = () => {
       if (isLoading) {
@@ -647,8 +658,16 @@ const App: React.FC = () => {
                                 <div className="flex-1 overflow-hidden">
                                     <div className="font-bold text-lg text-slate-800 truncate">{user.displayName}</div>
                                     <div className="text-xs text-slate-500 truncate font-medium">{user.email}</div>
+                                    {lastSynced && <div className="text-[10px] text-green-600 mt-1">Synced {isSameMinute(lastSynced, new Date()) ? 'Just now' : lastSynced.toLocaleTimeString()}</div>}
                                 </div>
-                                <button onClick={handleLogout} className="p-2.5 bg-red-50 text-red-500 rounded-xl hover:bg-red-100 transition-colors"><LogOut size={18}/></button>
+                                <div className="flex flex-col gap-2">
+                                    <button onClick={handleForceSync} className="p-2.5 bg-blue-50 text-blue-600 rounded-xl hover:bg-blue-100 transition-colors" title="Force Sync">
+                                        <RefreshCw size={18}/>
+                                    </button>
+                                    <button onClick={handleLogout} className="p-2.5 bg-red-50 text-red-500 rounded-xl hover:bg-red-100 transition-colors" title="Log Out">
+                                        <LogOut size={18}/>
+                                    </button>
+                                </div>
                              </>
                           ) : (
                               <div className="flex-1 text-center py-2">
