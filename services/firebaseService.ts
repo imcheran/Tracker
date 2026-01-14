@@ -1,21 +1,10 @@
 import { initializeApp } from "firebase/app";
-import { 
-  getAuth, 
-  signInWithPopup, 
-  GoogleAuthProvider, 
-  signOut, 
-  onAuthStateChanged, 
-  setPersistence, 
-  browserLocalPersistence,
-  signInWithCredential
-} from "firebase/auth";
+import { getAuth, signInWithPopup, GoogleAuthProvider, signOut, onAuthStateChanged, setPersistence, browserLocalPersistence } from "firebase/auth";
 import { getAnalytics } from "firebase/analytics";
 import { getFirestore, doc, setDoc, getDoc, onSnapshot } from "firebase/firestore";
-import { Capacitor } from '@capacitor/core';
-import { FirebaseAuthentication } from '@capacitor-firebase/authentication';
 
 const firebaseConfig = {
-  apiKey: "AIzaSyB2Y7lRwWryfNB89FYQOTzWyfjJsXb1fvY",
+  apiKey: "AIzaSyBliJyouiIZ0opeozDFvjUkcFBzVruOBzI",
   authDomain: "tracker-8fefe.firebaseapp.com",
   projectId: "tracker-8fefe",
   storageBucket: "tracker-8fefe.firebasestorage.app",
@@ -47,44 +36,9 @@ export const initFirebase = (): boolean => {
 
 export const loginWithGoogle = async (): Promise<{ user: any; accessToken: string }> => {
   if (!auth) initFirebase();
-
-  // Unified scope for both platforms
-  const CALENDAR_SCOPE = 'https://www.googleapis.com/auth/calendar';
-
-  // Check if running on Native Platform (Android/iOS)
-  if (Capacitor.isNativePlatform()) {
-      try {
-          const result = await FirebaseAuthentication.signInWithGoogle({
-              scopes: [CALENDAR_SCOPE]
-          });
-
-          // Authenticate the Firebase JS SDK with the native credential.
-          // This is critical for Firestore/Storage access.
-          const credential = GoogleAuthProvider.credential(result.credential?.idToken, result.credential?.accessToken);
-          await signInWithCredential(auth, credential);
-
-          const user = result.user;
-          const token = result.credential?.accessToken || ''; 
-          
-          return {
-              user: {
-                  uid: user.uid,
-                  displayName: user.displayName,
-                  email: user.email,
-                  photoURL: user.photoUrl // Native plugin uses photoUrl (lowercase l)
-              },
-              accessToken: token
-          };
-      } catch (error) {
-          console.error("Native Google login error", error);
-          throw error;
-      }
-  } 
-  
-  // Fallback to Web (Popup)
   const provider = new GoogleAuthProvider();
   // Request Calendar scope to support calendar sync features
-  provider.addScope(CALENDAR_SCOPE);
+  provider.addScope('https://www.googleapis.com/auth/calendar.events');
 
   try {
     // Explicitly set persistence to local to ensure state is preserved in WebView environments
@@ -113,9 +67,6 @@ export const loginWithGoogle = async (): Promise<{ user: any; accessToken: strin
 export const logoutUser = async (): Promise<void> => {
   if (!auth) initFirebase();
   try {
-    if (Capacitor.isNativePlatform()) {
-        await FirebaseAuthentication.signOut();
-    }
     await signOut(auth);
     console.log("Logged out from Firebase");
   } catch (error) {
