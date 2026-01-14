@@ -1,5 +1,5 @@
 import { initializeApp } from "firebase/app";
-import { getAuth, signInWithPopup, GoogleAuthProvider, signOut, onAuthStateChanged } from "firebase/auth";
+import { getAuth, signInWithPopup, GoogleAuthProvider, signOut, onAuthStateChanged, setPersistence, browserLocalPersistence } from "firebase/auth";
 import { getAnalytics } from "firebase/analytics";
 import { getFirestore, doc, setDoc, getDoc, onSnapshot } from "firebase/firestore";
 
@@ -41,6 +41,9 @@ export const loginWithGoogle = async (): Promise<{ user: any; accessToken: strin
   provider.addScope('https://www.googleapis.com/auth/calendar.events');
 
   try {
+    // Explicitly set persistence to local to ensure state is preserved in WebView environments
+    await setPersistence(auth, browserLocalPersistence);
+
     const result = await signInWithPopup(auth, provider);
     const credential = GoogleAuthProvider.credentialFromResult(result);
     const token = credential?.accessToken || '';

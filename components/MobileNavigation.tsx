@@ -1,0 +1,55 @@
+import React from 'react';
+import { Layers, Calendar, LayoutGrid, Clock, Menu } from 'lucide-react';
+import { ViewType } from '../types';
+
+interface MobileNavigationProps {
+  currentView: ViewType | string;
+  onChangeView: (view: ViewType) => void;
+  onMenuClick: () => void;
+}
+
+export const MobileNavigation: React.FC<MobileNavigationProps> = ({ currentView, onChangeView, onMenuClick }) => {
+  const navItems = [
+    { id: ViewType.Inbox, icon: Layers, label: 'Tasks' },
+    { id: ViewType.Calendar, icon: Calendar, label: 'Calendar' },
+    { id: ViewType.Matrix, icon: LayoutGrid, label: 'Matrix' },
+    { id: ViewType.Focus, icon: Clock, label: 'Focus' },
+  ];
+
+  return (
+    <div className="md:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-slate-200 pb-safe z-30 h-20">
+      <div className="flex justify-around items-center h-full px-2">
+        {navItems.map((item) => {
+          const isActive = currentView === item.id || (item.id === ViewType.Inbox && (currentView === ViewType.All || currentView === ViewType.Today || currentView === ViewType.Next7Days));
+          return (
+            <button
+              key={item.id}
+              onClick={() => onChangeView(item.id)}
+              className="flex flex-col items-center justify-center w-full h-full gap-1 group"
+            >
+              <div className={`
+                  px-5 py-1.5 rounded-full transition-all duration-300
+                  ${isActive ? 'bg-blue-100 text-blue-700' : 'text-slate-500 group-hover:bg-slate-50'}
+              `}>
+                  <item.icon size={24} strokeWidth={isActive ? 2.5 : 2} />
+              </div>
+              <span className={`text-[10px] font-bold transition-colors ${isActive ? 'text-slate-900' : 'text-slate-500'}`}>
+                  {item.label}
+              </span>
+            </button>
+          );
+        })}
+        
+        <button
+          onClick={onMenuClick}
+          className="flex flex-col items-center justify-center w-full h-full gap-1 group"
+        >
+          <div className="px-5 py-1.5 rounded-full text-slate-500 group-hover:bg-slate-50 transition-all">
+              <Menu size={24} />
+          </div>
+          <span className="text-[10px] font-bold text-slate-500">Menu</span>
+        </button>
+      </div>
+    </div>
+  );
+};

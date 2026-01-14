@@ -583,7 +583,7 @@ const TaskView: React.FC<TaskViewProps> = ({
         {!isSelectMode ? (
             <>
                 <div className="flex items-center gap-4">
-                    <button onClick={onMenuClick} className="p-2 -ml-2 text-slate-500 hover:bg-slate-100 rounded-full transition-colors active:scale-95">
+                    <button onClick={onMenuClick} className="md:hidden p-2 -ml-2 text-slate-500 hover:bg-slate-100 rounded-full transition-colors active:scale-95">
                         <Menu size={24} />
                     </button>
                     <div>
@@ -825,7 +825,7 @@ const TaskView: React.FC<TaskViewProps> = ({
 
       {/* Footer Quick Add / FAB */}
       {viewType !== ViewType.Trash && viewType !== ViewType.Completed && viewType !== ViewType.Archive && viewType !== ViewType.Notes && !isSelectMode && (
-          <div className="absolute bottom-8 right-8 z-20 animate-in zoom-in duration-300">
+          <div className="absolute bottom-8 right-8 md:bottom-8 md:right-8 z-20 animate-in zoom-in duration-300 mb-safe md:mb-0">
               <button 
                 onClick={() => setIsQuickAddOpen(true)}
                 className="group relative w-14 h-14 flex items-center justify-center bg-blue-600 text-white rounded-full shadow-[0_8px_30px_rgb(37,99,235,0.4)] hover:shadow-[0_8px_40px_rgb(37,99,235,0.6)] hover:bg-blue-500 hover:scale-105 transition-all duration-300 active:scale-95"
@@ -838,7 +838,7 @@ const TaskView: React.FC<TaskViewProps> = ({
 
       {/* Bulk Action Bar - Premium floating aesthetic */}
       {isSelectMode && (
-          <div className="absolute bottom-6 left-1/2 -translate-x-1/2 w-[90%] max-w-md bg-white/90 backdrop-blur-xl border border-white/20 shadow-2xl rounded-2xl p-2 flex justify-between items-center z-30 animate-in slide-in-from-bottom-6">
+          <div className="absolute bottom-6 left-1/2 -translate-x-1/2 w-[90%] max-w-md bg-white/90 backdrop-blur-xl border border-white/20 shadow-2xl rounded-2xl p-2 flex justify-between items-center z-30 animate-in slide-in-from-bottom-6 mb-safe md:mb-0">
               {(viewType === ViewType.Trash || noteFilter === 'trash') ? (
                   <>
                     <button onClick={handleBulkRestore} className="flex-1 flex flex-col items-center gap-1 py-2 text-slate-600 hover:text-blue-600 hover:bg-blue-50/50 rounded-xl active:scale-95 transition-all">
