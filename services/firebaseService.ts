@@ -1,9 +1,7 @@
 import { initializeApp } from "firebase/app";
-import { getAuth, signInWithPopup, signInWithCredential, GoogleAuthProvider, signOut, onAuthStateChanged, setPersistence, browserLocalPersistence } from "firebase/auth";
+import { getAuth, signInWithPopup, GoogleAuthProvider, signOut, onAuthStateChanged, setPersistence, browserLocalPersistence } from "firebase/auth";
 import { getAnalytics } from "firebase/analytics";
 import { getFirestore, doc, setDoc, getDoc, onSnapshot } from "firebase/firestore";
-import { Capacitor } from '@capacitor/core';
-import { GoogleAuth } from '@codetrix-studio/capacitor-google-auth';
 
 const firebaseConfig = {
   apiKey: "AIzaSyBliJyouiIZ0opeozDFvjUkcFBzVruOBzI",
@@ -23,23 +21,10 @@ let db: any;
 export const initFirebase = (): boolean => {
   try {
     if (!app) {
-      console.log("Initializing Firebase. Platform:", Capacitor.getPlatform());
-      
       app = initializeApp(firebaseConfig);
       analytics = getAnalytics(app);
       auth = getAuth(app);
       db = getFirestore(app);
-      
-      // Initialize Capacitor Google Auth if native
-      if (Capacitor.isNativePlatform()) {
-          console.log("Initializing Native GoogleAuth Plugin");
-          GoogleAuth.initialize({
-              clientId: '965709257556-i7958klip6ut3mb5fgaffh2p55q3attn.apps.googleusercontent.com',
-              scopes: ['profile', 'email', 'https://www.googleapis.com/auth/calendar.events'],
-              grantOfflineAccess: true,
-          });
-      }
-      
       console.log("Firebase initialized successfully");
     }
     return true;
@@ -51,66 +36,31 @@ export const initFirebase = (): boolean => {
 
 export const loginWithGoogle = async (): Promise<{ user: any; accessToken: string }> => {
   if (!auth) initFirebase();
+  const provider = new GoogleAuthProvider();
+  // Request Calendar scope to support calendar sync features
+  provider.addScope('https://www.googleapis.com/auth/calendar.events');
 
-  console.log("Platform:", Capacitor.getPlatform());
-  console.log("Is Native:", Capacitor.isNativePlatform());
+  try {
+    // Explicitly set persistence to local to ensure state is preserved in WebView environments
+    await setPersistence(auth, browserLocalPersistence);
 
-  // --- Native Login (APK/IPA) ---
-  if (Capacitor.isNativePlatform()) {
-      try {
-          console.log("=== USING NATIVE GOOGLE AUTH ===");
-          const googleUser = await GoogleAuth.signIn();
-          console.log("Native Sign-In Success:", googleUser);
-          
-          const idToken = googleUser.authentication.idToken;
-          const accessToken = googleUser.authentication.accessToken;
+    const result = await signInWithPopup(auth, provider);
+    const credential = GoogleAuthProvider.credentialFromResult(result);
+    const token = credential?.accessToken || '';
+    const user = result.user;
 
-          const credential = GoogleAuthProvider.credential(idToken);
-          const result = await signInWithCredential(auth, credential);
-          
-          console.log("Firebase auth successful:", result.user.uid);
-          
-          return {
-              user: {
-                  uid: result.user.uid,
-                  displayName: result.user.displayName,
-                  email: result.user.email,
-                  photoURL: result.user.photoURL
-              },
-              accessToken: accessToken
-          };
-      } catch (error) {
-          console.error("=== NATIVE AUTH FAILED ===", error);
-          throw error;
-      }
-  } 
-  
-  // --- Web Login (Browser/PWA) ---
-  else {
-      console.log("=== USING WEB POPUP AUTH ===");
-      const provider = new GoogleAuthProvider();
-      provider.addScope('https://www.googleapis.com/auth/calendar.events');
-
-      try {
-        await setPersistence(auth, browserLocalPersistence);
-        const result = await signInWithPopup(auth, provider);
-        const credential = GoogleAuthProvider.credentialFromResult(result);
-        const token = credential?.accessToken || '';
-        const user = result.user;
-
-        return {
-          user: {
-            uid: user.uid,
-            displayName: user.displayName,
-            email: user.email,
-            photoURL: user.photoURL
-          },
-          accessToken: token
-        };
-      } catch (error) {
-        console.error("Google login error", error);
-        throw error;
-      }
+    return {
+      user: {
+        uid: user.uid,
+        displayName: user.displayName,
+        email: user.email,
+        photoURL: user.photoURL
+      },
+      accessToken: token
+    };
+  } catch (error) {
+    console.error("Google login error", error);
+    throw error;
   }
 };
 
@@ -118,9 +68,6 @@ export const logoutUser = async (): Promise<void> => {
   if (!auth) initFirebase();
   try {
     await signOut(auth);
-    if (Capacitor.isNativePlatform()) {
-        await GoogleAuth.signOut();
-    }
     console.log("Logged out from Firebase");
   } catch (error) {
     console.error("Sign out error", error);
@@ -185,6 +132,8 @@ export const subscribeToDataChanges = (uid: string, callback: (data: any) => voi
                 callback(doc.data());
             } else {
                 console.log("Snapshot received but document does not exist");
+                // Optionally handle new user setup here if needed, 
+                // but usually the first save handles creation.
             }
         }, 
         (error) => {
