@@ -14,7 +14,7 @@ import { loadFromStorage, saveToStorage, STORAGE_KEYS } from './services/storage
 import { initFirebase, loginWithGoogle, logoutUser, subscribeToAuthChanges, saveUserDataToFirestore, subscribeToDataChanges } from './services/firebaseService';
 import { createCalendarEvent, updateCalendarEvent, fetchCalendarEvents, deleteCalendarEvent } from './services/googleCalendarService';
 import { requestNotificationPermission, sendNotification, playAlarmSound } from './services/notificationService';
-import { X, LogOut, WifiOff, Settings, Loader2, RefreshCw } from 'lucide-react';
+import { X, LogOut, WifiOff, Settings, Loader2, RefreshCw, Moon, Sun } from 'lucide-react';
 import { isSameMinute, startOfMonth, endOfMonth, addMonths, subMonths } from 'date-fns';
 import { LiveUpdate } from '@capawesome/capacitor-live-update';
 
@@ -25,6 +25,20 @@ const App: React.FC = () => {
   const [focusTaskId, setFocusTaskId] = useState<string | undefined>(undefined);
   const [searchQuery, setSearchQuery] = useState('');
   const [showSettings, setShowSettings] = useState(false);
+  
+  // --- Theme State ---
+  const [theme, setTheme] = useState<'light' | 'dark'>(() => 
+    loadFromStorage<'light' | 'dark'>('ticktick_clone_theme', 'light')
+  );
+
+  useEffect(() => {
+    if (theme === 'dark') {
+      document.documentElement.classList.add('dark');
+    } else {
+      document.documentElement.classList.remove('dark');
+    }
+    saveToStorage('ticktick_clone_theme', theme);
+  }, [theme]);
   
   // --- Loading State ---
   const [isLoading, setIsLoading] = useState(true);
@@ -482,7 +496,7 @@ const App: React.FC = () => {
   const renderMainContent = () => {
       if (isLoading) {
           return (
-              <div className="flex-1 flex items-center justify-center bg-slate-50">
+              <div className="flex-1 flex items-center justify-center bg-slate-50 dark:bg-slate-950">
                   <div className="flex flex-col items-center gap-3">
                       <Loader2 size={40} className="text-blue-500 animate-spin" />
                       <p className="text-slate-400 font-medium">Syncing data...</p>
@@ -575,7 +589,7 @@ const App: React.FC = () => {
   const isNoteSelected = selectedTaskId && tasks.find(t => t.id === selectedTaskId)?.isNote;
 
   return (
-    <div className="flex h-screen bg-slate-50 text-slate-900 overflow-hidden font-sans selection:bg-blue-100 selection:text-blue-700">
+    <div className="flex h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 overflow-hidden font-sans selection:bg-blue-100 selection:text-blue-700">
       {/* Offline Banner */}
       {!isOnline && (
         <div className="fixed top-0 left-0 right-0 z-[100] bg-slate-800 text-white text-xs py-1.5 px-4 text-center font-bold flex items-center justify-center gap-2 shadow-md">
@@ -595,37 +609,37 @@ const App: React.FC = () => {
       {/* Settings Modal - Full Screen Mobile Logic */}
       {showSettings && (
           <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-6" onClick={() => setShowSettings(false)}>
-              <div className="bg-white rounded-3xl w-full max-w-md overflow-hidden animate-in zoom-in-95 shadow-2xl" onClick={e => e.stopPropagation()}>
-                  <div className="p-6 border-b border-slate-100 flex justify-between items-center bg-slate-50/50">
-                      <h3 className="font-bold text-xl text-slate-800 flex items-center gap-2"><Settings className="text-blue-500" /> Settings</h3>
-                      <button onClick={() => setShowSettings(false)} className="p-2 hover:bg-slate-200 rounded-full text-slate-400 transition-colors"><X size={20}/></button>
+              <div className="bg-white dark:bg-slate-900 rounded-3xl w-full max-w-md overflow-hidden animate-in zoom-in-95 shadow-2xl" onClick={e => e.stopPropagation()}>
+                  <div className="p-6 border-b border-slate-100 dark:border-slate-800 flex justify-between items-center bg-slate-50/50 dark:bg-slate-900/50">
+                      <h3 className="font-bold text-xl text-slate-800 dark:text-white flex items-center gap-2"><Settings className="text-blue-500" /> Settings</h3>
+                      <button onClick={() => setShowSettings(false)} className="p-2 hover:bg-slate-200 dark:hover:bg-slate-800 rounded-full text-slate-400 transition-colors"><X size={20}/></button>
                   </div>
                   <div className="p-6 space-y-6">
-                      <div className="bg-white border border-slate-100 p-5 rounded-2xl flex items-center gap-4 shadow-sm">
+                      <div className="bg-white dark:bg-slate-800 border border-slate-100 dark:border-slate-700 p-5 rounded-2xl flex items-center gap-4 shadow-sm">
                           {user ? (
                              <>
-                                <img src={user.photoURL || 'https://via.placeholder.com/40'} className="w-12 h-12 rounded-full border-2 border-white shadow-md" alt="User" />
+                                <img src={user.photoURL || 'https://via.placeholder.com/40'} className="w-12 h-12 rounded-full border-2 border-white dark:border-slate-700 shadow-md" alt="User" />
                                 <div className="flex-1 overflow-hidden">
-                                    <div className="font-bold text-lg text-slate-800 truncate">{user.displayName}</div>
-                                    <div className="text-xs text-slate-500 truncate font-medium">{user.email}</div>
-                                    {lastSynced && <div className="text-[10px] text-green-600 mt-1">Synced {isSameMinute(lastSynced, new Date()) ? 'Just now' : lastSynced.toLocaleTimeString()}</div>}
+                                    <div className="font-bold text-lg text-slate-800 dark:text-white truncate">{user.displayName}</div>
+                                    <div className="text-xs text-slate-500 dark:text-slate-400 truncate font-medium">{user.email}</div>
+                                    {lastSynced && <div className="text-[10px] text-green-600 dark:text-green-400 mt-1">Synced {isSameMinute(lastSynced, new Date()) ? 'Just now' : lastSynced.toLocaleTimeString()}</div>}
                                 </div>
                                 <div className="flex flex-col gap-2">
-                                    <button onClick={handleForceSync} className="p-2.5 bg-blue-50 text-blue-600 rounded-xl hover:bg-blue-100 transition-colors" title="Force Sync">
+                                    <button onClick={handleForceSync} className="p-2.5 bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 rounded-xl hover:bg-blue-100 dark:hover:bg-blue-900/50 transition-colors" title="Force Sync">
                                         <RefreshCw size={18}/>
                                     </button>
-                                    <button onClick={handleLogout} className="p-2.5 bg-red-50 text-red-500 rounded-xl hover:bg-red-100 transition-colors" title="Log Out">
+                                    <button onClick={handleLogout} className="p-2.5 bg-red-50 dark:bg-red-900/30 text-red-500 dark:text-red-400 rounded-xl hover:bg-red-100 dark:hover:bg-red-900/50 transition-colors" title="Log Out">
                                         <LogOut size={18}/>
                                     </button>
                                 </div>
                              </>
                           ) : (
                               <div className="flex-1 text-center py-2">
-                                  <p className="text-sm font-medium text-slate-500 mb-4">Sign in to sync your tasks</p>
+                                  <p className="text-sm font-medium text-slate-500 dark:text-slate-400 mb-4">Sign in to sync your tasks</p>
                                   <button 
                                     onClick={handleGoogleAuth}
                                     disabled={!isOnline}
-                                    className="bg-slate-900 text-white px-6 py-3 rounded-xl font-bold text-sm shadow-lg hover:bg-slate-800 transition-all active:scale-95 flex items-center justify-center gap-2 w-full disabled:opacity-50"
+                                    className="bg-slate-900 dark:bg-white text-white dark:text-slate-900 px-6 py-3 rounded-xl font-bold text-sm shadow-lg hover:bg-slate-800 dark:hover:bg-slate-200 transition-all active:scale-95 flex items-center justify-center gap-2 w-full disabled:opacity-50"
                                   >
                                       <img src="https://www.google.com/favicon.ico" className="w-4 h-4" alt="G" />
                                       Continue with Google
@@ -635,9 +649,9 @@ const App: React.FC = () => {
                       </div>
                       
                       {accessToken && (
-                          <div className="bg-blue-50 p-4 rounded-xl flex items-center justify-between">
-                              <span className="text-sm font-bold text-blue-700">Google Calendar</span>
-                              <button onClick={() => syncWithGoogleCalendar(accessToken)} className="text-xs bg-white text-blue-600 px-3 py-1.5 rounded-lg font-bold border border-blue-100 hover:bg-blue-50">
+                          <div className="bg-blue-50 dark:bg-blue-900/20 p-4 rounded-xl flex items-center justify-between">
+                              <span className="text-sm font-bold text-blue-700 dark:text-blue-300">Google Calendar</span>
+                              <button onClick={() => syncWithGoogleCalendar(accessToken)} className="text-xs bg-white dark:bg-slate-800 text-blue-600 dark:text-blue-300 px-3 py-1.5 rounded-lg font-bold border border-blue-100 dark:border-blue-900 hover:bg-blue-50 dark:hover:bg-slate-700">
                                   Sync Now
                               </button>
                           </div>
@@ -645,18 +659,24 @@ const App: React.FC = () => {
                       
                       <div className="space-y-3">
                           <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider px-1">Preferences</h4>
-                          <div className="bg-slate-50 p-4 rounded-xl flex justify-between items-center cursor-pointer hover:bg-slate-100 transition-colors">
-                              <span className="font-medium text-slate-700">Theme</span>
-                              <span className="text-sm font-bold text-blue-600">Light</span>
+                          <div 
+                              className="bg-slate-50 dark:bg-slate-800 p-4 rounded-xl flex justify-between items-center cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors"
+                              onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+                          >
+                              <span className="font-medium text-slate-700 dark:text-slate-200">Theme</span>
+                              <div className="flex items-center gap-2">
+                                  {theme === 'dark' ? <Moon size={16} className="text-purple-400" /> : <Sun size={16} className="text-orange-400" />}
+                                  <span className="text-sm font-bold text-blue-600 dark:text-blue-400 capitalize">{theme}</span>
+                              </div>
                           </div>
-                          <div className="bg-slate-50 p-4 rounded-xl flex justify-between items-center cursor-pointer hover:bg-slate-100 transition-colors">
-                              <span className="font-medium text-slate-700">Smart Date Parsing</span>
+                          <div className="bg-slate-50 dark:bg-slate-800 p-4 rounded-xl flex justify-between items-center cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors">
+                              <span className="font-medium text-slate-700 dark:text-slate-200">Smart Date Parsing</span>
                               <div className="w-10 h-6 bg-blue-500 rounded-full relative"><div className="absolute right-1 top-1 w-4 h-4 bg-white rounded-full shadow-sm"></div></div>
                           </div>
                       </div>
 
                       <div className="text-center pt-2">
-                          <p className="text-xs font-medium text-slate-300">Version 2.0.0 • Premium Edition</p>
+                          <p className="text-xs font-medium text-slate-300 dark:text-slate-600">Version 2.0.0 • Premium Edition</p>
                       </div>
                   </div>
               </div>
@@ -696,7 +716,7 @@ const App: React.FC = () => {
           </div>
 
           {/* Main Content Area */}
-          <div className="flex-1 flex flex-col relative w-full h-full pb-20 md:pb-0 bg-slate-50">
+          <div className="flex-1 flex flex-col relative w-full h-full pb-20 md:pb-0 bg-slate-50 dark:bg-slate-950">
               {renderMainContent()}
           </div>
       </div>
@@ -713,7 +733,7 @@ const App: React.FC = () => {
           <div className={`fixed inset-0 z-40 bg-slate-900/40 backdrop-blur-sm flex ${isNoteSelected ? 'items-center justify-center' : 'justify-end'}`}>
              <div 
                 className={`
-                    ${isNoteSelected ? 'w-full max-w-2xl bg-white rounded-2xl shadow-2xl h-[85vh] m-4 animate-in zoom-in-95' : 'w-full md:w-[480px] bg-white h-full shadow-2xl animate-in slide-in-from-right duration-300 md:rounded-l-3xl border-l border-white/20'} 
+                    ${isNoteSelected ? 'w-full max-w-2xl bg-white dark:bg-slate-900 rounded-2xl shadow-2xl h-[85vh] m-4 animate-in zoom-in-95' : 'w-full md:w-[480px] bg-white dark:bg-slate-900 h-full shadow-2xl animate-in slide-in-from-right duration-300 md:rounded-l-3xl border-l border-white/20'} 
                     overflow-hidden relative
                 `}
                 onClick={(e) => e.stopPropagation()}

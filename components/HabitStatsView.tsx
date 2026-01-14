@@ -173,30 +173,28 @@ const HabitStatsView: React.FC<HabitStatsViewProps> = ({ habits, onClose }) => {
 
   return (
     <div className="flex-1 h-full flex flex-col bg-slate-50 text-slate-900 relative overflow-hidden font-sans">
-        {/* Header with Safe Area Wrapper */}
-        <div className="shrink-0 bg-white z-10 border-b border-slate-200 shadow-sm pt-safe">
-            <div className="h-14 flex items-center justify-between px-4">
-                 {onClose ? (
-                    <button onClick={onClose} className="p-2 -ml-2 text-slate-500 hover:text-slate-800"><X size={24}/></button>
-                 ) : (
-                    <div className="w-10"></div>
-                 )}
-                 
-                 {/* Tabs */}
-                 <div className="flex bg-slate-100 rounded-lg p-1">
-                      {(['Week', 'Month', 'Record'] as Tab[]).map(tab => (
-                          <button
-                            key={tab}
-                            onClick={() => setActiveTab(tab)}
-                            className={`px-4 py-1 text-xs font-bold rounded-md transition-colors ${activeTab === tab ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
-                          >
-                              {tab}
-                          </button>
-                      ))}
-                 </div>
+        {/* Header */}
+        <div className="h-14 flex items-center justify-between px-4 shrink-0 bg-white z-10 border-b border-slate-200 shadow-sm">
+             {onClose ? (
+                <button onClick={onClose} className="p-2 -ml-2 text-slate-500 hover:text-slate-800"><X size={24}/></button>
+             ) : (
+                <div className="w-10"></div>
+             )}
+             
+             {/* Tabs */}
+             <div className="flex bg-slate-100 rounded-lg p-1">
+                  {(['Week', 'Month', 'Record'] as Tab[]).map(tab => (
+                      <button
+                        key={tab}
+                        onClick={() => setActiveTab(tab)}
+                        className={`px-4 py-1 text-xs font-bold rounded-md transition-colors ${activeTab === tab ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
+                      >
+                          {tab}
+                      </button>
+                  ))}
+             </div>
 
-                 <button className="p-2 text-slate-500 hover:text-slate-800"><Share2 size={20} /></button>
-            </div>
+             <button className="p-2 text-slate-500 hover:text-slate-800"><Share2 size={20} /></button>
         </div>
 
         {/* Content */}

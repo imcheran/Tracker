@@ -53,14 +53,14 @@ const Sidebar: React.FC<SidebarProps> = ({
   const navItemClass = (view: ViewType) => `
     relative flex items-center gap-3 px-4 py-3 rounded-full cursor-pointer transition-all duration-200 text-sm font-medium select-none group
     ${currentView === view 
-        ? 'bg-blue-100/50 text-blue-800' 
-        : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+        ? 'bg-blue-100/50 dark:bg-blue-900/30 text-blue-800 dark:text-blue-300' 
+        : 'text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-slate-200'
     }
   `;
 
   const iconClass = (view: ViewType) => `
     transition-colors duration-200
-    ${currentView === view ? 'text-blue-700' : 'text-slate-500 group-hover:text-slate-600'}
+    ${currentView === view ? 'text-blue-700 dark:text-blue-400' : 'text-slate-500 dark:text-slate-500 group-hover:text-slate-600 dark:group-hover:text-slate-400'}
   `;
 
   const showFeature = (id: string) => enabledFeatures.includes(id);
@@ -84,9 +84,9 @@ const Sidebar: React.FC<SidebarProps> = ({
 
         <div className={`
             fixed md:static inset-y-0 left-0 z-50
-            h-full bg-white flex flex-col 
+            h-full bg-white dark:bg-slate-900 flex flex-col 
             transition-transform duration-300 ease-[cubic-bezier(0.2,0,0,1)]
-            w-[85vw] max-w-[320px] md:w-[280px] border-r border-slate-100
+            w-[85vw] max-w-[320px] md:w-[280px] border-r border-slate-100 dark:border-slate-800
             ${isOpen ? 'translate-x-0' : '-translate-x-full md:-ml-[280px]'}
             shadow-2xl md:shadow-none
         `}>
@@ -95,11 +95,11 @@ const Sidebar: React.FC<SidebarProps> = ({
             {/* Header: Logo */}
             <div className="mb-6 pt-safe mt-2 flex items-center justify-between px-2">
                 <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 bg-blue-600 rounded-xl flex items-center justify-center text-white shadow-lg shadow-blue-200">
+                    <div className="w-10 h-10 bg-blue-600 rounded-xl flex items-center justify-center text-white shadow-lg shadow-blue-200 dark:shadow-none">
                         <Zap size={22} fill="currentColor" />
                     </div>
                     <div className="flex flex-col">
-                        <span className="text-xl font-bold text-slate-900 tracking-tight leading-none">TickTick</span>
+                        <span className="text-xl font-bold text-slate-900 dark:text-white tracking-tight leading-none">TickTick</span>
                         <span className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest mt-1">Clone</span>
                     </div>
                 </div>
@@ -107,12 +107,12 @@ const Sidebar: React.FC<SidebarProps> = ({
 
             {/* Search Input */}
             <div className="mb-4 px-2">
-                <div className="bg-slate-100 flex items-center px-4 py-3 rounded-full gap-3 focus-within:bg-white focus-within:ring-2 focus-within:ring-blue-200 transition-all group cursor-text shadow-inner">
+                <div className="bg-slate-100 dark:bg-slate-800 flex items-center px-4 py-3 rounded-full gap-3 focus-within:bg-white dark:focus-within:bg-slate-700 focus-within:ring-2 focus-within:ring-blue-200 dark:focus-within:ring-blue-900 transition-all group cursor-text shadow-inner">
                     <Search size={20} className="text-slate-400 group-focus-within:text-blue-500 transition-colors" />
                     <input 
                         id="sidebar-search"
                         placeholder="Search..." 
-                        className="bg-transparent border-none outline-none text-sm w-full text-slate-700 placeholder:text-slate-400 font-medium"
+                        className="bg-transparent border-none outline-none text-sm w-full text-slate-700 dark:text-slate-200 placeholder:text-slate-400 font-medium"
                         onChange={(e) => { 
                             onSearch(e.target.value); 
                             if(e.target.value) {
@@ -178,7 +178,7 @@ const Sidebar: React.FC<SidebarProps> = ({
 
                 <div className="mt-6 mb-2 px-4 flex items-center justify-between group">
                     <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">Lists</span>
-                    <button onClick={() => setIsManagingLists(true)} className="p-1 hover:bg-slate-100 rounded-md text-slate-400 hover:text-blue-600 transition-colors">
+                    <button onClick={() => setIsManagingLists(true)} className="p-1 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-md text-slate-400 hover:text-blue-600 transition-colors">
                         <Plus size={16} />
                     </button>
                 </div>
@@ -194,23 +194,23 @@ const Sidebar: React.FC<SidebarProps> = ({
                         className={`
                             relative flex items-center gap-3 px-4 py-3 rounded-full cursor-pointer transition-all duration-200 text-sm font-medium select-none
                             ${currentView === (list.id as any) 
-                                ? 'bg-slate-100 text-slate-900' 
-                                : 'text-slate-600 hover:bg-slate-50'
+                                ? 'bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-white' 
+                                : 'text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800'
                             }
                         `}
                     >
-                        <div className={`w-3 h-3 rounded-full ring-2 ring-white shadow-sm`} style={{ backgroundColor: list.color }} />
+                        <div className={`w-3 h-3 rounded-full ring-2 ring-white dark:ring-slate-900 shadow-sm`} style={{ backgroundColor: list.color }} />
                         <span className="truncate flex-1">{list.name}</span>
-                        {currentView === (list.id as any) && <div className="w-1.5 h-1.5 rounded-full bg-slate-900" />}
+                        {currentView === (list.id as any) && <div className="w-1.5 h-1.5 rounded-full bg-slate-900 dark:bg-white" />}
                     </div>
                 ))}
             </div>
 
             {/* Bottom Actions */}
-            <div className="pt-2 border-t border-slate-100 pb-safe space-y-1">
+            <div className="pt-2 border-t border-slate-100 dark:border-slate-800 pb-safe space-y-1">
                 <button 
                     onClick={onOpenSettings}
-                    className="w-full flex items-center gap-3 px-4 py-3 text-slate-600 hover:text-slate-900 hover:bg-slate-50 rounded-full cursor-pointer transition-all font-medium active:scale-95"
+                    className="w-full flex items-center gap-3 px-4 py-3 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-50 dark:hover:bg-slate-800 rounded-full cursor-pointer transition-all font-medium active:scale-95"
                 >
                     <Settings size={20} />
                     <span className="text-sm">Settings</span>
@@ -221,10 +221,10 @@ const Sidebar: React.FC<SidebarProps> = ({
         {/* Manage Lists Modal */}
         {isManagingLists && (
             <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/40 backdrop-blur-sm p-6" onClick={() => setIsManagingLists(false)}>
-                <div className="bg-white w-full max-w-sm rounded-3xl p-6 shadow-2xl animate-in zoom-in-95 flex flex-col max-h-[80vh] m-auto relative" onClick={e => e.stopPropagation()}>
+                <div className="bg-white dark:bg-slate-900 w-full max-w-sm rounded-3xl p-6 shadow-2xl animate-in zoom-in-95 flex flex-col max-h-[80vh] m-auto relative" onClick={e => e.stopPropagation()}>
                     <div className="flex justify-between items-center mb-6">
-                        <h3 className="text-xl font-bold text-slate-800">Manage Lists</h3>
-                        <button onClick={() => setIsManagingLists(false)} className="p-2 rounded-full hover:bg-slate-100 text-slate-400 transition-colors">
+                        <h3 className="text-xl font-bold text-slate-800 dark:text-white">Manage Lists</h3>
+                        <button onClick={() => setIsManagingLists(false)} className="p-2 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 transition-colors">
                             <X size={20} />
                         </button>
                     </div>
@@ -235,21 +235,21 @@ const Sidebar: React.FC<SidebarProps> = ({
                             value={newListTitle}
                             onChange={(e) => setNewListTitle(e.target.value)}
                             placeholder="List name"
-                            className="flex-1 text-sm font-medium bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition-all"
+                            className="flex-1 text-sm font-medium bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-3 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 dark:focus:ring-blue-900/50 transition-all text-slate-900 dark:text-white"
                         />
-                        <button onClick={handleCreateList} disabled={!newListTitle.trim()} className="bg-slate-900 text-white p-3 rounded-xl hover:bg-slate-800 disabled:opacity-50 disabled:hover:bg-slate-900 shadow-md transition-all active:scale-95">
+                        <button onClick={handleCreateList} disabled={!newListTitle.trim()} className="bg-slate-900 dark:bg-blue-600 text-white p-3 rounded-xl hover:bg-slate-800 dark:hover:bg-blue-700 disabled:opacity-50 disabled:hover:bg-slate-900 shadow-md transition-all active:scale-95">
                             <Plus size={20} />
                         </button>
                     </div>
 
                     <div className="flex-1 overflow-y-auto no-scrollbar space-y-2">
                         {lists.map(list => (
-                            <div key={list.id} className="flex items-center justify-between p-3 bg-white border border-slate-100 hover:border-slate-300 rounded-xl group transition-all">
+                            <div key={list.id} className="flex items-center justify-between p-3 bg-white dark:bg-slate-800 border border-slate-100 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 rounded-xl group transition-all">
                                 <div className="flex items-center gap-3">
                                     <div className="w-3 h-3 rounded-full shadow-sm" style={{ backgroundColor: list.color }} />
-                                    <span className="font-medium text-slate-700">{list.name}</span>
+                                    <span className="font-medium text-slate-700 dark:text-slate-200">{list.name}</span>
                                 </div>
-                                <button onClick={() => onDeleteList?.(list.id)} className="text-slate-300 hover:text-red-500 p-2 rounded-lg hover:bg-red-50 transition-colors">
+                                <button onClick={() => onDeleteList?.(list.id)} className="text-slate-300 dark:text-slate-600 hover:text-red-500 dark:hover:text-red-400 p-2 rounded-lg hover:bg-red-50 dark:hover:bg-red-900/30 transition-colors">
                                     <Trash2 size={16} />
                                 </button>
                             </div>
