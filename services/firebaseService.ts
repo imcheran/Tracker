@@ -5,9 +5,19 @@ import { getFirestore, doc, setDoc, getDoc, onSnapshot } from "firebase/firestor
 import { Capacitor } from '@capacitor/core';
 import { GoogleAuth } from '@codetrix-studio/capacitor-google-auth';
 
+// Helper to determine the correct auth domain based on the running environment
+const getAuthDomain = () => {
+  // If running on Vercel production, use the Vercel domain
+  if (typeof window !== 'undefined' && window.location.hostname === 'tracker-ashen.vercel.app') {
+    return "tracker-ashen.vercel.app";
+  }
+  // For Native APK, Localhost, or other environments, use the default Firebase domain
+  return "tracker-8fefe.firebaseapp.com";
+};
+
 const firebaseConfig = {
   apiKey: "AIzaSyBliJyouiIZ0opeozDFvjUkcFBzVruOBzI",
-  authDomain: "tracker-8fefe.firebaseapp.com",
+  authDomain: getAuthDomain(),
   projectId: "tracker-8fefe",
   storageBucket: "tracker-8fefe.firebasestorage.app",
   messagingSenderId: "965709257556",
@@ -23,6 +33,9 @@ let db: any;
 export const initFirebase = (): boolean => {
   try {
     if (!app) {
+      console.log("Initializing Firebase. Platform:", Capacitor.getPlatform());
+      console.log("AuthDomain configured as:", firebaseConfig.authDomain);
+      
       app = initializeApp(firebaseConfig);
       analytics = getAnalytics(app);
       auth = getAuth(app);
@@ -30,8 +43,9 @@ export const initFirebase = (): boolean => {
       
       // Initialize Capacitor Google Auth if native
       if (Capacitor.isNativePlatform()) {
+          console.log("Initializing Native GoogleAuth Plugin");
           GoogleAuth.initialize({
-              clientId: 'REPLACE_WITH_YOUR_WEB_CLIENT_ID.apps.googleusercontent.com', // Optional: usually handled in capacitor.config
+              clientId: 'REPLACE_WITH_YOUR_WEB_CLIENT_ID.apps.googleusercontent.com', // Ensure this matches capacitor.config.ts
               scopes: ['profile', 'email', 'https://www.googleapis.com/auth/calendar.events'],
               grantOfflineAccess: true,
           });
@@ -52,7 +66,10 @@ export const loginWithGoogle = async (): Promise<{ user: any; accessToken: strin
   // --- Native Login (APK/IPA) ---
   if (Capacitor.isNativePlatform()) {
       try {
+          console.log("Attempting Native Google Sign-In");
           const googleUser = await GoogleAuth.signIn();
+          console.log("Native Sign-In Response:", googleUser);
+          
           const idToken = googleUser.authentication.idToken;
           const accessToken = googleUser.authentication.accessToken; // Used for GCal API
 
@@ -77,6 +94,7 @@ export const loginWithGoogle = async (): Promise<{ user: any; accessToken: strin
   
   // --- Web Login (Browser/PWA) ---
   else {
+      console.log("Attempting Web Google Sign-In (Popup)");
       const provider = new GoogleAuthProvider();
       // Request Calendar scope to support calendar sync features
       provider.addScope('https://www.googleapis.com/auth/calendar.events');
