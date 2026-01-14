@@ -1,19 +1,28 @@
 import { Task, Priority } from '../types';
-import { addMinutes, format, parseISO, addDays, isSameDay, isBefore } from 'date-fns';
+import { addMinutes, format, parseISO, addDays, isSameDay, isBefore, isValid } from 'date-fns';
 
 const CALENDAR_API_BASE = 'https://www.googleapis.com/calendar/v3/calendars/primary/events';
 
 // Helper to convert Task to Google Calendar Event Resource
 const taskToGoogleEvent = (task: Task) => {
-  const startDateTime = task.dueDate ? new Date(task.dueDate) : new Date();
+  // Ensure we have a valid start date
+  const startDateTime = task.dueDate && isValid(new Date(task.dueDate)) 
+    ? new Date(task.dueDate) 
+    : new Date();
   
-  // Default duration 1 hour if not specified, otherwise use endDate or duration
-  let endDateTime = task.endDate 
-    ? new Date(task.endDate) 
-    : addMinutes(startDateTime, task.duration || 60);
+  // Calculate End Date
+  // If task has an explicit endDate, use it. Otherwise calculate from duration.
+  let endDateTime: Date;
+  if (task.endDate && isValid(new Date(task.endDate))) {
+      endDateTime = new Date(task.endDate);
+  } else {
+      // Default to 60 mins if no duration specified
+      const duration = task.duration || 60;
+      endDateTime = addMinutes(startDateTime, duration);
+  }
 
-  // Safety check: End time should not be before start time
-  if (isBefore(endDateTime, startDateTime)) {
+  // Safety check: End time MUST be after start time
+  if (isBefore(endDateTime, startDateTime) || isSameDay(endDateTime, startDateTime) && endDateTime.getTime() === startDateTime.getTime()) {
       endDateTime = addMinutes(startDateTime, 60);
   }
 
@@ -24,20 +33,23 @@ const taskToGoogleEvent = (task: Task) => {
 
   if (task.isAllDay) {
     // Google Calendar requires YYYY-MM-DD for all-day events
-    resource.start = { date: format(startDateTime, 'yyyy-MM-dd') };
+    const startDateStr = format(startDateTime, 'yyyy-MM-dd');
+    resource.start = { date: startDateStr };
     
     // Google Calendar end date is EXCLUSIVE for all-day events.
     // e.g. A 1-day event on 2023-10-27 must have start='2023-10-27' and end='2023-10-28'.
+    
+    // If we have an explicit endDate, we use it, but ensure it's at least start + 1 day
     let endDateForGCal = endDateTime;
     
-    // If endDate is same as startDate (common for single day tasks), add 1 day
+    // If it ends on the same day as it starts, add 1 day to make it a 1-day event in GCal terms
     if (isSameDay(startDateTime, endDateForGCal)) {
         endDateForGCal = addDays(startDateTime, 1);
     }
     
     resource.end = { date: format(endDateForGCal, 'yyyy-MM-dd') };
   } else {
-    // Specific time events use ISO strings
+    // Specific time events use ISO strings with timezone info if available, or just ISO
     resource.start = { dateTime: startDateTime.toISOString() };
     resource.end = { dateTime: endDateTime.toISOString() };
   }
@@ -59,13 +71,7 @@ const googleEventToTask = (event: any): Task => {
   
   let endDate: Date;
   if (isAllDay) {
-      // For GCal, end date is exclusive. 
-      // e.g. end='2023-10-28' means the event ends at the START of that day.
-      // For our app, we usually want endDate to be inclusive or match visual expectation.
-      // But preserving exact dates is safer.
       endDate = parseISO(event.end.date);
-      // Optional: Subtract 1 day for internal logic if your app treats end date inclusively
-      // endDate = subDays(parseISO(event.end.date), 1);
   } else {
       endDate = parseISO(event.end.dateTime);
   }
@@ -89,7 +95,7 @@ const googleEventToTask = (event: any): Task => {
     tags: [],
     dueDate: startDate,
     endDate: endDate,
-    duration: duration,
+    duration: duration > 0 ? duration : 60,
     isAllDay: isAllDay,
     subtasks: [],
     attachments: [],
@@ -130,7 +136,7 @@ export const fetchCalendarEvents = async (token: string, start: Date, end: Date)
 export const createCalendarEvent = async (token: string, task: Task) => {
   try {
     const body = taskToGoogleEvent(task);
-    console.log("Creating GCal Event:", body);
+    console.log("Creating GCal Event Payload:", body);
     
     const response = await fetch(CALENDAR_API_BASE, {
       method: 'POST',
@@ -148,7 +154,7 @@ export const createCalendarEvent = async (token: string, task: Task) => {
     }
     
     const data = await response.json();
-    console.log("GCal Event Created:", data);
+    console.log("GCal Event Created Successfully:", data.id);
     return data; 
   } catch (error) {
     console.error("GCal Create Error:", error);
@@ -157,11 +163,14 @@ export const createCalendarEvent = async (token: string, task: Task) => {
 };
 
 export const updateCalendarEvent = async (token: string, task: Task) => {
-  if (!task.externalId) return null;
+  if (!task.externalId) {
+      console.warn("Skipping GCal update: No externalId");
+      return null;
+  }
 
   try {
     const body = taskToGoogleEvent(task);
-    console.log("Updating GCal Event:", task.externalId, body);
+    console.log("Updating GCal Event Payload:", task.externalId, body);
 
     const response = await fetch(`${CALENDAR_API_BASE}/${task.externalId}`, {
       method: 'PATCH', // PATCH updates only changed fields
@@ -175,11 +184,15 @@ export const updateCalendarEvent = async (token: string, task: Task) => {
     if (!response.ok) {
         const err = await response.json();
         console.error("GCal Update Error Response:", err);
+        // If 404/410, maybe we should clear the externalId locally?
+        if (response.status === 404 || response.status === 410) {
+             console.warn("Event not found on GCal, it might have been deleted remotely.");
+        }
         throw new Error("Failed to update event");
     }
     
     const data = await response.json();
-    console.log("GCal Event Updated:", data);
+    console.log("GCal Event Updated Successfully:", data.id);
     return data;
   } catch (error) {
     console.error("GCal Update Error:", error);
@@ -197,10 +210,16 @@ export const deleteCalendarEvent = async (token: string, externalId: string) => 
       }
     });
 
-    if (!response.ok && response.status !== 410) { // 410 means already deleted
+    if (!response.ok) {
+        if (response.status === 410 || response.status === 404) {
+            console.log("GCal Event already deleted or not found.");
+            return true;
+        }
+        const err = await response.json();
+        console.error("GCal Delete Error Response:", err);
         throw new Error("Failed to delete event");
     }
-    console.log("GCal Event Deleted");
+    console.log("GCal Event Deleted Successfully");
     return true;
   } catch (error) {
     console.error("GCal Delete Error:", error);

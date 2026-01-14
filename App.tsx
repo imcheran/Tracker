@@ -372,11 +372,11 @@ const App: React.FC = () => {
     setTasks(tasks.map(t => t.id === updatedTask.id ? updatedTask : t));
     
     // Push update to GCal logic
-    if (accessToken && isOnline) {
+    if (accessToken && isOnline && !updatedTask.isNote) {
+        // Case 1: Task has an ID -> Update or Delete from GCal
         if (updatedTask.externalId) {
-            // Case 1: Existing synced task
             if (!updatedTask.dueDate) {
-                // If due date was removed, delete from GCal to prevent "Now" timestamp issue
+                // If due date was removed, delete from GCal
                 try {
                     await deleteCalendarEvent(accessToken, updatedTask.externalId);
                     // Clear external ID locally to unlink
@@ -392,8 +392,9 @@ const App: React.FC = () => {
                     console.error("Failed to update GCal event", e);
                 }
             }
-        } else if (!updatedTask.isNote && updatedTask.dueDate) {
-            // Case 2: Local task gains a due date -> Create in GCal
+        } 
+        // Case 2: Task has no ID but now has a date -> Create in GCal
+        else if (updatedTask.dueDate) {
             try {
                 const gcalEvent = await createCalendarEvent(accessToken, updatedTask);
                 if (gcalEvent && gcalEvent.id) {
