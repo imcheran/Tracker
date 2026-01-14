@@ -5,19 +5,11 @@ import { getFirestore, doc, setDoc, getDoc, onSnapshot } from "firebase/firestor
 import { Capacitor } from '@capacitor/core';
 import { GoogleAuth } from '@codetrix-studio/capacitor-google-auth';
 
-// Helper to determine the correct auth domain based on the running environment
-const getAuthDomain = () => {
-  // If running on Vercel production (Web), use the Vercel domain
-  if (typeof window !== 'undefined' && window.location.hostname.includes('vercel.app')) {
-    return "tracker-ashen.vercel.app";
-  }
-  // For Native APK, Localhost, or other environments, use the default Firebase domain
-  return "tracker-8fefe.firebaseapp.com";
-};
-
 const firebaseConfig = {
   apiKey: "AIzaSyBliJyouiIZ0opeozDFvjUkcFBzVruOBzI",
-  authDomain: getAuthDomain(),
+  // ALWAYS use the firebaseapp.com domain. This handles the OAuth flow and iframe loading.
+  // Do NOT change this to the Vercel domain.
+  authDomain: "tracker-8fefe.firebaseapp.com",
   projectId: "tracker-8fefe",
   storageBucket: "tracker-8fefe.firebasestorage.app",
   messagingSenderId: "965709257556",
@@ -34,7 +26,6 @@ export const initFirebase = (): boolean => {
   try {
     if (!app) {
       console.log("Initializing Firebase. Platform:", Capacitor.getPlatform());
-      console.log("AuthDomain configured as:", firebaseConfig.authDomain);
       
       app = initializeApp(firebaseConfig);
       analytics = getAnalytics(app);
