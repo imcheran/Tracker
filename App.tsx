@@ -11,10 +11,10 @@ import TagsView from './components/TagsView';
 import { Task, Priority, ViewType, Habit, FocusCategory, List, AppSettings, FocusSession, Subtask } from './types';
 import { loadFromStorage, saveToStorage, STORAGE_KEYS } from './services/storageService';
 import { initFirebase, loginWithGoogle, logoutUser, subscribeToAuthChanges, saveUserDataToFirestore, loadUserDataFromFirestore } from './services/firebaseService';
-import { createCalendarEvent, updateCalendarEvent } from './services/googleCalendarService';
+import { createCalendarEvent, updateCalendarEvent, fetchCalendarEvents, deleteCalendarEvent } from './services/googleCalendarService';
 import { requestNotificationPermission, sendNotification, playAlarmSound } from './services/notificationService';
 import { X, LogOut, WifiOff, Settings, Loader2 } from 'lucide-react';
-import { isSameMinute } from 'date-fns';
+import { isSameMinute, startOfMonth, endOfMonth, addMonths, subMonths } from 'date-fns';
 
 const App: React.FC = () => {
   // --- Main App State ---
@@ -26,6 +26,7 @@ const App: React.FC = () => {
   
   // --- Loading State ---
   const [isLoading, setIsLoading] = useState(true);
+  const [isSyncingCalendar, setIsSyncingCalendar] = useState(false);
 
   // --- Auth State ---
   const [user, setUser] = useState<any>(null);
@@ -120,8 +121,7 @@ const App: React.FC = () => {
                   // Revive dates from JSON/Firestore
                   const reviveDates = (data: any) => {
                       if (!data) return data;
-                      // Basic revival for known fields or deep traversal
-                      if (data.tasks) data.tasks = data.tasks.map((t: any) => ({ ...t, dueDate: t.dueDate ? new Date(t.dueDate) : undefined, reminder: t.reminder ? new Date(t.reminder) : undefined }));
+                      if (data.tasks) data.tasks = data.tasks.map((t: any) => ({ ...t, dueDate: t.dueDate ? new Date(t.dueDate) : undefined, reminder: t.reminder ? new Date(t.reminder) : undefined, endDate: t.endDate ? new Date(t.endDate) : undefined }));
                       if (data.habits) data.habits = data.habits.map((h: any) => ({ ...h, startDate: h.startDate ? new Date(h.startDate) : undefined, endDate: h.endDate ? new Date(h.endDate) : undefined }));
                       if (data.focusSessions) data.focusSessions = data.focusSessions.map((s: any) => ({ ...s, timestamp: s.timestamp ? new Date(s.timestamp) : new Date() }));
                       return data;
@@ -137,20 +137,21 @@ const App: React.FC = () => {
                   if (cleanData.settings) setSettings(cleanData.settings);
               }
               setIsLoading(false);
+              
+              // Perform initial Calendar Sync if we have a token
+              if (accessToken && isOnline) {
+                  syncWithGoogleCalendar(accessToken);
+              }
           } else {
               setUser(null);
-              // Fallback to local storage (Guest Mode) or clear? 
-              // For now, we keep current state (which might be local if init just happened)
-              // Or better, reload from local storage explicitly to ensure clean slate from guest persistence
+              // Fallback to local storage
               const localTasks = loadFromStorage(STORAGE_KEYS.TASKS, []);
               setTasks(Array.isArray(localTasks) ? localTasks.map((t: any) => ({...t, dueDate: t.dueDate ? new Date(t.dueDate) : undefined})) : []);
-              // ... load others similarly if strict separation needed. 
-              // For simplicity, we assume state is already correct from initial render if guest.
           }
       });
 
       return () => unsubscribe();
-  }, []);
+  }, []); // Run once on mount
 
   // --- Persistence Strategy ---
   useEffect(() => {
@@ -232,6 +233,38 @@ const App: React.FC = () => {
       return () => window.removeEventListener('resize', handleResize);
   }, []);
 
+  // --- Google Calendar Sync Logic ---
+  const syncWithGoogleCalendar = async (token: string) => {
+      setIsSyncingCalendar(true);
+      try {
+          // Sync range: 1 month back to 3 months forward
+          const now = new Date();
+          const start = subMonths(startOfMonth(now), 1);
+          const end = addMonths(endOfMonth(now), 3);
+          
+          const gCalEvents = await fetchCalendarEvents(token, start, end);
+          
+          // Merge logic: Add GCal events that don't exist locally (by externalId)
+          setTasks(prevTasks => {
+              const existingExternalIds = new Set(prevTasks.map(t => t.externalId).filter(Boolean));
+              const newTasks = gCalEvents.filter(t => t.externalId && !existingExternalIds.has(t.externalId));
+              
+              if (newTasks.length > 0) {
+                  console.log(`Synced ${newTasks.length} new events from GCal`);
+                  return [...prevTasks, ...newTasks];
+              }
+              return prevTasks;
+          });
+      } catch (error) {
+          console.error("Sync Failed", error);
+          if (error instanceof Error && error.message === 'Unauthorized') {
+              setAccessToken(null); // Force re-login
+          }
+      } finally {
+          setIsSyncingCalendar(false);
+      }
+  };
+
   // --- Handlers ---
   const handleToggleTask = (taskId: string) => {
     setTasks(tasks.map(t => {
@@ -244,12 +277,15 @@ const App: React.FC = () => {
   };
 
   const handleAddTask = async (task: Task) => {
+      // Optimistic Update
       setTasks(prev => [task, ...prev]);
       
-      if (accessToken && isOnline) {
+      // Push to GCal
+      if (accessToken && isOnline && !task.isNote) {
           try {
               const gcalEvent = await createCalendarEvent(accessToken, task);
               if (gcalEvent && gcalEvent.id) {
+                  // Update local task with externalId to link them
                   setTasks(prev => prev.map(t => t.id === task.id ? { ...t, externalId: gcalEvent.id } : t));
               }
           } catch (e) {
@@ -261,23 +297,56 @@ const App: React.FC = () => {
   const handleUpdateTask = async (updatedTask: Task) => {
     setTasks(tasks.map(t => t.id === updatedTask.id ? updatedTask : t));
     
-    if (accessToken && updatedTask.externalId && isOnline) {
+    // Push update to GCal
+    if (accessToken && isOnline && updatedTask.externalId) {
         try {
             await updateCalendarEvent(accessToken, updatedTask);
         } catch (e) {
             console.error("Failed to update GCal event", e);
         }
+    } else if (accessToken && isOnline && !updatedTask.isNote && !updatedTask.externalId && updatedTask.dueDate) {
+        // If it gained a due date but has no ID, create it
+        try {
+            const gcalEvent = await createCalendarEvent(accessToken, updatedTask);
+            if (gcalEvent && gcalEvent.id) {
+                setTasks(prev => prev.map(t => t.id === updatedTask.id ? { ...t, externalId: gcalEvent.id } : t));
+            }
+        } catch (e) {
+            console.error("Failed to create GCal event on update", e);
+        }
     }
   };
 
-  const handleDeleteTask = (taskId: string) => {
+  const handleDeleteTask = async (taskId: string) => {
+    const taskToDelete = tasks.find(t => t.id === taskId);
+    
     setTasks(tasks.map(t => t.id === taskId ? { ...t, isDeleted: true } : t));
     if (selectedTaskId === taskId) setSelectedTaskId(null);
+
+    // Delete from GCal if connected
+    if (accessToken && isOnline && taskToDelete?.externalId) {
+        try {
+            await deleteCalendarEvent(accessToken, taskToDelete.externalId);
+        } catch (e) {
+            console.error("Failed to delete GCal event", e);
+        }
+    }
   };
 
-  const handlePermanentDeleteTask = (taskId: string) => {
+  const handlePermanentDeleteTask = async (taskId: string) => {
+      const taskToDelete = tasks.find(t => t.id === taskId);
+      
       setTasks(tasks.filter(t => t.id !== taskId));
       if (selectedTaskId === taskId) setSelectedTaskId(null);
+
+      // Delete from GCal
+      if (accessToken && isOnline && taskToDelete?.externalId) {
+          try {
+              await deleteCalendarEvent(accessToken, taskToDelete.externalId);
+          } catch (e) {
+              console.error("Failed to delete GCal event", e);
+          }
+      }
   };
 
   const handleLinkTask = (id1: string, id2: string) => {
@@ -376,7 +445,10 @@ const App: React.FC = () => {
     try {
         const result = await loginWithGoogle();
         // State update handled by onAuthStateChanged subscription
-        if (result.accessToken) setAccessToken(result.accessToken);
+        if (result.accessToken) {
+            setAccessToken(result.accessToken);
+            syncWithGoogleCalendar(result.accessToken);
+        }
     } catch (e) {
         console.error("Login failed", e);
     }
@@ -494,6 +566,14 @@ const App: React.FC = () => {
             <span>You are offline. Changes will be saved locally.</span>
         </div>
       )}
+      
+      {/* Syncing Indicator */}
+      {isSyncingCalendar && isOnline && (
+        <div className="fixed top-0 left-0 right-0 z-[90] bg-blue-600 text-white text-xs py-1 px-4 text-center font-bold flex items-center justify-center gap-2">
+            <Loader2 size={12} className="animate-spin" />
+            <span>Syncing with Google Calendar...</span>
+        </div>
+      )}
 
       {/* Settings Modal - Redesigned */}
       {showSettings && (
@@ -528,6 +608,15 @@ const App: React.FC = () => {
                               </div>
                           )}
                       </div>
+                      
+                      {accessToken && (
+                          <div className="bg-blue-50 p-4 rounded-xl flex items-center justify-between">
+                              <span className="text-sm font-bold text-blue-700">Google Calendar</span>
+                              <button onClick={() => syncWithGoogleCalendar(accessToken)} className="text-xs bg-white text-blue-600 px-3 py-1.5 rounded-lg font-bold border border-blue-100 hover:bg-blue-50">
+                                  Sync Now
+                              </button>
+                          </div>
+                      )}
                       
                       <div className="space-y-3">
                           <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider px-1">Preferences</h4>
