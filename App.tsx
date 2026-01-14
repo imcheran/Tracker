@@ -10,7 +10,7 @@ import KanbanView from './components/KanbanView';
 import TagsView from './components/TagsView';
 import { Task, Priority, ViewType, Habit, FocusCategory, List, AppSettings, FocusSession, Subtask } from './types';
 import { loadFromStorage, saveToStorage, STORAGE_KEYS } from './services/storageService';
-import { initFirebase, loginWithGoogle, logoutUser, subscribeToAuthChanges, saveUserDataToFirestore, loadUserDataFromFirestore } from './services/firebaseService';
+import { initFirebase, loginWithGoogle, logoutUser, subscribeToAuthChanges, saveUserDataToFirestore, subscribeToDataChanges } from './services/firebaseService';
 import { createCalendarEvent, updateCalendarEvent, fetchCalendarEvents, deleteCalendarEvent } from './services/googleCalendarService';
 import { requestNotificationPermission, sendNotification, playAlarmSound } from './services/notificationService';
 import { X, LogOut, WifiOff, Settings, Loader2 } from 'lucide-react';
@@ -101,8 +101,11 @@ const App: React.FC = () => {
   const [isOnline, setIsOnline] = useState(navigator.onLine);
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
 
-  // --- Refs for Debouncing ---
+  // --- Refs ---
   const saveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const dataSubscriptionRef = useRef<(() => void) | null>(null);
+  // Flag to prevent echoing back remote updates to the server
+  const isRemoteUpdate = useRef(false);
 
   // --- Initialization Effects ---
   useEffect(() => {
@@ -111,32 +114,74 @@ const App: React.FC = () => {
       setIsLoading(false);
 
       // Auth Listener
-      const unsubscribe = subscribeToAuthChanges(async (authUser) => {
+      const unsubscribeAuth = subscribeToAuthChanges(async (authUser) => {
           if (authUser) {
               setUser(authUser);
-              // Load data from Firestore
               setIsLoading(true);
-              const cloudData = await loadUserDataFromFirestore(authUser.uid);
-              if (cloudData) {
-                  // Revive dates from JSON/Firestore
-                  const reviveDates = (data: any) => {
-                      if (!data) return data;
-                      if (data.tasks) data.tasks = data.tasks.map((t: any) => ({ ...t, dueDate: t.dueDate ? new Date(t.dueDate) : undefined, reminder: t.reminder ? new Date(t.reminder) : undefined, endDate: t.endDate ? new Date(t.endDate) : undefined }));
-                      if (data.habits) data.habits = data.habits.map((h: any) => ({ ...h, startDate: h.startDate ? new Date(h.startDate) : undefined, endDate: h.endDate ? new Date(h.endDate) : undefined }));
-                      if (data.focusSessions) data.focusSessions = data.focusSessions.map((s: any) => ({ ...s, timestamp: s.timestamp ? new Date(s.timestamp) : new Date() }));
-                      return data;
-                  };
+
+              // Unsubscribe previous data listener if any
+              if (dataSubscriptionRef.current) dataSubscriptionRef.current();
+
+              // Subscribe to real-time data changes
+              const unsubData = subscribeToDataChanges(authUser.uid, (data) => {
+                  console.log("Sync: Received update from Firestore");
                   
-                  const cleanData = reviveDates(cloudData);
+                  // Set flag to prevent this update from triggering a save back to Firestore
+                  isRemoteUpdate.current = true;
+
+                  if (data) {
+                      // Revive dates from JSON/Firestore
+                      const reviveDates = (d: any) => {
+                          if (!d) return d;
+                          // Helper to safely convert strings to dates if they exist
+                          const toDate = (val: any) => (val && !isNaN(new Date(val).getTime()) ? new Date(val) : undefined);
+
+                          if (d.tasks) {
+                              d.tasks = d.tasks.map((t: any) => ({ 
+                                  ...t, 
+                                  dueDate: toDate(t.dueDate), 
+                                  reminder: toDate(t.reminder), 
+                                  endDate: toDate(t.endDate),
+                                  tags: t.tags || [],
+                                  subtasks: t.subtasks || []
+                              }));
+                          }
+                          if (d.habits) {
+                              d.habits = d.habits.map((h: any) => ({ 
+                                  ...h, 
+                                  startDate: toDate(h.startDate), 
+                                  endDate: toDate(h.endDate) 
+                              }));
+                          }
+                          if (d.focusSessions) {
+                              d.focusSessions = d.focusSessions.map((s: any) => ({ 
+                                  ...s, 
+                                  timestamp: toDate(s.timestamp) || new Date() 
+                              }));
+                          }
+                          return d;
+                      };
+                      
+                      const cleanData = reviveDates(data);
+                      
+                      // Update State
+                      if (cleanData.tasks) setTasks(cleanData.tasks);
+                      if (cleanData.lists) setLists(cleanData.lists);
+                      if (cleanData.habits) setHabits(cleanData.habits);
+                      if (cleanData.focusCategories) setFocusCategories(cleanData.focusCategories);
+                      if (cleanData.focusSessions) setFocusSessions(cleanData.focusSessions);
+                      if (cleanData.settings) setSettings(cleanData.settings);
+                  }
                   
-                  if (cleanData.tasks) setTasks(cleanData.tasks);
-                  if (cleanData.lists) setLists(cleanData.lists);
-                  if (cleanData.habits) setHabits(cleanData.habits);
-                  if (cleanData.focusCategories) setFocusCategories(cleanData.focusCategories);
-                  if (cleanData.focusSessions) setFocusSessions(cleanData.focusSessions);
-                  if (cleanData.settings) setSettings(cleanData.settings);
-              }
-              setIsLoading(false);
+                  setIsLoading(false);
+                  
+                  // Reset flag after a delay to allow state to settle and effects to run
+                  setTimeout(() => {
+                      isRemoteUpdate.current = false;
+                  }, 1000);
+              });
+              
+              dataSubscriptionRef.current = unsubData;
               
               // Perform initial Calendar Sync if we have a token
               if (accessToken && isOnline) {
@@ -144,14 +189,24 @@ const App: React.FC = () => {
               }
           } else {
               setUser(null);
+              setIsLoading(false);
+              // Cleanup subscription
+              if (dataSubscriptionRef.current) {
+                  dataSubscriptionRef.current();
+                  dataSubscriptionRef.current = null;
+              }
+              
               // Fallback to local storage
               const localTasks = loadFromStorage(STORAGE_KEYS.TASKS, []);
               setTasks(Array.isArray(localTasks) ? localTasks.map((t: any) => ({...t, dueDate: t.dueDate ? new Date(t.dueDate) : undefined})) : []);
           }
       });
 
-      return () => unsubscribe();
-  }, []); // Run once on mount
+      return () => {
+          unsubscribeAuth();
+          if (dataSubscriptionRef.current) dataSubscriptionRef.current();
+      };
+  }, []);
 
   // --- Persistence Strategy ---
   useEffect(() => {
@@ -165,7 +220,8 @@ const App: React.FC = () => {
       saveToStorage(STORAGE_KEYS.TOKEN, accessToken);
 
       // 2. If User Logged In -> Sync to Firestore (Debounced)
-      if (user && isFirebaseReady) {
+      // Only sync if the change didn't come from Firestore itself (isRemoteUpdate check)
+      if (user && isFirebaseReady && !isRemoteUpdate.current) {
           if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
           
           saveTimeoutRef.current = setTimeout(() => {

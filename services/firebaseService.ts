@@ -1,7 +1,7 @@
 import { initializeApp } from "firebase/app";
 import { getAuth, signInWithPopup, GoogleAuthProvider, signOut, onAuthStateChanged } from "firebase/auth";
 import { getAnalytics } from "firebase/analytics";
-import { getFirestore, doc, setDoc, getDoc } from "firebase/firestore";
+import { getFirestore, doc, setDoc, getDoc, onSnapshot } from "firebase/firestore";
 
 const firebaseConfig = {
   apiKey: "AIzaSyBliJyouiIZ0opeozDFvjUkcFBzVruOBzI",
@@ -114,4 +114,14 @@ export const loadUserDataFromFirestore = async (uid: string) => {
         console.error("Error loading data from Firestore", e);
         return null;
     }
+};
+
+export const subscribeToDataChanges = (uid: string, callback: (data: any) => void) => {
+    if (!db) initFirebase();
+    const docRef = doc(db, "users", uid);
+    return onSnapshot(docRef, (doc) => {
+        if (doc.exists()) {
+            callback(doc.data());
+        }
+    });
 };
