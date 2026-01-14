@@ -7,8 +7,8 @@ import { GoogleAuth } from '@codetrix-studio/capacitor-google-auth';
 
 // Helper to determine the correct auth domain based on the running environment
 const getAuthDomain = () => {
-  // If running on Vercel production, use the Vercel domain
-  if (typeof window !== 'undefined' && window.location.hostname === 'tracker-ashen.vercel.app') {
+  // If running on Vercel production (Web), use the Vercel domain
+  if (typeof window !== 'undefined' && window.location.hostname.includes('vercel.app')) {
     return "tracker-ashen.vercel.app";
   }
   // For Native APK, Localhost, or other environments, use the default Firebase domain
@@ -45,7 +45,7 @@ export const initFirebase = (): boolean => {
       if (Capacitor.isNativePlatform()) {
           console.log("Initializing Native GoogleAuth Plugin");
           GoogleAuth.initialize({
-              clientId: 'REPLACE_WITH_YOUR_WEB_CLIENT_ID.apps.googleusercontent.com', // Ensure this matches capacitor.config.ts
+              clientId: '965709257556-i7958klip6ut3mb5fgaffh2p55q3attn.apps.googleusercontent.com', 
               scopes: ['profile', 'email', 'https://www.googleapis.com/auth/calendar.events'],
               grantOfflineAccess: true,
           });

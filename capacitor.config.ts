@@ -7,8 +7,7 @@ const config: CapacitorConfig = {
   plugins: {
     GoogleAuth: {
       scopes: ['profile', 'email', 'https://www.googleapis.com/auth/calendar.events'],
-      // IMPORTANT: Replace this with your Web Client ID from Google Cloud Console
-      serverClientId: 'REPLACE_WITH_YOUR_WEB_CLIENT_ID.apps.googleusercontent.com', 
+      serverClientId: '965709257556-i7958klip6ut3mb5fgaffh2p55q3attn.apps.googleusercontent.com', 
       forceCodeForRefreshToken: true,
     },
   },
