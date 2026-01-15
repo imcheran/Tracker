@@ -10,7 +10,6 @@ import {
   startOfWeek, endOfWeek, eachDayOfInterval, addMonths, subMonths, 
   setHours, setMinutes, isToday, addMinutes, isSameMonth, differenceInMinutes
 } from 'date-fns';
-import { parseSmartInput } from '../services/nlpService';
 import { transcribeAudio, extractImageText } from '../services/aiService';
 import { WheelPicker } from './WheelPicker';
 
@@ -53,8 +52,6 @@ const TaskInputSheet: React.FC<TaskInputSheetProps> = ({ isOpen, onClose, onAddT
   const [endMinute, setEndMinute] = useState('00');
   
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
-  
-  const [parsedData, setParsedData] = useState<any>(null);
   
   const [reminder, setReminder] = useState<string>('None'); 
   const [repeat, setRepeat] = useState<string>('None');
@@ -107,19 +104,6 @@ const TaskInputSheet: React.FC<TaskInputSheetProps> = ({ isOpen, onClose, onAddT
       }
   }, [startHour, startMinute]);
 
-  useEffect(() => {
-    if (!title) {
-        setParsedData(null);
-        return;
-    }
-    const result = parseSmartInput(title);
-    if (result.dueDate || result.priority !== undefined || result.tags.length > 0) {
-        setParsedData(result);
-    } else {
-        setParsedData(null);
-    }
-  }, [title]);
-
   const resetState = () => {
       setTitle('');
       setDescription('');
@@ -147,7 +131,6 @@ const TaskInputSheet: React.FC<TaskInputSheetProps> = ({ isOpen, onClose, onAddT
       setActivePicker('none');
       setDateTab('date');
       setCalendarMonth(new Date());
-      setParsedData(null);
   };
 
   const durationText = useMemo(() => {
@@ -165,27 +148,12 @@ const TaskInputSheet: React.FC<TaskInputSheetProps> = ({ isOpen, onClose, onAddT
   }, [startHour, startMinute, endHour, endMinute]);
 
   const handleAddTaskFn = () => {
-      const finalTitle = parsedData ? parsedData.cleanTitle : title;
-      if (!finalTitle.trim() && attachments.length === 0) return;
+      if (!title.trim() && attachments.length === 0) return;
 
       let finalDate = dueDate;
-      let finalPriority = priority;
-      let finalTags = selectedTags;
-      let finalIsAllDay = isAllDay;
-
-      if (parsedData) {
-          if (parsedData.dueDate) finalDate = parsedData.dueDate;
-          if (parsedData.priority !== undefined) finalPriority = parsedData.priority;
-          if (parsedData.tags.length > 0) {
-              const combined = new Set([...finalTags, ...parsedData.tags]);
-              finalTags = Array.from(combined);
-          }
-          finalIsAllDay = parsedData.isAllDay;
-      }
-
       let finalEndDate: Date | undefined = undefined;
 
-      if (finalDate && !finalIsAllDay) {
+      if (finalDate && !isAllDay) {
           const startH = parseInt(startHour);
           const startM = parseInt(startMinute);
           finalDate = setHours(setMinutes(finalDate, startM), startH);
@@ -206,16 +174,16 @@ const TaskInputSheet: React.FC<TaskInputSheetProps> = ({ isOpen, onClose, onAddT
 
       const newTask: Task = {
           id: Date.now().toString(),
-          title: finalTitle || "Untitled Note",
+          title: title || "Untitled Note",
           description: description.trim(),
           isCompleted: false,
-          priority: finalPriority,
+          priority: priority,
           listId,
-          tags: finalTags,
+          tags: selectedTags,
           dueDate: finalDate,
           endDate: finalEndDate,
           duration: duration,
-          isAllDay: finalIsAllDay,
+          isAllDay: isAllDay,
           subtasks: [],
           attachments: attachments,
           isNote: isNote,
@@ -322,10 +290,7 @@ const TaskInputSheet: React.FC<TaskInputSheetProps> = ({ isOpen, onClose, onAddT
               const text = await extractImageText(cleanBase64, file.type);
               
               if (text) {
-                  // Update attachment with text
                   setAttachments(prev => prev.map(a => a.id === attId ? { ...a, text } : a));
-                  // Optionally append to desc
-                  // setDescription(prev => prev + "\n" + text);
               }
           };
           reader.readAsDataURL(file);
@@ -334,29 +299,6 @@ const TaskInputSheet: React.FC<TaskInputSheetProps> = ({ isOpen, onClose, onAddT
 
   const allLists = [{ id: 'inbox', name: 'Inbox', color: '#3b82f6' }, ...lists];
   const currentList = allLists.find(l => l.id === listId) || allLists[0];
-
-  const renderParsedChips = () => {
-      if (!parsedData) return null;
-      return (
-          <div className="flex gap-2 mb-2 animate-in fade-in slide-in-from-bottom-2">
-              {parsedData.dueDate && (
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-orange-100 text-orange-600 flex items-center gap-1 border border-orange-200">
-                      <Zap size={10} fill="currentColor"/> {format(parsedData.dueDate, 'MMM d')}
-                  </span>
-              )}
-              {parsedData.priority !== undefined && (
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-red-100 text-red-600 flex items-center gap-1 border border-red-200">
-                      <Zap size={10} fill="currentColor"/> Priority {parsedData.priority}
-                  </span>
-              )}
-              {parsedData.tags.map((t: string) => (
-                  <span key={t} className="text-[10px] font-bold px-2 py-0.5 rounded bg-blue-100 text-blue-600 border border-blue-200">
-                      #{t}
-                  </span>
-              ))}
-          </div>
-      );
-  };
 
   const renderTimePicker = () => (
       <div className="flex flex-col h-full bg-slate-50">
@@ -583,7 +525,6 @@ const TaskInputSheet: React.FC<TaskInputSheetProps> = ({ isOpen, onClose, onAddT
                          if (e.key === 'Enter') handleAddTaskFn();
                      }}
                  />
-                 {renderParsedChips()}
                  <textarea 
                      value={description}
                      onChange={(e) => setDescription(e.target.value)}
@@ -621,7 +562,7 @@ const TaskInputSheet: React.FC<TaskInputSheetProps> = ({ isOpen, onClose, onAddT
           {/* Quick Toolbar */}
           <div className="flex items-center justify-between mt-2 pl-1">
               <div className="flex items-center gap-1">
-                  {/* Note Toggle (Only available if launched as note?) or always allow switching */}
+                  {/* Note Toggle */}
                   {isNote && (
                       <>
                         <button 
@@ -662,7 +603,6 @@ const TaskInputSheet: React.FC<TaskInputSheetProps> = ({ isOpen, onClose, onAddT
                       </button>
                   )}
                   
-                  {/* Common Icons */}
                   <button 
                      onClick={() => togglePicker('priority')} 
                      className={`p-2 rounded-lg transition-colors ${activePicker === 'priority' || priority !== Priority.None ? 'bg-slate-100' : 'text-slate-500 hover:bg-slate-100'}`}

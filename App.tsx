@@ -15,7 +15,7 @@ import { loadFromStorage, saveToStorage, STORAGE_KEYS } from './services/storage
 import { initFirebase, loginWithGoogle, logoutUser, subscribeToAuthChanges, saveUserDataToFirestore, subscribeToDataChanges, loadUserDataFromFirestore } from './services/firebaseService';
 import { createCalendarEvent, updateCalendarEvent, fetchCalendarEvents, deleteCalendarEvent } from './services/googleCalendarService';
 import { requestNotificationPermission, sendNotification, playAlarmSound } from './services/notificationService';
-import { X, LogOut, WifiOff, Settings, Loader2, RefreshCw, Moon, Sun, CloudUpload, CloudDownload } from 'lucide-react';
+import { X, LogOut, WifiOff, Settings, Loader2, RefreshCw, Moon, Sun, Shield, Cloud } from 'lucide-react';
 import { isSameMinute, startOfMonth, endOfMonth, addMonths, subMonths } from 'date-fns';
 import { LiveUpdate } from '@capawesome/capacitor-live-update';
 
@@ -453,6 +453,17 @@ const App: React.FC = () => {
       }
   };
 
+  const handleSyncAll = async () => {
+      if (!user) {
+          handleGoogleAuth();
+          return;
+      }
+      setIsLoading(true);
+      await handleRefreshFromCloud(); // Cloud
+      if (accessToken) await syncWithGoogleCalendar(accessToken); // GCal
+      setIsLoading(false);
+  };
+
   // --- Handlers ---
   const handleToggleTask = (taskId: string) => {
     setTasks(tasks.map(t => {
@@ -613,7 +624,7 @@ const App: React.FC = () => {
 
   const handleRefreshFromCloud = async () => {
       if (!user) return;
-      setIsLoading(true);
+      // setIsLoading(true); // Don't block UI if doing bg sync
       const data = await loadUserDataFromFirestore(user.uid);
       if (data) {
           isRemoteUpdate.current = true;
@@ -621,14 +632,21 @@ const App: React.FC = () => {
           setLastSynced(new Date());
           setTimeout(() => { isRemoteUpdate.current = false; }, 1000);
       }
-      setIsLoading(false);
+      // setIsLoading(false);
+  };
+
+  const handleSetPin = (pin: string) => {
+      setSettings(prev => ({
+          ...prev,
+          security: { pin }
+      }));
   };
 
   // --- Render Logic ---
   const renderMainContent = () => {
       if (isLoading) {
           return (
-              <div className="flex-1 flex items-center justify-center bg-slate-50 dark:bg-slate-950">
+              <div className="flex-1 flex items-center justify-center bg-slate-50 dark:bg-black">
                   <div className="flex flex-col items-center gap-3">
                       <Loader2 size={40} className="text-blue-500 animate-spin" />
                       <p className="text-slate-400 font-medium">Syncing data...</p>
@@ -715,13 +733,14 @@ const App: React.FC = () => {
           onDeleteTask={currentView === ViewType.Trash ? handlePermanentDeleteTask : handleDeleteTask}
           onMenuClick={openSidebar}
           onChangeView={setCurrentView} 
+          settings={settings}
       />;
   };
 
   const isNoteSelected = selectedTaskId && tasks.find(t => t.id === selectedTaskId)?.isNote;
 
   return (
-    <div className="flex h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 overflow-hidden font-sans selection:bg-blue-100 selection:text-blue-700">
+    <div className="flex h-screen bg-slate-50 dark:bg-black text-slate-900 dark:text-slate-100 overflow-hidden font-sans selection:bg-blue-100 selection:text-blue-700">
       {/* Offline Banner */}
       {!isOnline && (
         <div className="fixed top-0 left-0 right-0 z-[100] bg-slate-800 text-white text-xs py-1.5 px-4 text-center font-bold flex items-center justify-center gap-2 shadow-md">
@@ -757,11 +776,8 @@ const App: React.FC = () => {
                                     {lastSynced && <div className="text-[10px] text-green-600 dark:text-green-400 mt-1">Last synced {isSameMinute(lastSynced, new Date()) ? 'just now' : lastSynced.toLocaleTimeString()}</div>}
                                 </div>
                                 <div className="flex gap-2">
-                                    <button onClick={handleSaveToCloud} className="p-2.5 bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 rounded-xl hover:bg-blue-100 dark:hover:bg-blue-900/50 transition-colors" title="Save to Cloud">
-                                        <CloudUpload size={18}/>
-                                    </button>
-                                    <button onClick={handleRefreshFromCloud} className="p-2.5 bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 rounded-xl hover:bg-blue-100 dark:hover:bg-blue-900/50 transition-colors" title="Reload from Cloud">
-                                        <CloudDownload size={18}/>
+                                    <button onClick={handleSyncAll} className="p-2.5 bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 rounded-xl hover:bg-blue-100 dark:hover:bg-blue-900/50 transition-colors" title="Sync All">
+                                        <Cloud size={18}/>
                                     </button>
                                     <button onClick={handleLogout} className="p-2.5 bg-red-50 dark:bg-red-900/30 text-red-500 dark:text-red-400 rounded-xl hover:bg-red-100 dark:hover:bg-red-900/50 transition-colors" title="Log Out">
                                         <LogOut size={18}/>
@@ -783,15 +799,6 @@ const App: React.FC = () => {
                           )}
                       </div>
                       
-                      {accessToken && (
-                          <div className="bg-blue-50 dark:bg-blue-900/20 p-4 rounded-xl flex items-center justify-between">
-                              <span className="text-sm font-bold text-blue-700 dark:text-blue-300">Google Calendar</span>
-                              <button onClick={() => syncWithGoogleCalendar(accessToken)} className="text-xs bg-white dark:bg-slate-800 text-blue-600 dark:text-blue-300 px-3 py-1.5 rounded-lg font-bold border border-blue-100 dark:border-blue-900 hover:bg-blue-50 dark:hover:bg-slate-700">
-                                  Sync Now
-                              </button>
-                          </div>
-                      )}
-                      
                       <div className="space-y-3">
                           <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider px-1">Preferences</h4>
                           <div 
@@ -804,14 +811,28 @@ const App: React.FC = () => {
                                   <span className="text-sm font-bold text-blue-600 dark:text-blue-400 capitalize">{theme}</span>
                               </div>
                           </div>
-                          <div className="bg-slate-50 dark:bg-slate-800 p-4 rounded-xl flex justify-between items-center cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors">
-                              <span className="font-medium text-slate-700 dark:text-slate-200">Smart Date Parsing</span>
-                              <div className="w-10 h-6 bg-blue-500 rounded-full relative"><div className="absolute right-1 top-1 w-4 h-4 bg-white rounded-full shadow-sm"></div></div>
+                          
+                          <div className="bg-slate-50 dark:bg-slate-800 p-4 rounded-xl flex flex-col gap-3">
+                              <div className="flex justify-between items-center">
+                                  <div className="flex items-center gap-2">
+                                      <Shield size={16} className="text-slate-500" />
+                                      <span className="font-medium text-slate-700 dark:text-slate-200">App Lock PIN</span>
+                                  </div>
+                                  <span className="text-xs font-bold text-slate-400">{settings.security?.pin ? 'Enabled' : 'Disabled'}</span>
+                              </div>
+                              <input 
+                                type="text"
+                                maxLength={4}
+                                placeholder="Set 4-digit PIN"
+                                value={settings.security?.pin || ''}
+                                onChange={(e) => handleSetPin(e.target.value.replace(/\D/g, ''))}
+                                className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-sm text-center tracking-widest font-mono outline-none focus:border-blue-500 transition-colors"
+                              />
                           </div>
                       </div>
 
                       <div className="text-center pt-2">
-                          <p className="text-xs font-medium text-slate-300 dark:text-slate-600">Version 2.0.0 • Premium Edition</p>
+                          <p className="text-xs font-medium text-slate-300 dark:text-slate-600">Version 2.1.0 • Premium Edition</p>
                       </div>
                   </div>
               </div>
@@ -851,7 +872,7 @@ const App: React.FC = () => {
           </div>
 
           {/* Main Content Area */}
-          <div className="flex-1 flex flex-col relative w-full h-full pb-20 md:pb-0 bg-slate-50 dark:bg-slate-950">
+          <div className="flex-1 flex flex-col relative w-full h-full pb-20 md:pb-0 bg-slate-50 dark:bg-black">
               {renderMainContent()}
           </div>
       </div>
@@ -885,6 +906,7 @@ const App: React.FC = () => {
                         onPermanentDelete={handlePermanentDeleteTask}
                         onLinkTask={handleLinkTask}
                         onSelectTask={openTaskDetail}
+                        settings={settings}
                      />
                  ) : null}
              </div>

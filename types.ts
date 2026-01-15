@@ -58,6 +58,7 @@ export interface Task {
   isNote?: boolean;
   isDeleted?: boolean;
   isArchived?: boolean; // New: For Archive system
+  isLocked?: boolean; // New: For Lock system
   reminder?: Date;
   externalId?: string; // For Google Calendar sync
   createdAt?: Date;
@@ -127,7 +128,9 @@ export interface FocusSession {
 }
 
 export interface AppSettings {
-  // Authentication is handled via accessToken/user state in App.tsx
+  security?: {
+      pin?: string;
+  };
   stats?: {
       karmaScore?: number;
       totalFocusMinutes?: number;
