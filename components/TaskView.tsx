@@ -396,23 +396,28 @@ const TaskView: React.FC<TaskViewProps> = ({
                        <button className="p-2 rounded-full hover:bg-black/10 text-slate-600 transition-colors" title="Collaborator">
                            <Users size={16} />
                        </button>
+                       
+                       {/* Color Picker with Padding Bridge */}
                        <div className="relative group/color">
                            <button className="p-2 rounded-full hover:bg-black/10 text-slate-600 transition-colors" title="Background options">
                                <Palette size={16} />
                            </button>
                            {/* Mini Color Picker Popover */}
-                           <div className="absolute bottom-full left-0 mb-2 bg-white dark:bg-slate-800 p-2 rounded-xl shadow-xl border border-slate-100 dark:border-slate-700 hidden group-hover/color:flex gap-1 z-50 w-max">
-                                {KEEP_COLORS.slice(0, 6).map(c => (
-                                    <button 
-                                        key={c.color} 
-                                        onClick={(e) => { e.stopPropagation(); onUpdateTask({ ...note, color: c.color }); }}
-                                        className={`w-6 h-6 rounded-full border border-slate-200 hover:scale-110 transition-transform`}
-                                        style={{ backgroundColor: c.color }}
-                                        title={c.name}
-                                    />
-                                ))}
+                           <div className="absolute bottom-full left-0 pb-2 hidden group-hover/color:block z-50 w-max">
+                                <div className="bg-white dark:bg-slate-800 p-2 rounded-xl shadow-xl border border-slate-100 dark:border-slate-700 flex gap-1">
+                                    {KEEP_COLORS.slice(0, 6).map(c => (
+                                        <button 
+                                            key={c.color} 
+                                            onClick={(e) => { e.stopPropagation(); onUpdateTask({ ...note, color: c.color }); }}
+                                            className={`w-6 h-6 rounded-full border border-slate-200 hover:scale-110 transition-transform`}
+                                            style={{ backgroundColor: c.color }}
+                                            title={c.name}
+                                        />
+                                    ))}
+                                </div>
                            </div>
                        </div>
+                       
                        <button className="p-2 rounded-full hover:bg-black/10 text-slate-600 transition-colors" title="Add Image">
                            <ImageIcon size={16} />
                        </button>
@@ -428,17 +433,20 @@ const TaskView: React.FC<TaskViewProps> = ({
                            <button className="p-2 rounded-full hover:bg-black/10 text-slate-600 transition-colors" title="More">
                                <MoreVertical size={16} />
                            </button>
-                           <div className="absolute bottom-full left-0 mb-2 bg-white dark:bg-slate-800 rounded-lg shadow-xl border border-slate-100 dark:border-slate-700 hidden group-hover/more:block z-50 min-w-[150px] py-1">
-                               <button 
-                                  onClick={(e) => { e.stopPropagation(); if(onDeleteTask) onDeleteTask(note.id); }}
-                                  className="w-full text-left px-4 py-2 hover:bg-slate-50 dark:hover:bg-slate-700 text-xs font-medium text-red-600"
-                               >
-                                   Delete Note
-                               </button>
-                               <button className="w-full text-left px-4 py-2 hover:bg-slate-50 dark:hover:bg-slate-700 text-xs font-medium text-slate-700 dark:text-slate-300">Add label</button>
-                               <button className="w-full text-left px-4 py-2 hover:bg-slate-50 dark:hover:bg-slate-700 text-xs font-medium text-slate-700 dark:text-slate-300">Add drawing</button>
-                               <button className="w-full text-left px-4 py-2 hover:bg-slate-50 dark:hover:bg-slate-700 text-xs font-medium text-slate-700 dark:text-slate-300">Make a copy</button>
-                               <button className="w-full text-left px-4 py-2 hover:bg-slate-50 dark:hover:bg-slate-700 text-xs font-medium text-slate-700 dark:text-slate-300">Show tick boxes</button>
+                           {/* Using same padding bridge trick for consistency, though menu is larger */}
+                           <div className="absolute bottom-full left-0 pb-2 hidden group-hover/more:block z-50 min-w-[150px]">
+                               <div className="bg-white dark:bg-slate-800 rounded-lg shadow-xl border border-slate-100 dark:border-slate-700 py-1">
+                                   <button 
+                                      onClick={(e) => { e.stopPropagation(); if(onDeleteTask) onDeleteTask(note.id); }}
+                                      className="w-full text-left px-4 py-2 hover:bg-slate-50 dark:hover:bg-slate-700 text-xs font-medium text-red-600"
+                                   >
+                                       Delete Note
+                                   </button>
+                                   <button className="w-full text-left px-4 py-2 hover:bg-slate-50 dark:hover:bg-slate-700 text-xs font-medium text-slate-700 dark:text-slate-300">Add label</button>
+                                   <button className="w-full text-left px-4 py-2 hover:bg-slate-50 dark:hover:bg-slate-700 text-xs font-medium text-slate-700 dark:text-slate-300">Add drawing</button>
+                                   <button className="w-full text-left px-4 py-2 hover:bg-slate-50 dark:hover:bg-slate-700 text-xs font-medium text-slate-700 dark:text-slate-300">Make a copy</button>
+                                   <button className="w-full text-left px-4 py-2 hover:bg-slate-50 dark:hover:bg-slate-700 text-xs font-medium text-slate-700 dark:text-slate-300">Show tick boxes</button>
+                               </div>
                            </div>
                        </div>
                    </div>
@@ -505,17 +513,19 @@ const TaskView: React.FC<TaskViewProps> = ({
                            <button className="p-2 rounded-full hover:bg-black/5 text-slate-600 dark:text-slate-400 transition-colors" title="Background options">
                                <Palette size={18} />
                            </button>
-                           {/* Color Picker */}
-                           <div className="absolute bottom-full left-0 mb-2 bg-white dark:bg-slate-800 p-2 rounded-xl shadow-xl border border-slate-100 dark:border-slate-700 hidden group-hover/color:flex gap-1 z-50 w-max">
-                                {KEEP_COLORS.map(c => (
-                                    <button 
-                                        key={c.color} 
-                                        onClick={() => setNoteInputColor(c.color)}
-                                        className={`w-6 h-6 rounded-full border border-slate-200 hover:scale-110 transition-transform ${noteInputColor === c.color ? 'ring-2 ring-slate-400' : ''}`}
-                                        style={{ backgroundColor: c.color }}
-                                        title={c.name}
-                                    />
-                                ))}
+                           {/* Color Picker with Padding Bridge */}
+                           <div className="absolute bottom-full left-0 pb-2 hidden group-hover/color:block z-50 w-max">
+                                <div className="bg-white dark:bg-slate-800 p-2 rounded-xl shadow-xl border border-slate-100 dark:border-slate-700 flex gap-1">
+                                    {KEEP_COLORS.map(c => (
+                                        <button 
+                                            key={c.color} 
+                                            onClick={() => setNoteInputColor(c.color)}
+                                            className={`w-6 h-6 rounded-full border border-slate-200 hover:scale-110 transition-transform ${noteInputColor === c.color ? 'ring-2 ring-slate-400' : ''}`}
+                                            style={{ backgroundColor: c.color }}
+                                            title={c.name}
+                                        />
+                                    ))}
+                                </div>
                            </div>
                        </div>
                        
