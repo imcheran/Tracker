@@ -1,3 +1,4 @@
+
 export enum Priority {
   None = 0,
   Low = 1,
@@ -60,6 +61,7 @@ export interface Task {
   reminder?: Date;
   externalId?: string; // For Google Calendar sync
   createdAt?: Date;
+  updatedAt?: Date; // For Sync Conflict Resolution
   isPinned?: boolean;
   isWontDo?: boolean;
   repeat?: string;
@@ -73,6 +75,7 @@ export interface List {
   id: string;
   name: string;
   color: string;
+  updatedAt?: Date;
 }
 
 export interface Habit {
@@ -94,6 +97,7 @@ export interface Habit {
   unit?: string;
   isArchived?: boolean;
   createdDate?: Date;
+  updatedAt?: Date;
   history: Record<string, { completed: boolean; timestamp: number; mood?: string; note?: string }>;
 }
 
@@ -110,6 +114,7 @@ export interface FocusCategory {
   color: string;
   mode: TimerMode;
   defaultDuration: number;
+  updatedAt?: Date;
 }
 
 export interface FocusSession {

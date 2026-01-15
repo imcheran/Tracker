@@ -1,3 +1,4 @@
+
 import React, { useState, useEffect, useRef } from 'react';
 import Sidebar from './components/Sidebar';
 import TaskView from './components/TaskView';
@@ -55,8 +56,8 @@ const App: React.FC = () => {
   const [lists, setLists] = useState<List[]>(() => {
       const loaded = loadFromStorage(STORAGE_KEYS.LISTS, []);
       return Array.isArray(loaded) ? loaded : [
-        { id: 'work', name: 'Work', color: '#3b82f6' },
-        { id: 'personal', name: 'Personal', color: '#10b981' }
+        { id: 'work', name: 'Work', color: '#3b82f6', updatedAt: new Date() },
+        { id: 'personal', name: 'Personal', color: '#10b981', updatedAt: new Date() }
       ];
   });
 
@@ -73,7 +74,9 @@ const App: React.FC = () => {
         dueDate: new Date(),
         isAllDay: false,
         subtasks: [],
-        attachments: []
+        attachments: [],
+        createdAt: new Date(),
+        updatedAt: new Date()
       }];
       const raw = Array.isArray(loaded) ? loaded : defaultTasks;
       return raw.map((t: any) => ({
@@ -85,6 +88,8 @@ const App: React.FC = () => {
           endDate: t.endDate && !isNaN(new Date(t.endDate).getTime()) ? new Date(t.endDate) : undefined,
           reminder: t.reminder && !isNaN(new Date(t.reminder).getTime()) ? new Date(t.reminder) : undefined,
           linkedTasks: Array.isArray(t.linkedTasks) ? t.linkedTasks : [],
+          updatedAt: t.updatedAt ? new Date(t.updatedAt) : (t.createdAt ? new Date(t.createdAt) : new Date(0)),
+          createdAt: t.createdAt ? new Date(t.createdAt) : new Date(0),
       }));
   });
 
@@ -98,14 +103,15 @@ const App: React.FC = () => {
           reminders: Array.isArray(h.reminders) ? h.reminders : [],
           startDate: h.startDate && !isNaN(new Date(h.startDate).getTime()) ? new Date(h.startDate) : undefined,
           endDate: h.endDate && !isNaN(new Date(h.endDate).getTime()) ? new Date(h.endDate) : undefined,
+          updatedAt: h.updatedAt ? new Date(h.updatedAt) : new Date(0),
       }));
   });
 
   const [focusCategories, setFocusCategories] = useState<FocusCategory[]>(() => {
       const loaded = loadFromStorage(STORAGE_KEYS.FOCUS, []);
       return Array.isArray(loaded) ? loaded : [
-        { id: 'fc1', name: 'Work', icon: 'briefcase', color: '#3b82f6', mode: 'pomo', defaultDuration: 25 },
-        { id: 'fc2', name: 'Study', icon: 'book', color: '#f59e0b', mode: 'pomo', defaultDuration: 45 },
+        { id: 'fc1', name: 'Work', icon: 'briefcase', color: '#3b82f6', mode: 'pomo', defaultDuration: 25, updatedAt: new Date() },
+        { id: 'fc2', name: 'Study', icon: 'book', color: '#f59e0b', mode: 'pomo', defaultDuration: 45, updatedAt: new Date() },
       ];
   });
 
@@ -123,36 +129,108 @@ const App: React.FC = () => {
   const dataSubscriptionRef = useRef<(() => void) | null>(null);
   const isRemoteUpdate = useRef(false);
 
+  // --- Merge Logic for Sync ---
+  // Merges two arrays based on ID and updatedAt timestamp
+  const mergeArrays = <T extends { id: string; updatedAt?: Date }>(local: T[], remote: T[]): T[] => {
+      const mergedMap = new Map<string, T>();
+      const remoteIds = new Set<string>();
+
+      // 1. Process Remote Items
+      remote.forEach(remoteItem => {
+          remoteIds.add(remoteItem.id);
+          const localItem = local.find(i => i.id === remoteItem.id);
+          
+          if (localItem) {
+              // Both exist: Keep the one with the later timestamp
+              const remoteTime = new Date(remoteItem.updatedAt || 0).getTime();
+              const localTime = new Date(localItem.updatedAt || 0).getTime();
+              
+              if (localTime > remoteTime) {
+                  mergedMap.set(localItem.id, localItem);
+              } else {
+                  mergedMap.set(remoteItem.id, remoteItem);
+              }
+          } else {
+              // Only in remote: Keep it
+              mergedMap.set(remoteItem.id, remoteItem);
+          }
+      });
+
+      // 2. Process Local Items (Handle unsynced creations vs remote deletions)
+      local.forEach(localItem => {
+          if (!remoteIds.has(localItem.id)) {
+              // Item is local but not remote.
+              // If it was modified RECENTLY (after last sync), it's a new local item -> Keep it.
+              // If it's old, it was likely deleted on another device -> Drop it.
+              
+              const localTime = new Date(localItem.updatedAt || 0).getTime();
+              const lastSyncTime = lastSynced ? lastSynced.getTime() : 0;
+
+              // If lastSynced is null (first load), we generally trust remote, BUT if we have local data with timestamps > 0, we might want to keep it.
+              // For simplicity: If local is newer than last successful sync, keep it.
+              if (localTime > lastSyncTime) {
+                  mergedMap.set(localItem.id, localItem);
+              }
+          }
+      });
+
+      return Array.from(mergedMap.values());
+  };
+
   // --- Helper to process incoming data ---
   const processIncomingData = (data: any) => {
       if (!data) return;
       const toDate = (val: any) => (val && !isNaN(new Date(val).getTime()) ? new Date(val) : undefined);
 
       if (data.tasks) {
-          setTasks(data.tasks.map((t: any) => ({ 
+          const remoteTasks = data.tasks.map((t: any) => ({ 
               ...t, 
               dueDate: toDate(t.dueDate), 
               reminder: toDate(t.reminder), 
               endDate: toDate(t.endDate),
               tags: t.tags || [],
-              subtasks: t.subtasks || []
-          })));
+              subtasks: t.subtasks || [],
+              updatedAt: toDate(t.updatedAt),
+              createdAt: toDate(t.createdAt)
+          }));
+          setTasks(prev => mergeArrays(prev, remoteTasks));
       }
-      if (data.lists) setLists(data.lists);
+      
+      if (data.lists) {
+          setLists(prev => mergeArrays(prev, data.lists));
+      }
+      
       if (data.habits) {
-          setHabits(data.habits.map((h: any) => ({ 
+          const remoteHabits = data.habits.map((h: any) => ({ 
               ...h, 
               startDate: toDate(h.startDate), 
-              endDate: toDate(h.endDate) 
-          })));
+              endDate: toDate(h.endDate),
+              updatedAt: toDate(h.updatedAt)
+          }));
+          setHabits(prev => mergeArrays(prev, remoteHabits));
       }
-      if (data.focusCategories) setFocusCategories(data.focusCategories);
+      
+      if (data.focusCategories) {
+          const remoteCats = data.focusCategories.map((c: any) => ({
+              ...c, updatedAt: toDate(c.updatedAt)
+          }));
+          setFocusCategories(prev => mergeArrays(prev, remoteCats));
+      }
+      
       if (data.focusSessions) {
-          setFocusSessions(data.focusSessions.map((s: any) => ({ 
+          // Focus sessions are usually append-only, but strict merge doesn't hurt
+          const remoteSessions = data.focusSessions.map((s: any) => ({ 
               ...s, 
               timestamp: toDate(s.timestamp) || new Date() 
-          })));
+          }));
+          setFocusSessions(prev => {
+              // Simple dedupe by ID for sessions
+              const existingIds = new Set(prev.map(p => p.id));
+              const newSessions = remoteSessions.filter((r: any) => !existingIds.has(r.id));
+              return [...newSessions, ...prev].sort((a, b) => b.timestamp.getTime() - a.timestamp.getTime());
+          });
       }
+      
       if (data.settings) setSettings(data.settings);
   };
 
@@ -220,11 +298,13 @@ const App: React.FC = () => {
 
               const unsubData = subscribeToDataChanges(authUser.uid, (data) => {
                   isRemoteUpdate.current = true;
-                  setLastSynced(new Date());
-
+                  
                   if (data) {
                       processIncomingData(data);
                   }
+                  
+                  // Only update lastSynced after processing to correctly handle "new local vs old remote" logic inside processIncomingData
+                  setLastSynced(new Date());
                   
                   setIsLoading(false);
                   setTimeout(() => { isRemoteUpdate.current = false; }, 2000);
@@ -285,7 +365,7 @@ const App: React.FC = () => {
               const fullData = { tasks, lists, habits, focusCategories, focusSessions, settings };
               saveUserDataToFirestore(user.uid, fullData);
               setLastSynced(new Date());
-          }, 2000);
+          }, 1000); // Reduce save delay to 1s for better multi-device feel
       }
   }, [tasks, lists, habits, focusCategories, focusSessions, settings, user, isFirebaseReady]);
 
@@ -343,9 +423,6 @@ const App: React.FC = () => {
               if (cloudData) {
                   isRemoteUpdate.current = true;
                   processIncomingData(cloudData);
-                  // Allow state to settle before GCal sync logic runs? 
-                  // React updates are async, so we proceed but be aware.
-                  // Ideally we'd await state update but for GCal fetching it's okay as it appends.
               }
           }
 
@@ -357,7 +434,12 @@ const App: React.FC = () => {
           setTasks(prevTasks => {
               const existingExternalIds = new Set(prevTasks.map(t => t.externalId).filter(Boolean));
               const newTasks = gCalEvents.filter(t => t.externalId && !existingExternalIds.has(t.externalId));
-              return newTasks.length > 0 ? [...prevTasks, ...newTasks] : prevTasks;
+              // Note: We don't merge GCal events with complex timestamp logic as GCal is external, but we could add updatedAt
+              if (newTasks.length > 0) {
+                  const newTasksWithTime = newTasks.map(t => ({...t, updatedAt: new Date(), createdAt: new Date()}));
+                  return [...prevTasks, ...newTasksWithTime];
+              }
+              return prevTasks;
           });
           
           setLastSynced(new Date());
@@ -376,32 +458,35 @@ const App: React.FC = () => {
     setTasks(tasks.map(t => {
         if (t.id === taskId) {
             if (t.isNote) return t;
-            return { ...t, isCompleted: !t.isCompleted };
+            return { ...t, isCompleted: !t.isCompleted, updatedAt: new Date() };
         }
         return t;
     }));
   };
 
   const handleAddTask = async (task: Task) => {
-      setTasks(prev => [task, ...prev]);
-      if (accessToken && isOnline && !task.isNote && task.dueDate) {
+      const newTask = { ...task, createdAt: new Date(), updatedAt: new Date() };
+      setTasks(prev => [newTask, ...prev]);
+      if (accessToken && isOnline && !newTask.isNote && newTask.dueDate) {
           try {
-              const gcalEvent = await createCalendarEvent(accessToken, task);
+              const gcalEvent = await createCalendarEvent(accessToken, newTask);
               if (gcalEvent && gcalEvent.id) {
-                  setTasks(prev => prev.map(t => t.id === task.id ? { ...t, externalId: gcalEvent.id } : t));
+                  setTasks(prev => prev.map(t => t.id === newTask.id ? { ...t, externalId: gcalEvent.id, updatedAt: new Date() } : t));
               }
           } catch (e) { console.error("GCal Sync Error", e); }
       }
   };
   
   const handleUpdateTask = async (updatedTask: Task) => {
-    setTasks(tasks.map(t => t.id === updatedTask.id ? updatedTask : t));
+    const taskWithTimestamp = { ...updatedTask, updatedAt: new Date() };
+    setTasks(tasks.map(t => t.id === updatedTask.id ? taskWithTimestamp : t));
+    
     if (accessToken && isOnline && !updatedTask.isNote) {
         if (updatedTask.externalId) {
             if (!updatedTask.dueDate) {
                 try {
                     await deleteCalendarEvent(accessToken, updatedTask.externalId);
-                    setTasks(prev => prev.map(t => t.id === updatedTask.id ? { ...t, externalId: undefined } : t));
+                    setTasks(prev => prev.map(t => t.id === updatedTask.id ? { ...t, externalId: undefined, updatedAt: new Date() } : t));
                 } catch(e) {}
             } else {
                 try { await updateCalendarEvent(accessToken, updatedTask); } catch (e) {}
@@ -410,7 +495,7 @@ const App: React.FC = () => {
             try {
                 const gcalEvent = await createCalendarEvent(accessToken, updatedTask);
                 if (gcalEvent && gcalEvent.id) {
-                    setTasks(prev => prev.map(t => t.id === updatedTask.id ? { ...t, externalId: gcalEvent.id } : t));
+                    setTasks(prev => prev.map(t => t.id === updatedTask.id ? { ...t, externalId: gcalEvent.id, updatedAt: new Date() } : t));
                 }
             } catch (e) {}
         }
@@ -419,7 +504,7 @@ const App: React.FC = () => {
 
   const handleDeleteTask = async (taskId: string) => {
     const taskToDelete = tasks.find(t => t.id === taskId);
-    setTasks(tasks.map(t => t.id === taskId ? { ...t, isDeleted: true } : t));
+    setTasks(tasks.map(t => t.id === taskId ? { ...t, isDeleted: true, updatedAt: new Date() } : t));
     if (selectedTaskId === taskId) setSelectedTaskId(null);
     if (accessToken && isOnline && taskToDelete?.externalId) {
         try { await deleteCalendarEvent(accessToken, taskToDelete.externalId); } catch (e) {}
@@ -436,14 +521,15 @@ const App: React.FC = () => {
   };
 
   const handleLinkTask = (id1: string, id2: string) => {
+      const now = new Date();
       setTasks(prev => prev.map(t => {
           if (t.id === id1) {
               const links = t.linkedTasks || [];
-              if (!links.includes(id2)) return { ...t, linkedTasks: [...links, id2] };
+              if (!links.includes(id2)) return { ...t, linkedTasks: [...links, id2], updatedAt: now };
           }
           if (t.id === id2) {
               const links = t.linkedTasks || [];
-              if (!links.includes(id1)) return { ...t, linkedTasks: [...links, id1] };
+              if (!links.includes(id1)) return { ...t, linkedTasks: [...links, id1], updatedAt: now };
           }
           return t;
       }));
@@ -483,21 +569,21 @@ const App: React.FC = () => {
               const newHistory = { ...h.history };
               if (newHistory[dateStr]?.completed) delete newHistory[dateStr];
               else newHistory[dateStr] = { completed: true, timestamp: Date.now() };
-              return { ...h, history: newHistory };
+              return { ...h, history: newHistory, updatedAt: new Date() };
           }
           return h;
       }));
   };
 
-  const handleUpdateHabit = (updatedHabit: Habit) => setHabits(habits.map(h => h.id === updatedHabit.id ? updatedHabit : h));
-  const handleAddHabit = (habit: Habit) => setHabits([...habits, habit]);
-  const handleDeleteHabit = (habitId: string) => setHabits(habits.map(h => h.id === habitId ? { ...h, isArchived: true } : h));
-  const handleAddCategory = (category: FocusCategory) => setFocusCategories([...focusCategories, category]);
+  const handleUpdateHabit = (updatedHabit: Habit) => setHabits(habits.map(h => h.id === updatedHabit.id ? { ...updatedHabit, updatedAt: new Date() } : h));
+  const handleAddHabit = (habit: Habit) => setHabits([...habits, { ...habit, updatedAt: new Date() }]);
+  const handleDeleteHabit = (habitId: string) => setHabits(habits.map(h => h.id === habitId ? { ...h, isArchived: true, updatedAt: new Date() } : h));
+  const handleAddCategory = (category: FocusCategory) => setFocusCategories([...focusCategories, { ...category, updatedAt: new Date() }]);
   const handleSearch = (query: string) => { setSearchQuery(query); if (query) setCurrentView(ViewType.Search); };
-  const handleAddList = (name: string, color: string) => setLists([...lists, { id: Date.now().toString(), name, color }]);
+  const handleAddList = (name: string, color: string) => setLists([...lists, { id: Date.now().toString(), name, color, updatedAt: new Date() }]);
   const handleDeleteList = (id: string) => {
       setLists(lists.filter(l => l.id !== id));
-      setTasks(tasks.map(t => t.listId === id ? { ...t, listId: 'inbox' } : t));
+      setTasks(tasks.map(t => t.listId === id ? { ...t, listId: 'inbox', updatedAt: new Date() } : t));
       if (currentView === id) setCurrentView(ViewType.Inbox);
   };
 
