@@ -11,10 +11,10 @@ import TagsView from './components/TagsView';
 import { MobileNavigation } from './components/MobileNavigation';
 import { Task, Priority, ViewType, Habit, FocusCategory, List, AppSettings, FocusSession, Subtask } from './types';
 import { loadFromStorage, saveToStorage, STORAGE_KEYS } from './services/storageService';
-import { initFirebase, loginWithGoogle, logoutUser, subscribeToAuthChanges, saveUserDataToFirestore, subscribeToDataChanges } from './services/firebaseService';
+import { initFirebase, loginWithGoogle, logoutUser, subscribeToAuthChanges, saveUserDataToFirestore, subscribeToDataChanges, loadUserDataFromFirestore } from './services/firebaseService';
 import { createCalendarEvent, updateCalendarEvent, fetchCalendarEvents, deleteCalendarEvent } from './services/googleCalendarService';
 import { requestNotificationPermission, sendNotification, playAlarmSound } from './services/notificationService';
-import { X, LogOut, WifiOff, Settings, Loader2, RefreshCw, Moon, Sun } from 'lucide-react';
+import { X, LogOut, WifiOff, Settings, Loader2, RefreshCw, Moon, Sun, CloudUpload, CloudDownload } from 'lucide-react';
 import { isSameMinute, startOfMonth, endOfMonth, addMonths, subMonths } from 'date-fns';
 import { LiveUpdate } from '@capawesome/capacitor-live-update';
 
@@ -123,6 +123,39 @@ const App: React.FC = () => {
   const dataSubscriptionRef = useRef<(() => void) | null>(null);
   const isRemoteUpdate = useRef(false);
 
+  // --- Helper to process incoming data ---
+  const processIncomingData = (data: any) => {
+      if (!data) return;
+      const toDate = (val: any) => (val && !isNaN(new Date(val).getTime()) ? new Date(val) : undefined);
+
+      if (data.tasks) {
+          setTasks(data.tasks.map((t: any) => ({ 
+              ...t, 
+              dueDate: toDate(t.dueDate), 
+              reminder: toDate(t.reminder), 
+              endDate: toDate(t.endDate),
+              tags: t.tags || [],
+              subtasks: t.subtasks || []
+          })));
+      }
+      if (data.lists) setLists(data.lists);
+      if (data.habits) {
+          setHabits(data.habits.map((h: any) => ({ 
+              ...h, 
+              startDate: toDate(h.startDate), 
+              endDate: toDate(h.endDate) 
+          })));
+      }
+      if (data.focusCategories) setFocusCategories(data.focusCategories);
+      if (data.focusSessions) {
+          setFocusSessions(data.focusSessions.map((s: any) => ({ 
+              ...s, 
+              timestamp: toDate(s.timestamp) || new Date() 
+          })));
+      }
+      if (data.settings) setSettings(data.settings);
+  };
+
   // --- Back Button Handling (Hardware Back Button for Android) ---
   useEffect(() => {
       // Logic: Push a hash state when opening a modal. 
@@ -190,43 +223,7 @@ const App: React.FC = () => {
                   setLastSynced(new Date());
 
                   if (data) {
-                      const reviveDates = (d: any) => {
-                          if (!d) return d;
-                          const toDate = (val: any) => (val && !isNaN(new Date(val).getTime()) ? new Date(val) : undefined);
-
-                          if (d.tasks) {
-                              d.tasks = d.tasks.map((t: any) => ({ 
-                                  ...t, 
-                                  dueDate: toDate(t.dueDate), 
-                                  reminder: toDate(t.reminder), 
-                                  endDate: toDate(t.endDate),
-                                  tags: t.tags || [],
-                                  subtasks: t.subtasks || []
-                              }));
-                          }
-                          if (d.habits) {
-                              d.habits = d.habits.map((h: any) => ({ 
-                                  ...h, 
-                                  startDate: toDate(h.startDate), 
-                                  endDate: toDate(h.endDate) 
-                              }));
-                          }
-                          if (d.focusSessions) {
-                              d.focusSessions = d.focusSessions.map((s: any) => ({ 
-                                  ...s, 
-                                  timestamp: toDate(s.timestamp) || new Date() 
-                              }));
-                          }
-                          return d;
-                      };
-                      
-                      const cleanData = reviveDates(data);
-                      if (cleanData.tasks) setTasks(cleanData.tasks);
-                      if (cleanData.lists) setLists(cleanData.lists);
-                      if (cleanData.habits) setHabits(cleanData.habits);
-                      if (cleanData.focusCategories) setFocusCategories(cleanData.focusCategories);
-                      if (cleanData.focusSessions) setFocusSessions(cleanData.focusSessions);
-                      if (cleanData.settings) setSettings(cleanData.settings);
+                      processIncomingData(data);
                   }
                   
                   setIsLoading(false);
@@ -252,6 +249,25 @@ const App: React.FC = () => {
           if (dataSubscriptionRef.current) dataSubscriptionRef.current();
       };
   }, []);
+
+  // --- Auto-Refresh on Visibility Change ---
+  useEffect(() => {
+      const handleVisibilityChange = async () => {
+          if (document.visibilityState === 'visible' && user) {
+              console.log("App visible, checking for updates...");
+              // Manually fetch latest data to ensure sync when bringing app to foreground
+              const data = await loadUserDataFromFirestore(user.uid);
+              if (data) {
+                  isRemoteUpdate.current = true;
+                  processIncomingData(data);
+                  setLastSynced(new Date());
+                  setTimeout(() => { isRemoteUpdate.current = false; }, 1000);
+              }
+          }
+      };
+      document.addEventListener('visibilitychange', handleVisibilityChange);
+      return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
+  }, [user]);
 
   // --- Persistence Strategy ---
   useEffect(() => {
@@ -321,20 +337,37 @@ const App: React.FC = () => {
   const syncWithGoogleCalendar = async (token: string) => {
       setIsSyncingCalendar(true);
       try {
+          // First, refresh Firestore data to ensure we don't overwrite with stale state
+          if (user) {
+              const cloudData = await loadUserDataFromFirestore(user.uid);
+              if (cloudData) {
+                  isRemoteUpdate.current = true;
+                  processIncomingData(cloudData);
+                  // Allow state to settle before GCal sync logic runs? 
+                  // React updates are async, so we proceed but be aware.
+                  // Ideally we'd await state update but for GCal fetching it's okay as it appends.
+              }
+          }
+
           const now = new Date();
           const start = subMonths(startOfMonth(now), 1);
           const end = addMonths(endOfMonth(now), 3);
           const gCalEvents = await fetchCalendarEvents(token, start, end);
+          
           setTasks(prevTasks => {
               const existingExternalIds = new Set(prevTasks.map(t => t.externalId).filter(Boolean));
               const newTasks = gCalEvents.filter(t => t.externalId && !existingExternalIds.has(t.externalId));
               return newTasks.length > 0 ? [...prevTasks, ...newTasks] : prevTasks;
           });
+          
+          setLastSynced(new Date());
       } catch (error) {
           console.error("Sync Failed", error);
           if (error instanceof Error && error.message === 'Unauthorized') setAccessToken(null);
       } finally {
           setIsSyncingCalendar(false);
+          // Reset remote flag after a short delay
+          setTimeout(() => { isRemoteUpdate.current = false; }, 2000);
       }
   };
 
@@ -485,11 +518,24 @@ const App: React.FC = () => {
       setShowSettings(false);
   };
 
-  const handleForceSync = () => {
+  const handleSaveToCloud = () => {
       if (user) {
           saveUserDataToFirestore(user.uid, { tasks, lists, habits, focusCategories, focusSessions, settings });
           setLastSynced(new Date());
       }
+  };
+
+  const handleRefreshFromCloud = async () => {
+      if (!user) return;
+      setIsLoading(true);
+      const data = await loadUserDataFromFirestore(user.uid);
+      if (data) {
+          isRemoteUpdate.current = true;
+          processIncomingData(data);
+          setLastSynced(new Date());
+          setTimeout(() => { isRemoteUpdate.current = false; }, 1000);
+      }
+      setIsLoading(false);
   };
 
   // --- Render Logic ---
@@ -602,7 +648,7 @@ const App: React.FC = () => {
       {isSyncingCalendar && isOnline && (
         <div className="fixed top-0 left-0 right-0 z-[90] bg-blue-600 text-white text-xs py-1 px-4 text-center font-bold flex items-center justify-center gap-2">
             <Loader2 size={12} className="animate-spin" />
-            <span>Syncing with Google Calendar...</span>
+            <span>Syncing...</span>
         </div>
       )}
 
@@ -622,11 +668,14 @@ const App: React.FC = () => {
                                 <div className="flex-1 overflow-hidden">
                                     <div className="font-bold text-lg text-slate-800 dark:text-white truncate">{user.displayName}</div>
                                     <div className="text-xs text-slate-500 dark:text-slate-400 truncate font-medium">{user.email}</div>
-                                    {lastSynced && <div className="text-[10px] text-green-600 dark:text-green-400 mt-1">Synced {isSameMinute(lastSynced, new Date()) ? 'Just now' : lastSynced.toLocaleTimeString()}</div>}
+                                    {lastSynced && <div className="text-[10px] text-green-600 dark:text-green-400 mt-1">Last synced {isSameMinute(lastSynced, new Date()) ? 'just now' : lastSynced.toLocaleTimeString()}</div>}
                                 </div>
-                                <div className="flex flex-col gap-2">
-                                    <button onClick={handleForceSync} className="p-2.5 bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 rounded-xl hover:bg-blue-100 dark:hover:bg-blue-900/50 transition-colors" title="Force Sync">
-                                        <RefreshCw size={18}/>
+                                <div className="flex gap-2">
+                                    <button onClick={handleSaveToCloud} className="p-2.5 bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 rounded-xl hover:bg-blue-100 dark:hover:bg-blue-900/50 transition-colors" title="Save to Cloud">
+                                        <CloudUpload size={18}/>
+                                    </button>
+                                    <button onClick={handleRefreshFromCloud} className="p-2.5 bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 rounded-xl hover:bg-blue-100 dark:hover:bg-blue-900/50 transition-colors" title="Reload from Cloud">
+                                        <CloudDownload size={18}/>
                                     </button>
                                     <button onClick={handleLogout} className="p-2.5 bg-red-50 dark:bg-red-900/30 text-red-500 dark:text-red-400 rounded-xl hover:bg-red-100 dark:hover:bg-red-900/50 transition-colors" title="Log Out">
                                         <LogOut size={18}/>
