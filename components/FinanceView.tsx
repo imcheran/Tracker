@@ -4,7 +4,7 @@ import { Transaction } from '../types';
 import { 
   Menu, Plus, ArrowUpRight, ArrowDownLeft, Wallet, 
   Search, Trash2, Calendar, CreditCard, Tag, Landmark,
-  Sparkles, Loader2, X
+  Sparkles, Loader2, X, ClipboardPaste
 } from 'lucide-react';
 import { format, parseISO, startOfMonth, endOfMonth, isWithinInterval } from 'date-fns';
 import { parseFinancialSMS } from '../services/aiService';
@@ -24,36 +24,48 @@ const FinanceView: React.FC<FinanceViewProps> = ({
   const [showInput, setShowInput] = useState(false);
   const [currentMonth, setCurrentMonth] = useState(new Date());
 
-  const handleParse = async () => {
-      if (!smsInput.trim()) return;
+  const handleParse = async (textToParse: string = smsInput) => {
+      if (!textToParse.trim()) return;
       setIsProcessing(true);
       try {
-          const result = await parseFinancialSMS(smsInput);
+          const result = await parseFinancialSMS(textToParse);
           if (result && result.is_transaction) {
               const newTransaction: Transaction = {
                   ...result,
                   id: Date.now().toString(),
                   createdAt: new Date(),
                   date: result.date || format(new Date(), 'yyyy-MM-dd'),
-                  // Fallbacks for missing required fields if AI is quirky
                   amount: result.amount || 0,
-                  type: result.type || 'debit',
+                  type: (result.type as 'debit' | 'credit') || 'debit',
                   merchant: result.merchant || 'Unknown',
-                  category: result.category || 'Other',
-                  payment_method: result.payment_method || 'Other',
-                  raw_sms: smsInput
+                  category: (result.category as any) || 'Other',
+                  payment_method: (result.payment_method as any) || 'Other',
+                  raw_sms: textToParse
               };
               onAddTransaction(newTransaction);
               setSmsInput('');
               setShowInput(false);
           } else {
-              alert("Could not extract a valid transaction from this text.");
+              alert("Could not extract a valid transaction from this text. Please check the SMS format.");
           }
       } catch (e) {
           console.error(e);
           alert("Error parsing transaction.");
       } finally {
           setIsProcessing(false);
+      }
+  };
+
+  const handlePaste = async () => {
+      try {
+          const text = await navigator.clipboard.readText();
+          if (text) {
+              setSmsInput(text);
+              handleParse(text); // Auto-submit on paste
+          }
+      } catch (err) {
+          console.error('Failed to read clipboard', err);
+          alert("Please manually paste the SMS into the box.");
       }
   };
 
@@ -146,7 +158,16 @@ const FinanceView: React.FC<FinanceViewProps> = ({
                         <h3 className="text-sm font-bold text-slate-700 dark:text-slate-300 flex items-center gap-2">
                             <Sparkles size={14} className="text-indigo-500" /> AI SMS Parser
                         </h3>
-                        <button onClick={() => setShowInput(false)} className="text-slate-400 hover:text-slate-600"><X size={16}/></button>
+                        <div className="flex items-center gap-2">
+                            <button 
+                                onClick={handlePaste} 
+                                className="text-xs font-bold text-blue-600 hover:text-blue-700 bg-blue-50 dark:bg-blue-900/30 px-2 py-1 rounded flex items-center gap-1"
+                                title="Paste from Clipboard"
+                            >
+                                <ClipboardPaste size={12} /> Auto Paste
+                            </button>
+                            <button onClick={() => setShowInput(false)} className="text-slate-400 hover:text-slate-600"><X size={16}/></button>
+                        </div>
                     </div>
                     <textarea 
                         value={smsInput}
@@ -155,7 +176,7 @@ const FinanceView: React.FC<FinanceViewProps> = ({
                         className="w-full h-24 p-3 bg-slate-50 dark:bg-slate-800 border-none rounded-xl text-sm mb-3 outline-none focus:ring-2 focus:ring-indigo-500 dark:text-white placeholder:text-slate-400"
                     />
                     <button 
-                        onClick={handleParse}
+                        onClick={() => handleParse()}
                         disabled={isProcessing || !smsInput.trim()}
                         className="w-full py-2 bg-indigo-600 text-white rounded-xl font-bold text-sm hover:bg-indigo-700 disabled:opacity-50 flex items-center justify-center gap-2"
                     >

@@ -207,20 +207,47 @@ export const parseFinancialSMS = async (smsText: string): Promise<Transaction | 
       model: 'gemini-3-flash-preview',
       contents: `Analyze this SMS: "${smsText}"`,
       config: {
-        systemInstruction: `You are a financial transaction data extractor specialized in parsing Indian bank SMS messages. Your task is to extract transaction details from SMS and return structured JSON data. Analyze each SMS carefully and extract all relevant financial information including amount, transaction type, merchant details, date, time, payment method, bank name, and intelligently categorize the transaction. For transaction amounts, remove all currency symbols and return only the numeric value. For transaction type, determine whether it is a debit (money going out) or credit (money coming in) based on keywords like debited, paid, spent versus credited, received, refunded. Extract the merchant or person name from the SMS, cleaning up any UPI IDs or technical references to show user-friendly names. Convert all dates to YYYY-MM-DD format regardless of the original format in the SMS. Extract time in HH:MM 24-hour format if available, otherwise return N/A. Identify the payment method as UPI, Card, ATM, NEFT, IMPS, RTGS, or Other based on the SMS content. Extract the bank name from the SMS signature or sender ID. Auto-categorize transactions into one of these categories: Food for food delivery and restaurants like Swiggy, Zomato, restaurants; Transport for Uber, Ola, Rapido, petrol, metro; Shopping for Amazon, Flipkart, retail stores; Health for Apollo Pharmacy, hospitals, medicines; Entertainment for Netflix, BookMyShow, subscriptions; Bills for electricity, mobile recharge, internet, utilities; Transfer for UPI transfers between accounts, wallet loads; Income for salary, refunds, cashback; Other for unidentified transactions. For special transaction types, add a transaction_type field with values like WALLET_TOPUP for UPI Lite top-ups or wallet loads, UPI_LITE_SPEND for payments made via UPI Lite, REFUND for money returned, CASHBACK for cashback credits, EMI for EMI deductions. Mark wallet top-ups and internal transfers with exclude_from_budget as true since these should not count as expenses. Extract additional fields when available: account_balance for current balance after transaction, upi_ref for UPI reference numbers, sender_upi_id for the sender's UPI ID in credit transactions, account_last_4 for last four digits of account number. Add contextual notes for complex transactions like Money moved to wallet not an expense for wallet loads, or Refund from previous purchase for refunds. Always include the original raw_sms text in your response. If the SMS is not a financial transaction like OTPs, promotional messages, alerts return only is_transaction false. Return valid JSON only with no additional text or explanations. Ensure all JSON keys use lowercase with underscores. Handle various Indian bank formats including HDFC, SBI, ICICI, Axis, TMB, Kotak, PNB and others. Parse Indian date formats like DD-MM-YYYY, DD-MMM-YYYY, and convert to YYYY-MM-DD. Recognize common Indian merchants and UPI handles like paytm, phonepe, googlepay, bharatpe. For ambiguous cases, use your best judgment based on context clues in the SMS text.`,
+        systemInstruction: `You are a specialized financial transaction parser for Indian bank SMS messages (TMB, SBI, HDFC, ICICI, etc.).
+        
+        CRITICAL RULES FOR EXTRACTION:
+        1. **Determine Transaction Type (Credit vs Debit)**:
+           - Focus strictly on the main account holder ("Your A/c", "My A/c", "SB A/c", "Account No").
+           - **CREDIT (Income)**: If "Your A/c ... is credited" or "Credited to your A/c" or "Received". 
+             *Ignore* if the message says "...and Sender A/c is debited". The user is the one being credited.
+           - **DEBIT (Expense)**: If "Your A/c ... is debited" or "Debited from your A/c" or "Purchase" or "Spent" or "Sent".
+             *Ignore* if the message says "...and Receiver A/c is credited". The user is the one being debited.
+           - Examples:
+             - "Your A/c ... credited ... and Sender ... debited" -> CREDIT
+             - "Your A/c ... debited ... and credited to ..." -> DEBIT
+             - "SB 5555 credited Rs.X" -> CREDIT
+             - "Purchase of Rs.X" -> DEBIT
+
+        2. **Amount**: Remove 'Rs.', 'INR' and commas. Return pure number.
+        3. **Date**: Standardize to YYYY-MM-DD. Handle DD-MM-YYYY, DD/MM/YY etc. Use current year if missing.
+        4. **Merchant/Party**: 
+           - Extract the name of the person/shop.
+           - Clean up UPI IDs (e.g., 'amazon.refunds@axisbank' -> 'Amazon Refunds').
+           - For transfers, use the beneficiary name.
+        5. **Category**: Choose closest: Food, Transport, Shopping, Health, Entertainment, Bills, Transfer, Income, Other.
+           - "Refund" -> Income or Shopping (Credit).
+           - "Salary" -> Income.
+           - "Transfer" -> Transfer.
+        6. **Payment Method**: UPI, Card, ATM, NEFT, IMPS, RTGS, Other.
+
+        Return valid JSON only.`,
         responseMimeType: "application/json",
         responseSchema: {
           type: Type.OBJECT,
           properties: {
             is_transaction: { type: Type.BOOLEAN },
             amount: { type: Type.NUMBER },
-            type: { type: Type.STRING, enum: ["debit", "credit"] },
+            type: { type: Type.STRING },
             merchant: { type: Type.STRING },
             date: { type: Type.STRING },
             time: { type: Type.STRING },
-            payment_method: { type: Type.STRING, enum: ["UPI", "Card", "ATM", "NEFT", "IMPS", "RTGS", "Other"] },
+            payment_method: { type: Type.STRING },
             bank: { type: Type.STRING },
-            category: { type: Type.STRING, enum: ["Food", "Transport", "Shopping", "Health", "Entertainment", "Bills", "Transfer", "Income", "Other"] },
+            category: { type: Type.STRING },
             transaction_type: { type: Type.STRING },
             exclude_from_budget: { type: Type.BOOLEAN },
             account_balance: { type: Type.NUMBER },
@@ -230,7 +257,7 @@ export const parseFinancialSMS = async (smsText: string): Promise<Transaction | 
             notes: { type: Type.STRING, nullable: true },
             raw_sms: { type: Type.STRING }
           },
-          required: ['is_transaction', 'raw_sms']
+          required: ['is_transaction', 'raw_sms', 'amount', 'type']
         }
       }
     });
@@ -238,7 +265,19 @@ export const parseFinancialSMS = async (smsText: string): Promise<Transaction | 
     const text = response.text;
     if (!text) return null;
     
-    return JSON.parse(text);
+    const data = JSON.parse(text);
+    
+    // Client-side fallback normalization
+    if (data.category) {
+        const validCats = ["Food", "Transport", "Shopping", "Health", "Entertainment", "Bills", "Transfer", "Income", "Other"];
+        const pascalCase = data.category.charAt(0).toUpperCase() + data.category.slice(1).toLowerCase();
+        data.category = validCats.includes(pascalCase) ? pascalCase : "Other";
+    }
+    
+    // Fallback normalization for type
+    if (data.type) data.type = data.type.toLowerCase();
+    
+    return data;
   } catch (error) {
     console.error("AI Financial Parsing failed:", error);
     return null;
