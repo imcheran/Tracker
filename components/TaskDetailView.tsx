@@ -1165,7 +1165,10 @@ const TaskDetailView: React.FC<TaskDetailViewProps> = ({
       </div>
 
       {/* 3. Sticky Bottom Action Bar (Mobile) */}
-      <div className="border-t border-black/5 p-3 bg-white/90 backdrop-blur-md pb-safe">
+      <div 
+        className="border-t border-black/5 p-3 bg-white/90 backdrop-blur-md pb-safe"
+        style={{ paddingBottom: 'max(env(safe-area-inset-bottom), 12px)' }}
+      >
           <div className="flex items-center justify-between">
               <div className="flex gap-1">
                  <button onClick={() => fileInputRef.current?.click()} className="p-3 rounded-xl text-slate-500 hover:bg-black/5 transition-colors">

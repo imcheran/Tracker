@@ -17,8 +17,11 @@ export const MobileNavigation: React.FC<MobileNavigationProps> = ({ currentView,
   ];
 
   return (
-    <div className="md:hidden fixed bottom-0 left-0 right-0 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 pb-safe z-30 h-20">
-      <div className="flex justify-around items-center h-full px-2">
+    <div 
+        className="md:hidden fixed bottom-0 left-0 right-0 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 z-30 pb-safe"
+        style={{ paddingBottom: 'max(env(safe-area-inset-bottom), 16px)' }}
+    >
+      <div className="flex justify-around items-center h-16 px-2">
         {navItems.map((item) => {
           const isActive = currentView === item.id || (item.id === ViewType.Inbox && (currentView === ViewType.All || currentView === ViewType.Today || currentView === ViewType.Next7Days));
           return (
@@ -28,10 +31,10 @@ export const MobileNavigation: React.FC<MobileNavigationProps> = ({ currentView,
               className="flex flex-col items-center justify-center w-full h-full gap-1 group"
             >
               <div className={`
-                  px-5 py-1.5 rounded-full transition-all duration-300
+                  px-5 py-1 rounded-full transition-all duration-300
                   ${isActive ? 'bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300' : 'text-slate-500 dark:text-slate-400 group-hover:bg-slate-50 dark:group-hover:bg-slate-800'}
               `}>
-                  <item.icon size={24} strokeWidth={isActive ? 2.5 : 2} />
+                  <item.icon size={22} strokeWidth={isActive ? 2.5 : 2} />
               </div>
               <span className={`text-[10px] font-bold transition-colors ${isActive ? 'text-slate-900 dark:text-white' : 'text-slate-500 dark:text-slate-400'}`}>
                   {item.label}
@@ -44,8 +47,8 @@ export const MobileNavigation: React.FC<MobileNavigationProps> = ({ currentView,
           onClick={onMenuClick}
           className="flex flex-col items-center justify-center w-full h-full gap-1 group"
         >
-          <div className="px-5 py-1.5 rounded-full text-slate-500 dark:text-slate-400 group-hover:bg-slate-50 dark:group-hover:bg-slate-800 transition-all">
-              <Menu size={24} />
+          <div className="px-5 py-1 rounded-full text-slate-500 dark:text-slate-400 group-hover:bg-slate-50 dark:group-hover:bg-slate-800 transition-all">
+              <Menu size={22} />
           </div>
           <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400">Menu</span>
         </button>

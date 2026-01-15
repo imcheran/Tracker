@@ -563,8 +563,7 @@ const TaskInputSheet: React.FC<TaskInputSheetProps> = ({ isOpen, onClose, onAddT
     <>
       <div className="fixed inset-0 z-40 bg-black/30 backdrop-blur-sm transition-opacity" onClick={onClose} />
       <div 
-        className="fixed bottom-0 left-0 right-0 z-50 bg-white rounded-t-2xl shadow-2xl animate-android-bottom-sheet flex flex-col max-h-[85vh] overflow-hidden"
-        style={{ backgroundColor: isNote ? noteColor : '#ffffff' }}
+        className="fixed bottom-0 left-0 right-0 z-50 bg-white rounded-t-2xl shadow-2xl animate-android-bottom-sheet flex flex-col max-h-[85vh] overflow-hidden pb-safe"
       >
         
         {/* Input Area */}

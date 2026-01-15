@@ -830,7 +830,7 @@ const TaskView: React.FC<TaskViewProps> = ({
 
       {/* Footer Quick Add / FAB */}
       {viewType !== ViewType.Trash && viewType !== ViewType.Completed && viewType !== ViewType.Archive && viewType !== ViewType.Notes && !isSelectMode && (
-          <div className="absolute bottom-8 right-8 md:bottom-8 md:right-8 z-20 animate-in zoom-in duration-300 mb-safe md:mb-0">
+          <div className="absolute bottom-24 right-6 md:bottom-8 md:right-8 z-20 animate-in zoom-in duration-300 mb-safe">
               <button 
                 onClick={() => setIsQuickAddOpen(true)}
                 className="group relative w-14 h-14 flex items-center justify-center bg-blue-600 text-white rounded-full shadow-[0_8px_30px_rgb(37,99,235,0.4)] hover:shadow-[0_8px_40px_rgb(37,99,235,0.6)] hover:bg-blue-500 hover:scale-105 transition-all duration-300 active:scale-95"
