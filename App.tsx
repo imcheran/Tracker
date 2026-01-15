@@ -9,8 +9,9 @@ import MatrixView from './components/MatrixView';
 import CalendarView from './components/CalendarView';
 import KanbanView from './components/KanbanView';
 import TagsView from './components/TagsView';
+import FinanceView from './components/FinanceView';
 import { MobileNavigation } from './components/MobileNavigation';
-import { Task, Priority, ViewType, Habit, FocusCategory, List, AppSettings, FocusSession, Subtask } from './types';
+import { Task, Priority, ViewType, Habit, FocusCategory, List, AppSettings, FocusSession, Subtask, Transaction } from './types';
 import { loadFromStorage, saveToStorage, STORAGE_KEYS } from './services/storageService';
 import { initFirebase, loginWithGoogle, logoutUser, subscribeToAuthChanges, saveUserDataToFirestore, subscribeToDataChanges, loadUserDataFromFirestore } from './services/firebaseService';
 import { createCalendarEvent, updateCalendarEvent, fetchCalendarEvents, deleteCalendarEvent } from './services/googleCalendarService';
@@ -120,6 +121,11 @@ const App: React.FC = () => {
       return Array.isArray(loaded) ? loaded : [];
   });
 
+  const [transactions, setTransactions] = useState<Transaction[]>(() => {
+      const loaded = loadFromStorage(STORAGE_KEYS.TRANSACTIONS, []);
+      return Array.isArray(loaded) ? loaded : [];
+  });
+
   // --- Network State ---
   const [isOnline, setIsOnline] = useState(navigator.onLine);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false); // Default closed for mobile first
@@ -130,18 +136,15 @@ const App: React.FC = () => {
   const isRemoteUpdate = useRef(false);
 
   // --- Merge Logic for Sync ---
-  // Merges two arrays based on ID and updatedAt timestamp
   const mergeArrays = <T extends { id: string; updatedAt?: Date }>(local: T[], remote: T[]): T[] => {
       const mergedMap = new Map<string, T>();
       const remoteIds = new Set<string>();
 
-      // 1. Process Remote Items
       remote.forEach(remoteItem => {
           remoteIds.add(remoteItem.id);
           const localItem = local.find(i => i.id === remoteItem.id);
           
           if (localItem) {
-              // Both exist: Keep the one with the later timestamp
               const remoteTime = new Date(remoteItem.updatedAt || 0).getTime();
               const localTime = new Date(localItem.updatedAt || 0).getTime();
               
@@ -151,23 +154,14 @@ const App: React.FC = () => {
                   mergedMap.set(remoteItem.id, remoteItem);
               }
           } else {
-              // Only in remote: Keep it
               mergedMap.set(remoteItem.id, remoteItem);
           }
       });
 
-      // 2. Process Local Items (Handle unsynced creations vs remote deletions)
       local.forEach(localItem => {
           if (!remoteIds.has(localItem.id)) {
-              // Item is local but not remote.
-              // If it was modified RECENTLY (after last sync), it's a new local item -> Keep it.
-              // If it's old, it was likely deleted on another device -> Drop it.
-              
               const localTime = new Date(localItem.updatedAt || 0).getTime();
               const lastSyncTime = lastSynced ? lastSynced.getTime() : 0;
-
-              // If lastSynced is null (first load), we generally trust remote, BUT if we have local data with timestamps > 0, we might want to keep it.
-              // For simplicity: If local is newer than last successful sync, keep it.
               if (localTime > lastSyncTime) {
                   mergedMap.set(localItem.id, localItem);
               }
@@ -177,7 +171,6 @@ const App: React.FC = () => {
       return Array.from(mergedMap.values());
   };
 
-  // --- Helper to process incoming data ---
   const processIncomingData = (data: any) => {
       if (!data) return;
       const toDate = (val: any) => (val && !isNaN(new Date(val).getTime()) ? new Date(val) : undefined);
@@ -218,36 +211,36 @@ const App: React.FC = () => {
       }
       
       if (data.focusSessions) {
-          // Focus sessions are usually append-only, but strict merge doesn't hurt
           const remoteSessions = data.focusSessions.map((s: any) => ({ 
               ...s, 
               timestamp: toDate(s.timestamp) || new Date() 
           }));
           setFocusSessions(prev => {
-              // Simple dedupe by ID for sessions
               const existingIds = new Set(prev.map(p => p.id));
               const newSessions = remoteSessions.filter((r: any) => !existingIds.has(r.id));
               return [...newSessions, ...prev].sort((a, b) => b.timestamp.getTime() - a.timestamp.getTime());
           });
       }
+
+      if (data.transactions) {
+           setTransactions(prev => {
+                // Simple strategy: prefer cloud data for transactions as they are append-mostly
+                // but let's just replace for now or merge simple
+                return data.transactions || [];
+           });
+      }
       
       if (data.settings) setSettings(data.settings);
   };
 
-  // --- Back Button Handling (Hardware Back Button for Android) ---
   useEffect(() => {
-      // Logic: Push a hash state when opening a modal. 
-      // When back is pressed, popstate fires, and we close the modal.
       const handlePopState = (event: PopStateEvent) => {
-          // If we have an open modal, close it
           if (selectedTaskId) {
               setSelectedTaskId(null);
           } else if (showSettings) {
               setShowSettings(false);
           } else if (isSidebarOpen) {
               setIsSidebarOpen(false);
-          } else {
-              // If nothing is open, we let the browser handle it (exit app in Capacitor usually)
           }
       };
 
@@ -255,7 +248,6 @@ const App: React.FC = () => {
       return () => window.removeEventListener('popstate', handlePopState);
   }, [selectedTaskId, showSettings, isSidebarOpen]);
 
-  // Helper to push state when opening modals
   const pushBackState = () => {
       window.history.pushState({ modal: true }, '');
   };
@@ -275,7 +267,6 @@ const App: React.FC = () => {
       setIsSidebarOpen(true);
   };
 
-  // --- Initialization Effects ---
   useEffect(() => {
       const success = initFirebase();
       setIsFirebaseReady(success);
@@ -303,7 +294,6 @@ const App: React.FC = () => {
                       processIncomingData(data);
                   }
                   
-                  // Only update lastSynced after processing to correctly handle "new local vs old remote" logic inside processIncomingData
                   setLastSynced(new Date());
                   
                   setIsLoading(false);
@@ -330,12 +320,9 @@ const App: React.FC = () => {
       };
   }, []);
 
-  // --- Auto-Refresh on Visibility Change ---
   useEffect(() => {
       const handleVisibilityChange = async () => {
           if (document.visibilityState === 'visible' && user) {
-              console.log("App visible, checking for updates...");
-              // Manually fetch latest data to ensure sync when bringing app to foreground
               const data = await loadUserDataFromFirestore(user.uid);
               if (data) {
                   isRemoteUpdate.current = true;
@@ -349,27 +336,26 @@ const App: React.FC = () => {
       return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
   }, [user]);
 
-  // --- Persistence Strategy ---
   useEffect(() => {
       saveToStorage(STORAGE_KEYS.TASKS, tasks);
       saveToStorage(STORAGE_KEYS.LISTS, lists);
       saveToStorage(STORAGE_KEYS.HABITS, habits);
       saveToStorage(STORAGE_KEYS.FOCUS, focusCategories);
       saveToStorage(STORAGE_KEYS.FOCUS_SESSIONS, focusSessions);
+      saveToStorage(STORAGE_KEYS.TRANSACTIONS, transactions);
       saveToStorage(STORAGE_KEYS.SETTINGS, settings);
       saveToStorage(STORAGE_KEYS.TOKEN, accessToken);
 
       if (user && isFirebaseReady && !isRemoteUpdate.current) {
           if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
           saveTimeoutRef.current = setTimeout(() => {
-              const fullData = { tasks, lists, habits, focusCategories, focusSessions, settings };
+              const fullData = { tasks, lists, habits, focusCategories, focusSessions, transactions, settings };
               saveUserDataToFirestore(user.uid, fullData);
               setLastSynced(new Date());
-          }, 1000); // Reduce save delay to 1s for better multi-device feel
+          }, 1000);
       }
-  }, [tasks, lists, habits, focusCategories, focusSessions, settings, user, isFirebaseReady]);
+  }, [tasks, lists, habits, focusCategories, focusSessions, transactions, settings, user, isFirebaseReady]);
 
-  // --- Online/Offline Listener ---
   useEffect(() => {
     const handleOnline = () => setIsOnline(true);
     const handleOffline = () => setIsOnline(false);
@@ -381,7 +367,6 @@ const App: React.FC = () => {
     };
   }, []);
 
-  // --- Notification System ---
   useEffect(() => {
       requestNotificationPermission();
       const checkReminders = () => {
@@ -402,7 +387,6 @@ const App: React.FC = () => {
       return () => clearInterval(intervalId);
   }, [tasks]);
 
-  // Responsive sidebar
   useEffect(() => {
       const handleResize = () => {
           if (window.innerWidth >= 768) setIsSidebarOpen(true);
@@ -413,11 +397,9 @@ const App: React.FC = () => {
       return () => window.removeEventListener('resize', handleResize);
   }, []);
 
-  // --- Google Calendar Sync ---
   const syncWithGoogleCalendar = async (token: string) => {
       setIsSyncingCalendar(true);
       try {
-          // First, refresh Firestore data to ensure we don't overwrite with stale state
           if (user) {
               const cloudData = await loadUserDataFromFirestore(user.uid);
               if (cloudData) {
@@ -434,7 +416,6 @@ const App: React.FC = () => {
           setTasks(prevTasks => {
               const existingExternalIds = new Set(prevTasks.map(t => t.externalId).filter(Boolean));
               const newTasks = gCalEvents.filter(t => t.externalId && !existingExternalIds.has(t.externalId));
-              // Note: We don't merge GCal events with complex timestamp logic as GCal is external, but we could add updatedAt
               if (newTasks.length > 0) {
                   const newTasksWithTime = newTasks.map(t => ({...t, updatedAt: new Date(), createdAt: new Date()}));
                   return [...prevTasks, ...newTasksWithTime];
@@ -448,7 +429,6 @@ const App: React.FC = () => {
           if (error instanceof Error && error.message === 'Unauthorized') setAccessToken(null);
       } finally {
           setIsSyncingCalendar(false);
-          // Reset remote flag after a short delay
           setTimeout(() => { isRemoteUpdate.current = false; }, 2000);
       }
   };
@@ -459,12 +439,11 @@ const App: React.FC = () => {
           return;
       }
       setIsLoading(true);
-      await handleRefreshFromCloud(); // Cloud
-      if (accessToken) await syncWithGoogleCalendar(accessToken); // GCal
+      await handleRefreshFromCloud(); 
+      if (accessToken) await syncWithGoogleCalendar(accessToken);
       setIsLoading(false);
   };
 
-  // --- Handlers ---
   const handleToggleTask = (taskId: string) => {
     setTasks(tasks.map(t => {
         if (t.id === taskId) {
@@ -598,6 +577,10 @@ const App: React.FC = () => {
       if (currentView === id) setCurrentView(ViewType.Inbox);
   };
 
+  // --- Transaction Handlers ---
+  const handleAddTransaction = (t: Transaction) => setTransactions(prev => [t, ...prev]);
+  const handleDeleteTransaction = (id: string) => setTransactions(prev => prev.filter(t => t.id !== id));
+
   const handleGoogleAuth = async () => {
     if (!isOnline) return;
     try {
@@ -615,16 +598,8 @@ const App: React.FC = () => {
       setShowSettings(false);
   };
 
-  const handleSaveToCloud = () => {
-      if (user) {
-          saveUserDataToFirestore(user.uid, { tasks, lists, habits, focusCategories, focusSessions, settings });
-          setLastSynced(new Date());
-      }
-  };
-
   const handleRefreshFromCloud = async () => {
       if (!user) return;
-      // setIsLoading(true); // Don't block UI if doing bg sync
       const data = await loadUserDataFromFirestore(user.uid);
       if (data) {
           isRemoteUpdate.current = true;
@@ -632,7 +607,6 @@ const App: React.FC = () => {
           setLastSynced(new Date());
           setTimeout(() => { isRemoteUpdate.current = false; }, 1000);
       }
-      // setIsLoading(false);
   };
 
   const handleSetPin = (pin: string) => {
@@ -720,6 +694,14 @@ const App: React.FC = () => {
               onMenuClick={openSidebar}
           />;
       }
+      if (currentView === ViewType.Finance) {
+          return <FinanceView 
+              transactions={transactions}
+              onAddTransaction={handleAddTransaction}
+              onDeleteTransaction={handleDeleteTransaction}
+              onMenuClick={openSidebar}
+          />;
+      }
 
       return <TaskView 
           tasks={tasks} 
@@ -757,7 +739,7 @@ const App: React.FC = () => {
         </div>
       )}
 
-      {/* Settings Modal - Full Screen Mobile Logic */}
+      {/* Settings Modal */}
       {showSettings && (
           <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-6" onClick={() => setShowSettings(false)}>
               <div className="bg-white dark:bg-slate-900 rounded-3xl w-full max-w-md overflow-hidden animate-in zoom-in-95 shadow-2xl" onClick={e => e.stopPropagation()}>
@@ -773,7 +755,6 @@ const App: React.FC = () => {
                                 <div className="flex-1 overflow-hidden">
                                     <div className="font-bold text-lg text-slate-800 dark:text-white truncate">{user.displayName}</div>
                                     <div className="text-xs text-slate-500 dark:text-slate-400 truncate font-medium">{user.email}</div>
-                                    {lastSynced && <div className="text-[10px] text-green-600 dark:text-green-400 mt-1">Last synced {isSameMinute(lastSynced, new Date()) ? 'just now' : lastSynced.toLocaleTimeString()}</div>}
                                 </div>
                                 <div className="flex gap-2">
                                     <button onClick={handleSyncAll} className="p-2.5 bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 rounded-xl hover:bg-blue-100 dark:hover:bg-blue-900/50 transition-colors" title="Sync All">
@@ -811,28 +792,6 @@ const App: React.FC = () => {
                                   <span className="text-sm font-bold text-blue-600 dark:text-blue-400 capitalize">{theme}</span>
                               </div>
                           </div>
-                          
-                          <div className="bg-slate-50 dark:bg-slate-800 p-4 rounded-xl flex flex-col gap-3">
-                              <div className="flex justify-between items-center">
-                                  <div className="flex items-center gap-2">
-                                      <Shield size={16} className="text-slate-500" />
-                                      <span className="font-medium text-slate-700 dark:text-slate-200">App Lock PIN</span>
-                                  </div>
-                                  <span className="text-xs font-bold text-slate-400">{settings.security?.pin ? 'Enabled' : 'Disabled'}</span>
-                              </div>
-                              <input 
-                                type="text"
-                                maxLength={4}
-                                placeholder="Set 4-digit PIN"
-                                value={settings.security?.pin || ''}
-                                onChange={(e) => handleSetPin(e.target.value.replace(/\D/g, ''))}
-                                className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-sm text-center tracking-widest font-mono outline-none focus:border-blue-500 transition-colors"
-                              />
-                          </div>
-                      </div>
-
-                      <div className="text-center pt-2">
-                          <p className="text-xs font-medium text-slate-300 dark:text-slate-600">Version 2.1.0 • Premium Edition</p>
                       </div>
                   </div>
               </div>
@@ -841,7 +800,6 @@ const App: React.FC = () => {
 
       {/* Main Layout Container */}
       <div className="flex flex-1 overflow-hidden h-full w-full">
-          {/* Sidebar - Desktop Only */}
           <div className="hidden md:block h-full">
               <Sidebar 
                   currentView={currentView as any} 
@@ -856,7 +814,6 @@ const App: React.FC = () => {
               />
           </div>
 
-          {/* Mobile Sidebar (Drawer) */}
           <div className="md:hidden">
               <Sidebar 
                   currentView={currentView as any} 
@@ -871,20 +828,17 @@ const App: React.FC = () => {
               />
           </div>
 
-          {/* Main Content Area */}
           <div className="flex-1 flex flex-col relative w-full h-full pb-20 md:pb-0 bg-slate-50 dark:bg-black">
               {renderMainContent()}
           </div>
       </div>
 
-      {/* Mobile Bottom Navigation - Increased padding to ensure it sits on top */}
       <MobileNavigation 
           currentView={currentView} 
           onChangeView={setCurrentView} 
           onMenuClick={openSidebar}
       />
 
-      {/* Task Details Modal */}
       {selectedTaskId && (
           <div className={`fixed inset-0 z-40 bg-slate-900/40 backdrop-blur-sm flex ${isNoteSelected ? 'items-center justify-center' : 'justify-end'}`}>
              <div 
@@ -910,7 +864,6 @@ const App: React.FC = () => {
                      />
                  ) : null}
              </div>
-             {/* Note Modal Backdrop Click Handler */}
              {isNoteSelected && <div className="absolute inset-0 -z-10" onClick={() => setSelectedTaskId(null)} />}
           </div>
       )}

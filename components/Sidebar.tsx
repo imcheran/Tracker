@@ -1,3 +1,4 @@
+
 import React, { useState } from 'react';
 import { 
   Inbox, 
@@ -17,7 +18,8 @@ import {
   Plus,
   Search,
   Zap,
-  Notebook
+  Notebook,
+  Wallet
 } from 'lucide-react';
 import { ViewType } from '../types';
 
@@ -38,7 +40,7 @@ const Sidebar: React.FC<SidebarProps> = ({
     currentView, 
     onChangeView, 
     lists, 
-    enabledFeatures = ['tasks', 'calendar', 'matrix', 'habits', 'focus', 'notes'],
+    enabledFeatures = ['tasks', 'calendar', 'matrix', 'habits', 'focus', 'notes', 'finance'],
     onOpenSettings,
     isOpen,
     onClose,
@@ -142,6 +144,11 @@ const Sidebar: React.FC<SidebarProps> = ({
                         {showFeature('notes') && (
                             <div onClick={() => onChangeView(ViewType.Notes)} className={navItemClass(ViewType.Notes)}>
                                 <Notebook size={20} className={iconClass(ViewType.Notes)} /> Notes
+                            </div>
+                        )}
+                        {showFeature('finance') && (
+                            <div onClick={() => onChangeView(ViewType.Finance)} className={navItemClass(ViewType.Finance)}>
+                                <Wallet size={20} className={iconClass(ViewType.Finance)} /> Finance
                             </div>
                         )}
                     </>

@@ -22,7 +22,8 @@ export enum ViewType {
   Search = 'search',
   Notes = 'notes',
   All = 'all',
-  Archive = 'archive'
+  Archive = 'archive',
+  Finance = 'finance'
 }
 
 export interface Subtask {
@@ -125,6 +126,28 @@ export interface FocusSession {
   taskId?: string;
   taskTitle?: string;
   categoryId?: string;
+}
+
+export interface Transaction {
+  id: string; // Internal ID
+  is_transaction: boolean;
+  amount: number;
+  type: 'debit' | 'credit';
+  merchant: string;
+  date: string; // YYYY-MM-DD
+  time?: string; // HH:MM
+  payment_method: 'UPI' | 'Card' | 'ATM' | 'NEFT' | 'IMPS' | 'RTGS' | 'Other';
+  bank?: string;
+  category: 'Food' | 'Transport' | 'Shopping' | 'Health' | 'Entertainment' | 'Bills' | 'Transfer' | 'Income' | 'Other';
+  transaction_type?: string;
+  exclude_from_budget?: boolean;
+  account_balance?: number;
+  upi_ref?: string;
+  sender_upi_id?: string;
+  account_last_4?: string;
+  notes?: string;
+  raw_sms: string;
+  createdAt: Date;
 }
 
 export interface AppSettings {
