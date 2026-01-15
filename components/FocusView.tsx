@@ -276,7 +276,7 @@ const FocusView: React.FC<FocusViewProps> = ({ categories, onAddCategory, active
                     <circle cx="50%" cy="50%" r="145" fill="white" stroke="none" />
                     <circle cx="50%" cy="50%" r="140" fill="none" stroke="#f1f5f9" strokeWidth="8" />
                     <circle 
-                        cx="50%" cy="50%" r="140" fill="none" stroke={selectedCategory.color} strokeWidth="8" 
+                        cx="50%" cy="50%" r={140} fill="none" stroke={selectedCategory.color} strokeWidth="8" 
                         strokeDasharray={2 * Math.PI * 140}
                         strokeDashoffset={2 * Math.PI * 140 * (1 - getProgress() / 100)}
                         strokeLinecap="round"
@@ -437,8 +437,8 @@ const FocusView: React.FC<FocusViewProps> = ({ categories, onAddCategory, active
 
   return (
     <div className="flex-1 h-full flex flex-col relative overflow-hidden transition-colors duration-500 animate-in fade-in bg-slate-50 text-slate-900">
-      {/* Header */}
-      <div className="h-16 flex items-center justify-between px-6 shrink-0 z-10 border-b border-slate-200 bg-white">
+      {/* Header - Safe Area */}
+      <div className="min-h-16 pt-safe pb-2 flex items-center justify-between px-6 shrink-0 z-10 border-b border-slate-200 bg-white">
           <div className="flex items-center gap-3">
                <button onClick={onMenuClick} className="p-2 -ml-2 rounded-full transition-colors hover:bg-slate-100 text-slate-600">
                    <Menu size={20} />
@@ -541,27 +541,21 @@ const FocusView: React.FC<FocusViewProps> = ({ categories, onAddCategory, active
       {showGoalEditor && (
           <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 backdrop-blur-sm">
               <div className="bg-white w-full max-w-xs rounded-3xl p-6 shadow-2xl animate-in zoom-in-95">
-                  <h3 className="font-bold text-lg mb-6 text-center">Daily Focus Goal</h3>
-                  <div className="flex flex-col items-center gap-4">
-                      <div className="text-5xl font-bold text-slate-800 tabular-nums">
-                          {dailyGoal}<span className="text-lg text-slate-400 font-medium ml-1">min</span>
-                      </div>
+                  <h3 className="font-bold text-lg mb-6 text-slate-800">Set Daily Goal</h3>
+                  <div className="mb-8">
+                      <div className="text-center text-4xl font-bold text-blue-600 mb-2">{dailyGoal} <span className="text-lg text-slate-400 font-medium">min</span></div>
                       <input 
                           type="range" 
-                          min="10" 
-                          max="480" 
+                          min="5" 
+                          max="240" 
                           step="5"
                           value={dailyGoal}
                           onChange={(e) => setDailyGoal(Number(e.target.value))}
-                          className="w-full accent-blue-600 h-2 bg-slate-100 rounded-lg appearance-none cursor-pointer"
+                          className="w-full h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-blue-600"
                       />
-                      <div className="flex justify-between w-full text-xs font-bold text-slate-400">
-                          <span>10m</span>
-                          <span>8h</span>
-                      </div>
                   </div>
-                  <button onClick={() => setShowGoalEditor(false)} className="w-full mt-8 py-3 bg-blue-600 text-white font-bold rounded-xl hover:bg-blue-700 transition-colors">
-                      Set Goal
+                  <button onClick={() => setShowGoalEditor(false)} className="w-full py-3 bg-blue-600 text-white font-bold rounded-xl hover:bg-blue-700 transition-colors shadow-lg active:scale-95">
+                      Save Goal
                   </button>
               </div>
           </div>
@@ -570,55 +564,85 @@ const FocusView: React.FC<FocusViewProps> = ({ categories, onAddCategory, active
       {/* Add Category Modal */}
       {showAddModal && (
           <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 backdrop-blur-sm">
-              <div className="bg-white text-slate-900 w-full max-w-sm rounded-3xl p-6 shadow-2xl animate-in zoom-in-95">
+              <div className="bg-white w-full max-w-sm rounded-3xl p-6 shadow-2xl animate-in zoom-in-95 max-h-[80vh] overflow-y-auto">
                   <div className="flex justify-between items-center mb-6">
-                      <h3 className="font-bold text-lg">New Category</h3>
+                      <h3 className="font-bold text-xl text-slate-800">New Category</h3>
                       <button onClick={() => setShowAddModal(false)} className="p-2 hover:bg-slate-100 rounded-full"><X size={20} className="text-slate-400"/></button>
                   </div>
+                  
                   <div className="space-y-4">
-                      <input 
-                          value={newName} onChange={e => setNewName(e.target.value)}
-                          placeholder="Category Name"
-                          className="w-full p-4 bg-slate-50 rounded-xl border-none outline-none focus:ring-2 focus:ring-blue-500 font-medium placeholder-slate-400"
-                      />
                       <div>
-                          <label className="text-xs font-bold text-slate-400 uppercase mb-2 block">Icon</label>
+                          <label className="text-xs font-bold text-slate-500 uppercase tracking-wide block mb-2">Name</label>
+                          <input 
+                              value={newName}
+                              onChange={(e) => setNewName(e.target.value)}
+                              placeholder="e.g. Work, Study..."
+                              className="w-full bg-slate-100 border-none rounded-xl px-4 py-3 text-slate-800 font-medium focus:ring-2 focus:ring-blue-500 outline-none transition-all"
+                              autoFocus
+                          />
+                      </div>
+
+                      <div>
+                          <label className="text-xs font-bold text-slate-500 uppercase tracking-wide block mb-2">Icon</label>
                           <div className="grid grid-cols-4 gap-2">
                               {categoryIcons.map(icon => (
-                                  <button key={icon} onClick={() => setNewIcon(icon)} className={`p-3 rounded-xl flex items-center justify-center border-2 transition-all ${newIcon === icon ? 'border-blue-500 bg-blue-50 text-blue-600' : 'border-transparent bg-slate-50 text-slate-400'}`}>
+                                  <button
+                                      key={icon}
+                                      onClick={() => setNewIcon(icon)}
+                                      className={`p-3 rounded-xl flex items-center justify-center transition-all ${newIcon === icon ? 'bg-slate-800 text-white shadow-md' : 'bg-slate-100 text-slate-400 hover:bg-slate-200'}`}
+                                  >
                                       {getIcon(icon, 20)}
                                   </button>
                               ))}
                           </div>
                       </div>
+
                       <div>
-                          <label className="text-xs font-bold text-slate-400 uppercase mb-2 block">Color</label>
-                          <div className="flex gap-3 overflow-x-auto pb-2 custom-scrollbar">
-                              {colors.map(c => (
-                                  <button key={c} onClick={() => setNewColor(c)} className={`w-10 h-10 rounded-full shrink-0 border-4 transition-transform ${newColor === c ? 'border-slate-200 scale-110' : 'border-transparent'}`} style={{ backgroundColor: c }} />
+                          <label className="text-xs font-bold text-slate-500 uppercase tracking-wide block mb-2">Color</label>
+                          <div className="flex gap-3 overflow-x-auto pb-2 no-scrollbar">
+                              {colors.map(color => (
+                                  <button
+                                      key={color}
+                                      onClick={() => setNewColor(color)}
+                                      className={`w-10 h-10 rounded-full shrink-0 transition-transform ${newColor === color ? 'scale-110 ring-2 ring-offset-2 ring-slate-300' : 'hover:scale-105'}`}
+                                      style={{ backgroundColor: color }}
+                                  />
                               ))}
                           </div>
                       </div>
-                      
-                      <div className="bg-slate-50 p-1.5 rounded-xl flex text-sm font-bold">
-                          <button onClick={() => setNewMode('pomo')} className={`flex-1 py-2.5 rounded-lg transition-colors ${newMode === 'pomo' ? 'bg-white shadow-sm text-slate-800' : 'text-slate-400'}`}>Pomo</button>
-                          <button onClick={() => setNewMode('stopwatch')} className={`flex-1 py-2.5 rounded-lg transition-colors ${newMode === 'stopwatch' ? 'bg-white shadow-sm text-slate-800' : 'text-slate-400'}`}>Stopwatch</button>
-                      </div>
-                      
-                      {newMode === 'pomo' && (
-                          <div className="bg-slate-50 p-4 rounded-xl flex items-center justify-between">
-                              <span className="font-bold text-slate-600">Duration</span>
-                              <div className="flex items-center gap-2">
-                                  <input type="number" value={newDuration} onChange={e => setNewDuration(Number(e.target.value))} className="w-16 p-2 text-center bg-white rounded-lg font-bold outline-none focus:ring-2 focus:ring-blue-500" />
-                                  <span className="text-xs font-bold text-slate-400">min</span>
-                              </div>
+
+                      <div className="flex gap-4">
+                          <div className="flex-1">
+                              <label className="text-xs font-bold text-slate-500 uppercase tracking-wide block mb-2">Default Duration</label>
+                              <select 
+                                  value={newDuration}
+                                  onChange={(e) => setNewDuration(Number(e.target.value))}
+                                  className="w-full bg-slate-100 border-none rounded-xl px-4 py-3 text-slate-800 font-medium outline-none"
+                              >
+                                  {[15, 25, 30, 45, 60, 90].map(m => <option key={m} value={m}>{m} min</option>)}
+                              </select>
                           </div>
-                      )}
-                      
-                      <button onClick={handleSaveCategory} className="w-full py-4 bg-slate-900 text-white font-bold rounded-2xl hover:bg-slate-800 transition-colors shadow-lg active:scale-95 mt-4">
-                          Create Category
-                      </button>
+                          <div className="flex-1">
+                              <label className="text-xs font-bold text-slate-500 uppercase tracking-wide block mb-2">Mode</label>
+                              <select 
+                                  value={newMode}
+                                  onChange={(e) => setNewMode(e.target.value as TimerMode)}
+                                  className="w-full bg-slate-100 border-none rounded-xl px-4 py-3 text-slate-800 font-medium outline-none"
+                              >
+                                  <option value="pomo">Timer</option>
+                                  <option value="stopwatch">Stopwatch</option>
+                              </select>
+                          </div>
+                      </div>
                   </div>
+
+                  <button 
+                      onClick={handleSaveCategory}
+                      disabled={!newName.trim()}
+                      className="w-full mt-8 py-4 bg-slate-900 text-white font-bold rounded-2xl hover:bg-slate-800 transition-colors shadow-lg active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                      Create Category
+                  </button>
               </div>
           </div>
       )}

@@ -583,8 +583,8 @@ const TaskView: React.FC<TaskViewProps> = ({
 
   return (
     <div className="flex-1 h-full flex flex-col bg-slate-50 dark:bg-slate-950 relative overflow-hidden">
-      {/* Header */}
-      <div className="h-20 flex items-center justify-between px-6 sticky top-0 z-20 shrink-0 bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border-b border-slate-200/50 dark:border-slate-800/50 transition-all">
+      {/* Header - MODIFIED for safe area */}
+      <div className="min-h-16 pt-safe pb-2 flex items-center justify-between px-6 sticky top-0 z-20 shrink-0 bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border-b border-slate-200/50 dark:border-slate-800/50 transition-all">
         {!isSelectMode ? (
             <>
                 <div className="flex items-center gap-4">

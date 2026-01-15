@@ -30,6 +30,7 @@ const CalendarView: React.FC<CalendarViewProps> = ({
   accessToken,
   onToggleTask,
   onSelectTask,
+  onUpdateTask,
   onMenuClick,
   onConnectGCal
 }) => {
@@ -88,7 +89,7 @@ const CalendarView: React.FC<CalendarViewProps> = ({
   return (
     <div className="h-full flex flex-col bg-white flex-1 overflow-hidden">
       {/* Calendar Header */}
-      <div className="p-4 border-b border-slate-100 flex items-center justify-between shrink-0">
+      <div className="min-h-16 pt-safe px-4 pb-2 border-b border-slate-100 flex items-center justify-between shrink-0 bg-white">
          <div className="flex items-center gap-3">
             <button onClick={onMenuClick} className="md:hidden text-slate-500 hover:bg-slate-100 p-2 rounded-md"><Menu size={20}/></button>
             <h1 className="text-xl font-bold text-slate-800">{format(currentMonthDate, 'MMMM yyyy')}</h1>

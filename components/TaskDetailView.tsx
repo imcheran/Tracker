@@ -711,8 +711,8 @@ const TaskDetailView: React.FC<TaskDetailViewProps> = ({
 
   return (
     <div className="h-full flex flex-col relative transition-colors duration-300" style={{ backgroundColor: noteColor }}>
-      {/* 1. Header */}
-      <div className="h-16 flex items-center justify-between px-4 border-b border-black/5 shrink-0 safe-pt">
+      {/* 1. Header - MODIFIED for Safe Area */}
+      <div className="min-h-16 pt-safe flex items-center justify-between px-4 border-b border-black/5 shrink-0">
          <div className="flex items-center gap-4">
              <div className="flex items-center gap-2 bg-white/50 px-3 py-1.5 rounded-lg border border-black/5 backdrop-blur-sm">
                  <div className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: lists.find(l => l.id === task.listId)?.color || '#ccc' }} />

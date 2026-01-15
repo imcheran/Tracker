@@ -36,11 +36,6 @@ const HabitDetailView: React.FC<HabitDetailViewProps> = ({ habit, onClose, onTog
       const end = endOfMonth(currentMonth);
       
       if (habit.frequencyType === 'weekly') {
-          // User request: 3 days/week -> ~12 days/month. 
-          // We use 4 weeks as a standard approximation for "Monthly Goal" display in this context,
-          // or we can count exact weeks. Let's use exact weeks overlapping the month?
-          // The user specifically said "set habit for 3 days per week then 12 days per month".
-          // This implies simple multiplication: count * 4.
           return (habit.frequencyCount || 1) * 4;
       }
       
@@ -93,7 +88,8 @@ const HabitDetailView: React.FC<HabitDetailViewProps> = ({ habit, onClose, onTog
 
   return (
     <div className="h-full flex flex-col bg-white text-slate-900 animate-in slide-in-from-right duration-300 font-sans z-40 relative">
-      <div className="h-16 flex items-center justify-between px-4 shrink-0 border-b border-slate-100 bg-white z-10">
+      {/* Header - Safe Area */}
+      <div className="min-h-16 pt-safe pb-2 flex items-center justify-between px-4 shrink-0 border-b border-slate-100 bg-white z-10">
           <div className="flex items-center gap-4">
               <button onClick={onClose} className="text-slate-500 hover:text-slate-800 p-2 -ml-2 rounded-full hover:bg-slate-50"><ArrowLeft size={24} /></button>
               <h1 className="text-xl font-bold text-slate-800">{habit.name}</h1>
@@ -309,7 +305,8 @@ export const HabitStatsView: React.FC<{ habits: Habit[]; onClose?: () => void }>
 
   return (
     <div className="flex-1 h-full flex flex-col bg-slate-50 text-slate-900 relative overflow-hidden font-sans">
-        <div className="h-14 flex items-center justify-between px-4 shrink-0 bg-white z-10 border-b border-slate-200 shadow-sm">
+        {/* Header - Safe Area */}
+        <div className="min-h-14 pt-safe pb-2 flex items-center justify-between px-4 shrink-0 bg-white z-10 border-b border-slate-200 shadow-sm">
              {onClose ? <button onClick={onClose} className="p-2 -ml-2 text-slate-500 hover:text-slate-800"><X size={24}/></button> : <div className="w-10"></div>}
              <div className="flex bg-slate-100 rounded-lg p-1">
                   {(['Week', 'Month', 'Record'] as Tab[]).map(tab => (
@@ -374,7 +371,8 @@ const HabitView: React.FC<HabitViewProps> = ({ habits, onToggleHabit, onUpdateHa
 
   return (
     <div className="flex-1 h-full flex flex-col bg-slate-50 text-slate-900 overflow-hidden relative font-sans">
-      <div className="h-16 flex items-center justify-between px-4 shrink-0 bg-white z-10 safe-pt border-b border-slate-200 shadow-sm">
+      {/* Header - Safe Area */}
+      <div className="min-h-16 pt-safe pb-2 flex items-center justify-between px-4 shrink-0 bg-white z-10 border-b border-slate-200 shadow-sm">
         <div className="flex items-center gap-4">
             {onMenuClick && (
                 <button onClick={onMenuClick} className="text-slate-500 hover:text-slate-800 p-2 -ml-2 active:bg-slate-100 rounded-full transition-colors"><Menu size={24} /></button>

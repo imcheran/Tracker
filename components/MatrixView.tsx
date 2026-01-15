@@ -140,7 +140,7 @@ const MatrixView: React.FC<MatrixViewProps> = ({ tasks, lists, onMenuClick, onUp
 
   return (
     <div className="flex-1 h-full p-4 bg-slate-50 overflow-hidden flex flex-col">
-       <div className="h-14 flex items-center justify-between mb-2">
+       <div className="min-h-14 pt-safe flex items-center justify-between mb-2 px-2">
          <div className="flex items-center gap-3">
              <button onClick={onMenuClick} className="p-1 -ml-1 text-slate-500 hover:bg-slate-100 rounded-md transition-colors">
                  <Menu size={24} />
