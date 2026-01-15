@@ -1,9 +1,7 @@
 import { initializeApp } from "firebase/app";
-import { getAuth, signInWithCredential, GoogleAuthProvider, signOut, onAuthStateChanged, setPersistence, browserLocalPersistence } from "firebase/auth";
+import { getAuth, signInWithPopup, GoogleAuthProvider, signOut, onAuthStateChanged, setPersistence, browserLocalPersistence } from "firebase/auth";
 import { getAnalytics } from "firebase/analytics";
 import { getFirestore, doc, setDoc, getDoc, onSnapshot } from "firebase/firestore";
-import { GoogleAuth } from '@codetrix-studio/capacitor-google-auth';
-import { Capacitor } from '@capacitor/core';
 
 const firebaseConfig = {
   apiKey: "AIzaSyBliJyouiIZ0opeozDFvjUkcFBzVruOBzI",
@@ -27,16 +25,6 @@ export const initFirebase = (): boolean => {
       analytics = getAnalytics(app);
       auth = getAuth(app);
       db = getFirestore(app);
-      
-      // Initialize Google Auth for Capacitor (Mobile)
-      if (Capacitor.isNativePlatform()) {
-        GoogleAuth.initialize({
-          clientId: '965709257556-i7958klip6ut3mb5fgaffh2p55q3attn.apps.googleusercontent.com',
-          scopes: ['profile', 'email', 'https://www.googleapis.com/auth/calendar.events'],
-          grantOfflineAccess: true,
-        });
-      }
-      
       console.log("Firebase initialized successfully");
     }
     return true;
@@ -48,57 +36,28 @@ export const initFirebase = (): boolean => {
 
 export const loginWithGoogle = async (): Promise<{ user: any; accessToken: string }> => {
   if (!auth) initFirebase();
+  const provider = new GoogleAuthProvider();
+  // Request Calendar scope to support calendar sync features
+  provider.addScope('https://www.googleapis.com/auth/calendar.events');
 
   try {
+    // Explicitly set persistence to local to ensure state is preserved in WebView environments
     await setPersistence(auth, browserLocalPersistence);
 
-    // Check if running on native platform (Android/iOS) or web
-    if (Capacitor.isNativePlatform()) {
-      // NATIVE MOBILE LOGIN (Capacitor)
-      console.log("Using Capacitor Google Auth for native platform");
-      
-      const googleUser = await GoogleAuth.signIn();
-      
-      // Create Firebase credential from Google Auth
-      const credential = GoogleAuthProvider.credential(googleUser.authentication.idToken);
-      
-      // Sign in to Firebase with the credential
-      const result = await signInWithCredential(auth, credential);
-      const user = result.user;
+    const result = await signInWithPopup(auth, provider);
+    const credential = GoogleAuthProvider.credentialFromResult(result);
+    const token = credential?.accessToken || '';
+    const user = result.user;
 
-      return {
-        user: {
-          uid: user.uid,
-          displayName: user.displayName,
-          email: user.email,
-          photoURL: user.photoURL
-        },
-        accessToken: googleUser.authentication.accessToken || ''
-      };
-      
-    } else {
-      // WEB LOGIN (Browser - your Vercel site)
-      console.log("Using web popup for browser");
-      const provider = new GoogleAuthProvider();
-      provider.addScope('https://www.googleapis.com/auth/calendar.events');
-
-      const { signInWithPopup } = await import('firebase/auth');
-      const result = await signInWithPopup(auth, provider);
-      const credential = GoogleAuthProvider.credentialFromResult(result);
-      const token = credential?.accessToken || '';
-      const user = result.user;
-
-      return {
-        user: {
-          uid: user.uid,
-          displayName: user.displayName,
-          email: user.email,
-          photoURL: user.photoURL
-        },
-        accessToken: token
-      };
-    }
-    
+    return {
+      user: {
+        uid: user.uid,
+        displayName: user.displayName,
+        email: user.email,
+        photoURL: user.photoURL
+      },
+      accessToken: token
+    };
   } catch (error) {
     console.error("Google login error", error);
     throw error;
@@ -108,11 +67,6 @@ export const loginWithGoogle = async (): Promise<{ user: any; accessToken: strin
 export const logoutUser = async (): Promise<void> => {
   if (!auth) initFirebase();
   try {
-    // Sign out from Capacitor Google Auth if on native platform
-    if (Capacitor.isNativePlatform()) {
-      await GoogleAuth.signOut();
-    }
-    
     await signOut(auth);
     console.log("Logged out from Firebase");
   } catch (error) {
@@ -139,6 +93,7 @@ export const subscribeToAuthChanges = (callback: (user: any) => void) => {
 export const saveUserDataToFirestore = async (uid: string, data: any) => {
     if (!db) initFirebase();
     try {
+        // Sanitize data to remove undefined values which Firestore doesn't like
         const sanitized = JSON.parse(JSON.stringify(data));
         await setDoc(doc(db, "users", uid), sanitized, { merge: true });
         console.log("Data saved to Firestore for user:", uid);
@@ -177,6 +132,8 @@ export const subscribeToDataChanges = (uid: string, callback: (data: any) => voi
                 callback(doc.data());
             } else {
                 console.log("Snapshot received but document does not exist");
+                // Optionally handle new user setup here if needed, 
+                // but usually the first save handles creation.
             }
         }, 
         (error) => {

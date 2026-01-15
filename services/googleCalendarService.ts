@@ -3,19 +3,25 @@ import { addMinutes, format, parseISO, addDays, isSameDay, isBefore, isValid } f
 
 const CALENDAR_API_BASE = 'https://www.googleapis.com/calendar/v3/calendars/primary/events';
 
+// Helper to convert Task to Google Calendar Event Resource
 const taskToGoogleEvent = (task: Task) => {
+  // Ensure we have a valid start date
   const startDateTime = task.dueDate && isValid(new Date(task.dueDate)) 
     ? new Date(task.dueDate) 
     : new Date();
   
+  // Calculate End Date
+  // If task has an explicit endDate, use it. Otherwise calculate from duration.
   let endDateTime: Date;
   if (task.endDate && isValid(new Date(task.endDate))) {
       endDateTime = new Date(task.endDate);
   } else {
+      // Default to 60 mins if no duration specified
       const duration = task.duration || 60;
       endDateTime = addMinutes(startDateTime, duration);
   }
 
+  // Safety check: End time MUST be after start time
   if (isBefore(endDateTime, startDateTime) || isSameDay(endDateTime, startDateTime) && endDateTime.getTime() === startDateTime.getTime()) {
       endDateTime = addMinutes(startDateTime, 60);
   }
@@ -26,21 +32,30 @@ const taskToGoogleEvent = (task: Task) => {
   };
 
   if (task.isAllDay) {
+    // Google Calendar requires YYYY-MM-DD for all-day events
     const startDateStr = format(startDateTime, 'yyyy-MM-dd');
     resource.start = { date: startDateStr };
     
+    // Google Calendar end date is EXCLUSIVE for all-day events.
+    // e.g. A 1-day event on 2023-10-27 must have start='2023-10-27' and end='2023-10-28'.
+    
+    // If we have an explicit endDate, we use it, but ensure it's at least start + 1 day
     let endDateForGCal = endDateTime;
     
+    // If it ends on the same day as it starts, add 1 day to make it a 1-day event in GCal terms
     if (isSameDay(startDateTime, endDateForGCal)) {
         endDateForGCal = addDays(startDateTime, 1);
     }
     
     resource.end = { date: format(endDateForGCal, 'yyyy-MM-dd') };
   } else {
+    // Specific time events use ISO strings with timezone info if available, or just ISO
     resource.start = { dateTime: startDateTime.toISOString() };
     resource.end = { dateTime: endDateTime.toISOString() };
   }
 
+  // Map priority to colorId (1-11 available in GCal)
+  // 11: Red (High), 5: Yellow (Medium), 9: Blue (Low)
   if (task.priority === Priority.High) resource.colorId = '11';
   else if (task.priority === Priority.Medium) resource.colorId = '5';
   else if (task.priority === Priority.Low) resource.colorId = '9';
@@ -48,8 +63,10 @@ const taskToGoogleEvent = (task: Task) => {
   return resource;
 };
 
+// Helper to convert Google Calendar Event to Task
 const googleEventToTask = (event: any): Task => {
   const isAllDay = !!event.start.date;
+  // Parse dates. Note: start.date is YYYY-MM-DD.
   const startDate = isAllDay ? parseISO(event.start.date) : parseISO(event.start.dateTime);
   
   let endDate: Date;
@@ -59,20 +76,22 @@ const googleEventToTask = (event: any): Task => {
       endDate = parseISO(event.end.dateTime);
   }
   
+  // Calculate duration in minutes
   const duration = (endDate.getTime() - startDate.getTime()) / (1000 * 60);
 
+  // Map Color ID to Priority (Rough mapping)
   let priority = Priority.None;
   if (event.colorId === '11') priority = Priority.High;
   else if (event.colorId === '5') priority = Priority.Medium;
   else if (event.colorId === '9') priority = Priority.Low;
 
   return {
-    id: Date.now().toString() + Math.random().toString(36).substr(2, 9),
+    id: Date.now().toString() + Math.random().toString(36).substr(2, 9), // Generate temporary local ID
     title: event.summary || '(No Title)',
     description: event.description,
     isCompleted: false,
     priority: priority,
-    listId: 'inbox',
+    listId: 'inbox', // Default to inbox
     tags: [],
     dueDate: startDate,
     endDate: endDate,
@@ -154,7 +173,7 @@ export const updateCalendarEvent = async (token: string, task: Task) => {
     console.log("Updating GCal Event Payload:", task.externalId, body);
 
     const response = await fetch(`${CALENDAR_API_BASE}/${task.externalId}`, {
-      method: 'PATCH',
+      method: 'PATCH', // PATCH updates only changed fields
       headers: {
         'Authorization': `Bearer ${token}`,
         'Content-Type': 'application/json'
@@ -165,6 +184,7 @@ export const updateCalendarEvent = async (token: string, task: Task) => {
     if (!response.ok) {
         const err = await response.json();
         console.error("GCal Update Error Response:", err);
+        // If 404/410, maybe we should clear the externalId locally?
         if (response.status === 404 || response.status === 410) {
              console.warn("Event not found on GCal, it might have been deleted remotely.");
         }
