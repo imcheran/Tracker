@@ -1,5 +1,5 @@
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { Transaction } from '../types';
 import { 
   Menu, Plus, ArrowUpRight, ArrowDownLeft, Wallet, 
@@ -23,6 +23,44 @@ const FinanceView: React.FC<FinanceViewProps> = ({
   const [isProcessing, setIsProcessing] = useState(false);
   const [showInput, setShowInput] = useState(false);
   const [currentMonth, setCurrentMonth] = useState(new Date());
+
+  // Auto-check clipboard when app comes into focus
+  useEffect(() => {
+      const checkClipboard = async () => {
+          if (document.visibilityState === 'visible') {
+              try {
+                  // Only works if browser/permission allows. 
+                  // On many modern browsers this requires a user gesture or explicit permission grant.
+                  // We attempt it for "auto" feel if the user has granted permission previously.
+                  const permission = await navigator.permissions.query({ name: 'clipboard-read' as any });
+                  if (permission.state === 'granted' || permission.state === 'prompt') {
+                      const text = await navigator.clipboard.readText();
+                      // Basic heuristic: check for currency or bank keywords to avoid spamming the user
+                      if (text && text.length > 10 && (text.match(/credited/i) || text.match(/debited/i) || text.match(/spent/i) || text.match(/paid/i)) && (text.match(/rs\.?/i) || text.match(/inr/i))) {
+                          // Prevent re-parsing the exact same SMS if already in list? 
+                          // For now, just ask user.
+                          if (confirm("Detected a potential transaction in clipboard. Parse it?\n\n" + text.substring(0, 60) + "...")) {
+                              setSmsInput(text);
+                              setShowInput(true);
+                              handleParse(text);
+                          }
+                      }
+                  }
+              } catch (e) {
+                  // Clipboard access denied or not available in this context
+                  // console.debug("Auto-clipboard check failed", e);
+              }
+          }
+      };
+
+      document.addEventListener('visibilitychange', checkClipboard);
+      window.addEventListener('focus', checkClipboard);
+      
+      return () => {
+          document.removeEventListener('visibilitychange', checkClipboard);
+          window.removeEventListener('focus', checkClipboard);
+      };
+  }, []);
 
   const handleParse = async (textToParse: string = smsInput) => {
       if (!textToParse.trim()) return;

@@ -211,28 +211,32 @@ export const parseFinancialSMS = async (smsText: string): Promise<Transaction | 
         
         CRITICAL RULES FOR EXTRACTION:
         1. **Determine Transaction Type (Credit vs Debit)**:
-           - Focus strictly on the main account holder ("Your A/c", "My A/c", "SB A/c", "Account No").
-           - **CREDIT (Income)**: If "Your A/c ... is credited" or "Credited to your A/c" or "Received". 
-             *Ignore* if the message says "...and Sender A/c is debited". The user is the one being credited.
-           - **DEBIT (Expense)**: If "Your A/c ... is debited" or "Debited from your A/c" or "Purchase" or "Spent" or "Sent".
-             *Ignore* if the message says "...and Receiver A/c is credited". The user is the one being debited.
-           - Examples:
-             - "Your A/c ... credited ... and Sender ... debited" -> CREDIT
-             - "Your A/c ... debited ... and credited to ..." -> DEBIT
-             - "SB 5555 credited Rs.X" -> CREDIT
-             - "Purchase of Rs.X" -> DEBIT
+           - Focus strictly on the OWNER'S account (Your A/c, SB 5555, My A/c).
+           - **CREDIT (Income)**: If the message says "Your A/c ... is credited" or "Credited to your A/c".
+             *IMPORTANT*: Even if the message says "...and Sender A/c is debited", it is still a CREDIT for the user.
+           - **DEBIT (Expense)**: If the message says "Your A/c ... is debited" or "Debited from your A/c".
+             *IMPORTANT*: Even if the message says "...and Receiver A/c is credited", it is still a DEBIT for the user.
+           
+        2. **Fields**:
+           - **Amount**: Number only (no 'Rs.').
+           - **Date**: YYYY-MM-DD.
+           - **Merchant/Party**: The other entity involved (Receiver for debit, Sender for credit).
+           - **Payment Method**: UPI, Card, ATM, NEFT, IMPS, RTGS, Other.
+           - **Category**: Food, Transport, Shopping, Health, Entertainment, Bills, Transfer, Income, Other.
 
-        2. **Amount**: Remove 'Rs.', 'INR' and commas. Return pure number.
-        3. **Date**: Standardize to YYYY-MM-DD. Handle DD-MM-YYYY, DD/MM/YY etc. Use current year if missing.
-        4. **Merchant/Party**: 
-           - Extract the name of the person/shop.
-           - Clean up UPI IDs (e.g., 'amazon.refunds@axisbank' -> 'Amazon Refunds').
-           - For transfers, use the beneficiary name.
-        5. **Category**: Choose closest: Food, Transport, Shopping, Health, Entertainment, Bills, Transfer, Income, Other.
-           - "Refund" -> Income or Shopping (Credit).
-           - "Salary" -> Income.
-           - "Transfer" -> Transfer.
-        6. **Payment Method**: UPI, Card, ATM, NEFT, IMPS, RTGS, Other.
+        FEW-SHOT TRAINING EXAMPLES (Follow these patterns):
+        
+        Input: "Your A/C SB555555 has been debited with Rs.75,000.00 for Within TMB Transfer at 08/01/2026 21:04:46 and credited to A/C XX0369"
+        Output: {"is_transaction": true, "amount": 75000, "type": "debit", "merchant": "TMB Transfer (A/C XX0369)", "date": "2026-01-08", "category": "Transfer", "payment_method": "Other"}
+
+        Input: "Your A/c No.XXXX5555 is credited with Rs.490.00 on 09-01-2026 09:27 AM and UTIB A/c linked to amazon.refunds@axisbank is debited (UPI Ref No.732068000096)"
+        Output: {"is_transaction": true, "amount": 490, "type": "credit", "merchant": "Amazon Refunds", "date": "2026-01-09", "category": "Income", "payment_method": "UPI"}
+
+        Input: "SB 555555 credited Rs.84,144.00 on 07-01-26 19:05.Info: NEFT-TNSC0011100-VAITHEESWARAN POWERL"
+        Output: {"is_transaction": true, "amount": 84144, "type": "credit", "merchant": "Vaitheeswaran Powerl", "date": "2026-01-07", "category": "Income", "payment_method": "NEFT"}
+
+        Input: "Your A/c No.XXXX5555 is debited with Rs.1,718.01 on 29-11-2025 05:05 PM and UTIB A/c linked to maxfashion.payu@axisbank is credited"
+        Output: {"is_transaction": true, "amount": 1718.01, "type": "debit", "merchant": "Max Fashion", "date": "2025-11-29", "category": "Shopping", "payment_method": "UPI"}
 
         Return valid JSON only.`,
         responseMimeType: "application/json",
