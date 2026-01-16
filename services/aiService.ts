@@ -2,9 +2,26 @@
 import { GoogleGenAI, Type } from "@google/genai";
 import { Priority, Transaction } from "../types";
 
+// Safe environment variable accessor
+const getApiKey = () => {
+  try {
+    if (typeof process !== 'undefined' && process.env && process.env.API_KEY) {
+      return process.env.API_KEY;
+    }
+  } catch (e) {}
+  
+  try {
+    if (typeof import.meta !== 'undefined' && (import.meta as any).env && (import.meta as any).env.VITE_API_KEY) {
+      return (import.meta as any).env.VITE_API_KEY;
+    }
+  } catch (e) {}
+
+  return undefined;
+};
+
 // Lazy initialization helper
 const getAiClient = () => {
-  return new GoogleGenAI({ apiKey: process.env.API_KEY });
+  return new GoogleGenAI({ apiKey: getApiKey() || '' });
 };
 
 export const parseSmartTask = async (input: string): Promise<{
@@ -13,7 +30,8 @@ export const parseSmartTask = async (input: string): Promise<{
   dueDate?: string;
   tags: string[];
 }> => {
-  if (!process.env.API_KEY) {
+  const apiKey = getApiKey();
+  if (!apiKey) {
       return { title: input, priority: Priority.None, tags: [] };
   }
   try {
@@ -56,7 +74,7 @@ export const parseSmartTask = async (input: string): Promise<{
 };
 
 export const generateSubtasks = async (taskTitle: string): Promise<string[]> => {
-  if (!process.env.API_KEY) return [];
+  if (!getApiKey()) return [];
   try {
     const ai = getAiClient();
     const response = await ai.models.generateContent({
@@ -86,7 +104,7 @@ export const parseImageTask = async (base64Data: string, mimeType: string): Prom
   description: string;
   tags: string[];
 }> => {
-  if (!process.env.API_KEY) return { title: "New Task from Image", description: "", tags: [] };
+  if (!getApiKey()) return { title: "New Task from Image", description: "", tags: [] };
   try {
     const ai = getAiClient();
     const response = await ai.models.generateContent({
@@ -125,7 +143,7 @@ export const parseVoiceTask = async (base64Data: string, mimeType: string): Prom
   priority: Priority;
   tags: string[];
 }> => {
-  if (!process.env.API_KEY) return { title: "Voice Note", priority: Priority.None, tags: [] };
+  if (!getApiKey()) return { title: "Voice Note", priority: Priority.None, tags: [] };
   try {
     const ai = getAiClient();
     const response = await ai.models.generateContent({
@@ -160,7 +178,7 @@ export const parseVoiceTask = async (base64Data: string, mimeType: string): Prom
 };
 
 export const transcribeAudio = async (base64Data: string, mimeType: string): Promise<string> => {
-  if (!process.env.API_KEY) return "";
+  if (!getApiKey()) return "";
   try {
     const ai = getAiClient();
     const response = await ai.models.generateContent({
@@ -180,7 +198,7 @@ export const transcribeAudio = async (base64Data: string, mimeType: string): Pro
 };
 
 export const extractImageText = async (base64Data: string, mimeType: string): Promise<string> => {
-  if (!process.env.API_KEY) return "";
+  if (!getApiKey()) return "";
   try {
     const ai = getAiClient();
     const response = await ai.models.generateContent({
@@ -200,7 +218,7 @@ export const extractImageText = async (base64Data: string, mimeType: string): Pr
 };
 
 export const parseFinancialSMS = async (smsText: string): Promise<Transaction | null> => {
-  if (!process.env.API_KEY || !smsText.trim()) return null;
+  if (!getApiKey() || !smsText.trim()) return null;
   try {
     const ai = getAiClient();
     const response = await ai.models.generateContent({

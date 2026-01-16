@@ -19,6 +19,7 @@ import { requestNotificationPermission, sendNotification, playAlarmSound } from 
 import { X, LogOut, WifiOff, Settings, Loader2, RefreshCw, Moon, Sun, Shield, Cloud } from 'lucide-react';
 import { isSameMinute, startOfMonth, endOfMonth, addMonths, subMonths } from 'date-fns';
 import { LiveUpdate } from '@capawesome/capacitor-live-update';
+import { Capacitor } from '@capacitor/core';
 
 const App: React.FC = () => {
   // --- Main App State ---
@@ -273,10 +274,12 @@ const App: React.FC = () => {
       setIsLoading(false);
 
       const initLiveUpdate = async () => {
-          try {
-              await LiveUpdate.sync({ channel: 'production' });
-          } catch (error) {
-              console.warn('Live Update failed:', error);
+          if (Capacitor.isNativePlatform()) {
+            try {
+                await LiveUpdate.sync({ channel: 'production' });
+            } catch (error) {
+                console.warn('Live Update failed:', error);
+            }
           }
       };
       initLiveUpdate();
