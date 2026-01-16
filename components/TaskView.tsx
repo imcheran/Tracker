@@ -4,7 +4,8 @@ import { Task, Priority, ViewType, List, AppSettings } from '../types';
 import { 
   CheckCircle2, Plus, Inbox, Search, Layers, Archive, Sun, CalendarDays, Trash2, Menu,
   MoreVertical, Check, X, Notebook, Pin, Image as ImageIcon, ChevronDown,
-  Palette, Clock, ListTodo, Hash, Lock, PenTool, Mic, Type, MousePointer2, Sparkles, Loader2, Users, LayoutGrid, List as ListIcon
+  Palette, Clock, ListTodo, Hash, Lock, PenTool, Mic, Type, MousePointer2, Sparkles, Loader2, Users, LayoutGrid, List as ListIcon,
+  Calendar, FolderInput, ArrowRight
 } from 'lucide-react';
 import { format, isSameDay, addDays, isBefore } from 'date-fns';
 import TaskInputSheet from './TaskInputSheet';
@@ -98,6 +99,130 @@ const NoteCard: React.FC<NoteCardProps> = ({
         )}
     </div>
 );
+
+// Swipeable Task Item Component
+interface SwipeableTaskItemProps {
+    task: Task;
+    isSelected: boolean;
+    lists: List[];
+    onToggle: () => void;
+    onSelect: () => void;
+    onDelete: () => void;
+    onPin: () => void;
+    onDate: () => void;
+    onMove: () => void;
+}
+
+const SwipeableTaskItem: React.FC<SwipeableTaskItemProps> = ({ 
+    task, isSelected, lists, onToggle, onSelect, onDelete, onPin, onDate, onMove 
+}) => {
+    const [offset, setOffset] = useState(0);
+    const [isSwiping, setIsSwiping] = useState(false);
+    const startX = useRef(0);
+    const currentX = useRef(0);
+
+    const handleTouchStart = (e: React.TouchEvent) => {
+        startX.current = e.touches[0].clientX;
+        setIsSwiping(true);
+    };
+
+    const handleTouchMove = (e: React.TouchEvent) => {
+        if (!isSwiping) return;
+        currentX.current = e.touches[0].clientX;
+        const diff = currentX.current - startX.current;
+        
+        // Limit swipe range
+        if (diff > 180) setOffset(180);
+        else if (diff < -120) setOffset(-120);
+        else setOffset(diff);
+    };
+
+    const handleTouchEnd = () => {
+        setIsSwiping(false);
+        // Snap logic
+        if (offset > 80) setOffset(180); // Snap open right swipe (Left Actions)
+        else if (offset < -60) setOffset(-120); // Snap open left swipe (Right Actions)
+        else setOffset(0); // Snap closed
+    };
+
+    // Auto close swipe if tapped elsewhere (simulated by prop updates or effect)
+    useEffect(() => {
+        setOffset(0);
+    }, [task.isCompleted, task.isDeleted]);
+
+    return (
+        <div className="relative overflow-hidden mb-1.5 rounded-xl select-none group touch-pan-y">
+            {/* Left Actions (Revealed on Swipe Right) - Move, Delete, Date */}
+            <div className="absolute inset-y-0 left-0 flex items-center bg-slate-100 dark:bg-slate-900 rounded-xl w-full">
+                <div className="flex h-full" style={{ width: '180px' }}>
+                    <button onClick={(e) => { e.stopPropagation(); onMove(); setOffset(0); }} className="flex-1 bg-blue-500 text-white flex flex-col items-center justify-center gap-1 active:bg-blue-600 transition-colors">
+                        <FolderInput size={18} />
+                        <span className="text-[9px] font-bold">Move</span>
+                    </button>
+                    <button onClick={(e) => { e.stopPropagation(); onDelete(); setOffset(0); }} className="flex-1 bg-red-500 text-white flex flex-col items-center justify-center gap-1 active:bg-red-600 transition-colors">
+                        <Trash2 size={18} />
+                        <span className="text-[9px] font-bold">Delete</span>
+                    </button>
+                    <button onClick={(e) => { e.stopPropagation(); onDate(); setOffset(0); }} className="flex-1 bg-orange-500 text-white flex flex-col items-center justify-center gap-1 active:bg-orange-600 transition-colors">
+                        <Calendar size={18} />
+                        <span className="text-[9px] font-bold">Date</span>
+                    </button>
+                </div>
+            </div>
+
+            {/* Right Actions (Revealed on Swipe Left) - Pin, Done */}
+            <div className="absolute inset-y-0 right-0 flex items-center justify-end bg-slate-100 dark:bg-slate-900 rounded-xl w-full">
+                <div className="flex h-full" style={{ width: '120px' }}>
+                    <button onClick={(e) => { e.stopPropagation(); onPin(); setOffset(0); }} className="flex-1 bg-yellow-500 text-white flex flex-col items-center justify-center gap-1 active:bg-yellow-600 transition-colors">
+                        <Pin size={18} />
+                        <span className="text-[9px] font-bold">{task.isPinned ? 'Unpin' : 'Pin'}</span>
+                    </button>
+                    <button onClick={(e) => { e.stopPropagation(); onToggle(); setOffset(0); }} className="flex-1 bg-green-500 text-white flex flex-col items-center justify-center gap-1 active:bg-green-600 transition-colors">
+                        <CheckCircle2 size={18} />
+                        <span className="text-[9px] font-bold">Done</span>
+                    </button>
+                </div>
+            </div>
+
+            {/* Main Content */}
+            <div 
+                onClick={onSelect}
+                onTouchStart={handleTouchStart}
+                onTouchMove={handleTouchMove}
+                onTouchEnd={handleTouchEnd}
+                className={`relative bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 p-3 rounded-xl shadow-sm flex items-center gap-3 transition-transform duration-300 ease-out z-10 ${isSelected ? 'ring-2 ring-blue-500' : ''}`}
+                style={{ 
+                    transform: `translateX(${offset}px)`,
+                    transition: isSwiping ? 'none' : 'transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1)'
+                }}
+            >
+                <button onClick={(e) => { e.stopPropagation(); onToggle(); }} className={`w-5 h-5 rounded-md border-2 flex items-center justify-center transition-all shrink-0 ${task.isCompleted ? 'bg-blue-500 border-blue-500 text-white' : 'border-slate-300 dark:border-slate-600 hover:border-blue-400'}`}>
+                    {task.isCompleted && <Check size={12} strokeWidth={4}/>}
+                </button>
+                <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2">
+                        <div className={`text-sm font-semibold truncate transition-all leading-tight ${task.isCompleted ? 'line-through text-slate-400' : 'text-slate-900 dark:text-white'}`}>{task.title}</div>
+                        {task.isPinned && <Pin size={12} className="text-orange-500 rotate-45 shrink-0" fill="currentColor"/>}
+                    </div>
+                    {(task.dueDate || task.tags?.length > 0 || task.listId !== 'inbox') && (
+                        <div className="flex items-center gap-2 mt-1 text-[10px] font-bold text-slate-400 uppercase tracking-wide">
+                            {task.dueDate && <span className={isBefore(new Date(task.dueDate), new Date()) && !task.isCompleted ? "text-red-500" : ""}>{format(task.dueDate, 'MMM d')}</span>}
+                            {task.tags?.length > 0 && <span className="text-blue-500">#{task.tags[0]}</span>}
+                            {task.listId !== 'inbox' && (
+                                <div className="flex items-center gap-1">
+                                    <div className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: lists.find(l => l.id === task.listId)?.color }}/>
+                                    <span>{lists.find(l => l.id === task.listId)?.name}</span>
+                                </div>
+                            )}
+                        </div>
+                    )}
+                </div>
+                {/* Priority Indicator Line */}
+                <div className={`w-1 h-8 rounded-full ${task.priority === Priority.High ? 'bg-red-500' : task.priority === Priority.Medium ? 'bg-yellow-500' : task.priority === Priority.Low ? 'bg-blue-500' : 'bg-transparent'}`} />
+            </div>
+        </div>
+    );
+};
 
 const TaskView: React.FC<TaskViewProps> = ({ 
     tasks, lists, viewType, searchQuery, 
@@ -407,7 +532,7 @@ const TaskView: React.FC<TaskViewProps> = ({
                   </section>
               </div>
           ) : (
-              <div className={viewType === ViewType.Notes ? (isGridView ? "columns-1 sm:columns-2 lg:columns-3 gap-4 space-y-4" : "space-y-3 max-w-2xl mx-auto") : "space-y-2"}>
+              <div className={viewType === ViewType.Notes ? (isGridView ? "columns-1 sm:columns-2 lg:columns-3 gap-4 space-y-4" : "space-y-3 max-w-2xl mx-auto") : "space-y-1"}>
                   {filteredTasks.length === 0 && (
                       <div className="col-span-full py-20 flex flex-col items-center opacity-30">
                           <Layers size={64} strokeWidth={1} className="mb-4" />
@@ -415,7 +540,7 @@ const TaskView: React.FC<TaskViewProps> = ({
                       </div>
                   )}
                   {filteredTasks.map((task, i) => (
-                      <div key={task.id} className={`relative break-inside-avoid stagger-appear ${viewType === ViewType.Notes ? 'mb-4' : ''}`} style={{ animationDelay: `${Math.min(i * 50, 600)}ms` }}>
+                      <div key={task.id} className="relative break-inside-avoid stagger-appear" style={{ animationDelay: `${Math.min(i * 50, 600)}ms` }}>
                           {task.isNote ? (
                               <NoteCard 
                                   index={i}
@@ -427,19 +552,17 @@ const TaskView: React.FC<TaskViewProps> = ({
                                   onNoteClick={handleNoteClick}
                               />
                           ) : (
-                              <div onClick={() => handleNoteClick(task)} className={`flex items-center gap-4 p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 shadow-sm hover:shadow-md transition-all active:scale-[0.99] cursor-pointer ${selectedIds.has(task.id) ? 'ring-2 ring-blue-500' : ''}`}>
-                                  <button onClick={(e) => { e.stopPropagation(); onToggleTask(task.id); }} className={`w-6 h-6 rounded-full border-2 flex items-center justify-center transition-all ${task.isCompleted ? 'bg-blue-500 border-blue-500 text-white scale-110' : 'border-slate-200 dark:border-slate-700 hover:border-blue-400'}`}>
-                                      {task.isCompleted && <Check size={14} strokeWidth={4}/>}
-                                  </button>
-                                  <div className="flex-1 min-w-0">
-                                      <div className={`text-sm font-bold truncate transition-all ${task.isCompleted ? 'line-through text-slate-400' : 'text-slate-900 dark:text-white'}`}>{task.title}</div>
-                                      <div className="flex items-center gap-3 mt-1 text-[10px] font-bold text-slate-400 uppercase tracking-widest">
-                                          {task.dueDate && <span>{format(task.dueDate, 'MMM d')}</span>}
-                                          {task.tags?.length > 0 && <span className="text-blue-500">#{task.tags[0]}</span>}
-                                      </div>
-                                  </div>
-                                  <button onClick={(e) => { e.stopPropagation(); onSelectTask(task.id); }} className="p-2 text-slate-300 hover:text-slate-600 dark:hover:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full transition-colors"><MoreVertical size={18}/></button>
-                              </div>
+                              <SwipeableTaskItem
+                                task={task}
+                                isSelected={selectedIds.has(task.id)}
+                                lists={lists}
+                                onToggle={() => onToggleTask(task.id)}
+                                onSelect={() => handleNoteClick(task)}
+                                onDelete={() => onDeleteTask?.(task.id)}
+                                onPin={() => onUpdateTask({ ...task, isPinned: !task.isPinned })}
+                                onDate={() => onSelectTask(task.id)} // For now, opens detail to edit date
+                                onMove={() => onSelectTask(task.id)} // For now, opens detail to edit list
+                              />
                           )}
                       </div>
                   ))}
