@@ -22,6 +22,7 @@ import { X, LogOut, WifiOff, Settings, Loader2, Moon, Sun, Cloud } from 'lucide-
 import { isSameMinute, addMonths } from 'date-fns';
 import { LiveUpdate } from '@capawesome/capacitor-live-update';
 import { Capacitor } from '@capacitor/core';
+import { App as CapacitorApp } from '@capacitor/app';
 
 // Helper functions for missing members
 const startOfMonth = (date: Date) => new Date(date.getFullYear(), date.getMonth(), 1);
@@ -95,6 +96,37 @@ const App: React.FC = () => {
   const isRemoteUpdate = useRef(false);
 
   // --- Effects ---
+  
+  // Handle Android Hardware Back Button
+  useEffect(() => {
+      if (Capacitor.isNativePlatform()) {
+          CapacitorApp.addListener('backButton', ({ canGoBack }) => {
+              if (selectedTaskId) {
+                  setSelectedTaskId(null);
+                  // Remove history state if present
+                  if (window.history.state?.modal) {
+                      window.history.back();
+                  }
+              } else if (showSettings) {
+                  setShowSettings(false);
+              } else if (showProfileMenu) {
+                  setShowProfileMenu(false);
+              } else if (isSidebarOpen) {
+                  setIsSidebarOpen(false);
+              } else if (currentView !== ViewType.Inbox) {
+                  setCurrentView(ViewType.Inbox);
+              } else {
+                  CapacitorApp.exitApp();
+              }
+          });
+      }
+      return () => {
+          if (Capacitor.isNativePlatform()) {
+              CapacitorApp.removeAllListeners();
+          }
+      }
+  }, [selectedTaskId, showSettings, showProfileMenu, isSidebarOpen, currentView]);
+
   useEffect(() => {
       if (Capacitor.isNativePlatform()) {
           LiveUpdate.sync({ channel: 'production' }).catch(console.warn);

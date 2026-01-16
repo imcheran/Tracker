@@ -1,9 +1,13 @@
 
+
 import { GoogleGenAI, Type } from "@google/genai";
 import { Priority, Transaction } from "../types";
 
 // Safe environment variable accessor to prevent runtime crashes if context is missing
 const getApiKey = () => {
+  if (typeof import.meta !== 'undefined' && (import.meta as any).env && (import.meta as any).env.VITE_API_KEY) {
+      return (import.meta as any).env.VITE_API_KEY;
+  }
   if (typeof process !== 'undefined' && process.env && process.env.API_KEY) {
     return process.env.API_KEY;
   }
