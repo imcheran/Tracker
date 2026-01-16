@@ -1,15 +1,16 @@
 
 import React, { useState, useRef, useEffect } from 'react';
-import { Task, Priority, ViewType, List, AppSettings } from '../types';
+import { Task, Priority, ViewType, List, AppSettings, Subtask } from '../types';
 import { 
   Circle, CheckCircle2, Calendar as CalendarIcon, Plus, 
   Inbox, Search, Layers, Archive, Sun, CalendarDays, Trash2, Menu,
   MoreVertical, Check, FolderInput, LayoutList, X,
   Notebook, Pin, Image as ImageIcon, ChevronDown, RefreshCw,
-  Palette, Bell, Undo, Redo, PenTool, Lock
+  Palette, Bell, Undo, Redo, PenTool, Lock, Clock, ListTodo, Tag, Hash, GripVertical, UserPlus
 } from 'lucide-react';
 import { format, isSameDay, addDays, isAfter, isBefore, startOfDay, differenceInCalendarDays } from 'date-fns';
 import TaskInputSheet from './TaskInputSheet';
+import { parseSmartInput } from '../services/nlpService';
 
 interface TaskViewProps {
   tasks: Task[];
@@ -49,7 +50,6 @@ const TaskView: React.FC<TaskViewProps> = ({
   const [isSelectMode, setIsSelectMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [showMenu, setShowMenu] = useState(false);
-  const [showMoveMenu, setShowMoveMenu] = useState(false);
   
   // Note specific state
   const [noteFilter, setNoteFilter] = useState<'active' | 'archive' | 'trash'>('active');
@@ -57,8 +57,10 @@ const TaskView: React.FC<TaskViewProps> = ({
   
   // Note Input State
   const [isNoteInputExpanded, setIsNoteInputExpanded] = useState(false);
+  const [isChecklistMode, setIsChecklistMode] = useState(false);
   const [noteInputTitle, setNoteInputTitle] = useState('');
   const [noteInputContent, setNoteInputContent] = useState('');
+  const [checklistItems, setChecklistItems] = useState<{id: string, text: string, isCompleted: boolean}[]>([]);
   const [noteInputColor, setNoteInputColor] = useState('#ffffff');
   const [noteInputIsPinned, setNoteInputIsPinned] = useState(false);
   const [noteInputAttachments, setNoteInputAttachments] = useState<Task['attachments']>([]);
@@ -85,10 +87,29 @@ const TaskView: React.FC<TaskViewProps> = ({
       };
       document.addEventListener('mousedown', handleClickOutside);
       return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, [isNoteInputExpanded, noteInputTitle, noteInputContent, noteInputColor, noteInputIsPinned, noteInputAttachments, noteInputIsArchived, noteInputReminder]);
+  }, [isNoteInputExpanded, isChecklistMode, noteInputTitle, noteInputContent, checklistItems, noteInputColor, noteInputIsPinned, noteInputAttachments, noteInputIsArchived, noteInputReminder]);
 
   const handleSaveNoteInput = () => {
-      if (noteInputTitle.trim() || noteInputContent.trim() || noteInputAttachments.length > 0) {
+      const hasChecklist = checklistItems.some(i => i.text.trim());
+      const hasContent = noteInputTitle.trim() || noteInputContent.trim() || hasChecklist || noteInputAttachments.length > 0;
+
+      if (hasContent) {
+          const finalSubtasks = checklistItems.filter(i => i.text.trim()).map(i => ({
+              id: i.id,
+              title: i.text,
+              isCompleted: i.isCompleted
+          }));
+
+          // Smart Parsing
+          const combinedText = `${noteInputTitle} ${noteInputContent}`;
+          const { tags, dueDate: parsedDate } = parseSmartInput(combinedText);
+          
+          let finalReminder = noteInputReminder;
+          if (!finalReminder && parsedDate) {
+              finalReminder = parsedDate;
+              finalReminder.setHours(9, 0, 0, 0);
+          }
+
           onAddTask({
               id: Date.now().toString(),
               title: noteInputTitle,
@@ -99,21 +120,59 @@ const TaskView: React.FC<TaskViewProps> = ({
               isCompleted: false,
               priority: Priority.None,
               listId: 'inbox',
-              tags: [],
-              subtasks: [],
+              tags: tags,
+              subtasks: finalSubtasks,
               attachments: noteInputAttachments,
               isArchived: noteInputIsArchived,
-              reminder: noteInputReminder
+              reminder: finalReminder
           });
       }
+      resetNoteInput();
+  };
+
+  const resetNoteInput = () => {
       setIsNoteInputExpanded(false);
+      setIsChecklistMode(false);
       setNoteInputTitle('');
       setNoteInputContent('');
+      setChecklistItems([]);
       setNoteInputColor('#ffffff');
       setNoteInputIsPinned(false);
       setNoteInputAttachments([]);
       setNoteInputIsArchived(false);
       setNoteInputReminder(undefined);
+  };
+
+  const toggleChecklistMode = () => {
+      if (!isChecklistMode) {
+          const lines = noteInputContent.split('\n').filter(l => l.trim());
+          const items = lines.length > 0 
+              ? lines.map(l => ({ id: Math.random().toString(36).substr(2, 9), text: l, isCompleted: false }))
+              : [{ id: Math.random().toString(36).substr(2, 9), text: '', isCompleted: false }];
+          setChecklistItems(items);
+          setNoteInputContent('');
+      } else {
+          const text = checklistItems.map(i => i.text).join('\n');
+          setNoteInputContent(text);
+          setChecklistItems([]);
+      }
+      setIsChecklistMode(!isChecklistMode);
+  };
+
+  const handleChecklistChange = (id: string, text: string) => {
+      setChecklistItems(prev => prev.map(item => item.id === id ? { ...item, text } : item));
+  };
+
+  const handleChecklistEnter = (index: number) => {
+      const newItems = [...checklistItems];
+      newItems.splice(index + 1, 0, { id: Math.random().toString(36).substr(2, 9), text: '', isCompleted: false });
+      setChecklistItems(newItems);
+  };
+
+  const handleChecklistDelete = (index: number) => {
+      if (checklistItems.length > 1) {
+          setChecklistItems(prev => prev.filter((_, i) => i !== index));
+      }
   };
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -131,6 +190,20 @@ const TaskView: React.FC<TaskViewProps> = ({
           };
           reader.readAsDataURL(file);
       }
+  };
+
+  const toggleReminder = () => {
+      if (noteInputReminder) {
+          setNoteInputReminder(undefined);
+      } else {
+          const tmrw = addDays(new Date(), 1);
+          tmrw.setHours(9, 0, 0, 0);
+          setNoteInputReminder(tmrw);
+      }
+  };
+
+  const insertTag = () => {
+      setNoteInputContent(prev => prev + (prev.endsWith(' ') || prev.length === 0 ? '#' : ' #'));
   };
 
   const handleNoteClick = (note: Task) => {
@@ -158,8 +231,6 @@ const TaskView: React.FC<TaskViewProps> = ({
 
   // Filter tasks based on view
   const filteredTasks = tasks.filter(task => {
-    // Exclude Calendar Events from standard task lists to avoid cluttering "Tasks" with "Classes"
-    // Unless we are in search or all mode (optional, but cleaner to hide by default)
     if (task.isEvent) return false;
 
     if (viewType === ViewType.Search) {
@@ -187,7 +258,6 @@ const TaskView: React.FC<TaskViewProps> = ({
 
     const today = new Date();
     
-    // Default show completed in list unless filtered
     if (viewType === ViewType.Inbox) return task.listId === 'inbox';
     if (viewType === ViewType.All) return true;
     if (viewType === ViewType.Today) return task.dueDate && isSameDay(new Date(task.dueDate), today);
@@ -218,10 +288,10 @@ const TaskView: React.FC<TaskViewProps> = ({
         case ViewType.Archive: return { title: "Archive", icon: <Archive size={22} className="text-slate-500"/>, subtitle: "Stored tasks" };
         case ViewType.Search: return { title: `Search`, icon: <Search size={22} className="text-slate-500"/>, subtitle: `"${searchQuery}"` };
         case ViewType.Notes: 
-            let subtitle = "Ideas & Capture";
-            if (noteFilter === 'archive') subtitle = "Archived Notes";
-            if (noteFilter === 'trash') subtitle = "Deleted Notes";
-            return { title: "Notes", icon: <Notebook size={22} className="text-yellow-500"/>, subtitle };
+            let title = "Notes";
+            if (noteFilter === 'archive') title = "Archive";
+            if (noteFilter === 'trash') title = "Trash";
+            return { title: title, icon: <Notebook size={22} className="text-yellow-500"/>, subtitle: "Ideas" };
         default: 
             const list = lists.find(l => l.id === viewType);
             return { title: list?.name || "Tasks", icon: <div className="w-4 h-4 rounded-full border-2" style={{borderColor: list?.color}}/>, subtitle: "List" };
@@ -289,12 +359,14 @@ const TaskView: React.FC<TaskViewProps> = ({
       const borderColor = KEEP_COLORS.find(c => c.color === note.color)?.border || 'border-slate-200';
       const isDarkBg = note.color === '#1e293b'; 
       const textColor = isDarkBg ? 'text-white' : 'text-slate-800';
-      const subtextColor = isDarkBg ? 'text-slate-300' : 'text-slate-700';
+      const subtextColor = isDarkBg ? 'text-slate-300' : 'text-slate-600';
+      const incompleteSubtasks = note.subtasks?.filter(s => !s.isCompleted) || [];
+      const completedSubtasks = note.subtasks?.filter(s => s.isCompleted) || [];
 
       return (
           <div 
               key={note.id}
-              className={`break-inside-avoid rounded-2xl shadow-sm border transition-all relative group overflow-visible mb-4 ${isSelected ? 'ring-2 ring-blue-500 z-10' : `${borderColor} hover:shadow-md hover:border-slate-300 dark:hover:border-slate-600`}`}
+              className={`break-inside-avoid rounded-2xl shadow-sm border transition-all relative group overflow-hidden mb-4 ${isSelected ? 'ring-2 ring-blue-500 z-10' : `${borderColor} hover:shadow-md hover:border-slate-300 dark:hover:border-slate-600`}`}
               style={{ backgroundColor: note.color || '#ffffff' }}
           >
               <div onClick={() => handleNoteClick(note)} className="cursor-pointer">
@@ -306,14 +378,52 @@ const TaskView: React.FC<TaskViewProps> = ({
                   ) : (
                       <>
                           {firstImage && (
-                              <div className="h-40 overflow-hidden relative border-b border-black/5 rounded-t-2xl">
+                              <div className="h-40 overflow-hidden relative border-b border-black/5">
                                   <img src={firstImage.url} alt="Note Attachment" className="w-full h-full object-cover" />
                               </div>
                           )}
 
                           <div className="p-4 pb-2">
                               {note.title && <h3 className={`font-bold ${textColor} text-base mb-2 leading-tight`}>{note.title}</h3>}
-                              {note.description && <p className={`${subtextColor} text-sm whitespace-pre-line mb-3 font-normal opacity-90 line-clamp-[10]`}>{note.description}</p>}
+                              {note.description && <p className={`${subtextColor} text-sm whitespace-pre-line mb-3 font-normal opacity-90 line-clamp-[8]`}>{note.description}</p>}
+                              
+                              {/* Subtasks Preview */}
+                              {incompleteSubtasks.length > 0 && (
+                                  <div className="mt-2 space-y-1.5">
+                                      {incompleteSubtasks.slice(0, 4).map(st => (
+                                          <div key={st.id} className={`flex items-start gap-2 text-xs ${subtextColor}`}>
+                                              <div className={`mt-0.5 w-3.5 h-3.5 border rounded-sm flex-shrink-0 ${isDarkBg ? 'border-slate-500' : 'border-slate-400'}`} />
+                                              <span className="truncate leading-relaxed">{st.title}</span>
+                                          </div>
+                                      ))}
+                                      {incompleteSubtasks.length > 4 && (
+                                          <div className={`text-[10px] ${subtextColor} opacity-70 pl-6`}>+{incompleteSubtasks.length - 4} more items</div>
+                                      )}
+                                  </div>
+                              )}
+                              
+                              {completedSubtasks.length > 0 && incompleteSubtasks.length === 0 && (
+                                  <div className="mt-2 flex items-center gap-1.5 opacity-60">
+                                      <CheckCircle2 size={12} className={subtextColor} />
+                                      <span className={`text-xs ${subtextColor}`}>All items completed</span>
+                                  </div>
+                              )}
+
+                              {/* Footer (Tags, Reminder) */}
+                              {(note.tags?.length > 0 || note.reminder) && (
+                                <div className="flex flex-wrap gap-1.5 mt-3">
+                                    {note.reminder && (
+                                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold flex items-center gap-1 border border-black/5 ${isDarkBg ? 'bg-white/10 text-white' : 'bg-black/5 text-slate-700'}`}>
+                                            <Bell size={10} /> {format(new Date(note.reminder), 'MMM d, h:mm a')}
+                                        </span>
+                                    )}
+                                    {note.tags?.map(tag => (
+                                        <span key={tag} className={`px-2 py-0.5 rounded-full text-[10px] font-bold flex items-center gap-1 border border-black/5 ${isDarkBg ? 'bg-white/10 text-white' : 'bg-black/5 text-slate-700'}`}>
+                                            <Hash size={9} /> {tag}
+                                        </span>
+                                    ))}
+                                </div>
+                              )}
                           </div>
                       </>
                   )}
@@ -328,11 +438,43 @@ const TaskView: React.FC<TaskViewProps> = ({
                   
                   {note.isPinned && !isSelectMode && (
                       <div className="absolute top-2 right-2 z-10 opacity-100 transition-opacity">
-                         <div className="w-8 h-8 rounded-full bg-black/5 flex items-center justify-center text-slate-700">
+                         <div className="w-8 h-8 rounded-full bg-black/5 dark:bg-white/10 flex items-center justify-center text-slate-700 dark:text-white backdrop-blur-sm">
                               <Pin size={14} fill="currentColor" />
                          </div>
                       </div>
                   )}
+              </div>
+
+              {/* Hover Actions Bar */}
+              <div className="hidden group-hover:flex items-center justify-between px-2 pb-2 pt-1 transition-opacity duration-200">
+                  <div className="flex gap-0.5">
+                      <button 
+                          onClick={() => onUpdateTask({...note, reminder: addDays(new Date(), 1)})}
+                          className={`p-1.5 rounded-full ${isDarkBg ? 'hover:bg-white/20 text-slate-300' : 'hover:bg-black/10 text-slate-500'}`} 
+                          title="Remind me"
+                      >
+                          <Bell size={16}/>
+                      </button>
+                      <button className={`p-1.5 rounded-full ${isDarkBg ? 'hover:bg-white/20 text-slate-300' : 'hover:bg-black/10 text-slate-500'}`} title="Collaborator">
+                          <UserPlus size={16}/>
+                      </button>
+                      <button className={`p-1.5 rounded-full ${isDarkBg ? 'hover:bg-white/20 text-slate-300' : 'hover:bg-black/10 text-slate-500'}`} title="Background options">
+                          <Palette size={16}/>
+                      </button>
+                      <button className={`p-1.5 rounded-full ${isDarkBg ? 'hover:bg-white/20 text-slate-300' : 'hover:bg-black/10 text-slate-500'}`} title="Add image">
+                          <ImageIcon size={16}/>
+                      </button>
+                      <button 
+                          onClick={() => onUpdateTask({...note, isArchived: !note.isArchived})}
+                          className={`p-1.5 rounded-full ${isDarkBg ? 'hover:bg-white/20 text-slate-300' : 'hover:bg-black/10 text-slate-500'}`} 
+                          title="Archive"
+                      >
+                          <Archive size={16}/>
+                      </button>
+                      <button className={`p-1.5 rounded-full ${isDarkBg ? 'hover:bg-white/20 text-slate-300' : 'hover:bg-black/10 text-slate-500'}`} title="More">
+                          <MoreVertical size={16}/>
+                      </button>
+                  </div>
               </div>
           </div>
       );
@@ -346,8 +488,9 @@ const TaskView: React.FC<TaskViewProps> = ({
                   onClick={() => setIsNoteInputExpanded(true)}
               >
                   <span className="text-slate-500 dark:text-slate-400 font-medium text-sm">Take a note...</span>
-                  <div className="flex items-center gap-2 text-slate-400">
-                      <ImageIcon size={20} />
+                  <div className="flex items-center gap-3 text-slate-400">
+                      <ListTodo size={20} className="hover:text-slate-600 transition-colors" />
+                      <ImageIcon size={20} className="hover:text-slate-600 transition-colors" />
                   </div>
               </div>
           );
@@ -361,26 +504,101 @@ const TaskView: React.FC<TaskViewProps> = ({
           >
               <div className="flex items-start p-4 pb-2 gap-2">
                   <div className="flex-1 space-y-2">
-                       <input 
-                          value={noteInputTitle}
-                          onChange={(e) => setNoteInputTitle(e.target.value)}
-                          placeholder="Title"
-                          className="w-full text-base font-bold bg-transparent outline-none placeholder:text-slate-400 text-slate-800 dark:text-slate-200"
-                          autoFocus
-                       />
-                       <textarea 
-                          value={noteInputContent}
-                          onChange={(e) => setNoteInputContent(e.target.value)}
-                          placeholder="Take a note..."
-                          className="w-full text-sm font-medium bg-transparent outline-none placeholder:text-slate-500 text-slate-700 dark:text-slate-300 resize-none min-h-[60px]"
-                          rows={3}
-                       />
+                       <div className="flex items-center justify-between">
+                           <input 
+                              value={noteInputTitle}
+                              onChange={(e) => setNoteInputTitle(e.target.value)}
+                              placeholder="Title"
+                              className={`flex-1 text-base font-bold bg-transparent outline-none placeholder:text-slate-400/70 text-slate-800 dark:text-white ${noteInputColor === '#1e293b' ? 'text-white' : ''}`}
+                              autoFocus={!isChecklistMode}
+                           />
+                           <button 
+                              onClick={() => setNoteInputIsPinned(!noteInputIsPinned)}
+                              className={`p-1.5 rounded-full hover:bg-black/5 transition-colors ${noteInputIsPinned ? 'text-blue-500' : 'text-slate-400'}`}
+                           >
+                               <Pin size={18} fill={noteInputIsPinned ? "currentColor" : "none"} />
+                           </button>
+                       </div>
+                       
+                       {isChecklistMode ? (
+                           <div className="space-y-1">
+                               {checklistItems.map((item, index) => (
+                                   <div key={item.id} className="flex items-center gap-2 group">
+                                       <Plus size={16} className="text-slate-300" />
+                                       <input 
+                                           value={item.text}
+                                           onChange={(e) => handleChecklistChange(item.id, e.target.value)}
+                                           onKeyDown={(e) => {
+                                               if (e.key === 'Enter') {
+                                                   e.preventDefault();
+                                                   handleChecklistEnter(index);
+                                               }
+                                               if (e.key === 'Backspace' && !item.text) {
+                                                   e.preventDefault();
+                                                   handleChecklistDelete(index);
+                                               }
+                                           }}
+                                           className={`flex-1 bg-transparent outline-none text-sm ${noteInputColor === '#1e293b' ? 'text-slate-300' : 'text-slate-700 dark:text-slate-300'}`}
+                                           placeholder="List item"
+                                           autoFocus
+                                       />
+                                       <button onClick={() => handleChecklistDelete(index)} className="opacity-0 group-hover:opacity-100 p-1 text-slate-400 hover:text-red-500"><X size={14}/></button>
+                                   </div>
+                               ))}
+                               <div className="flex items-center gap-2 py-1 cursor-text" onClick={() => handleChecklistEnter(checklistItems.length - 1)}>
+                                   <Plus size={16} className="text-slate-300" />
+                                   <span className="text-sm text-slate-400">List item</span>
+                               </div>
+                           </div>
+                       ) : (
+                           <textarea 
+                              value={noteInputContent}
+                              onChange={(e) => setNoteInputContent(e.target.value)}
+                              placeholder="Take a note..."
+                              className={`w-full text-sm font-medium bg-transparent outline-none placeholder:text-slate-500/70 text-slate-700 dark:text-slate-300 resize-none min-h-[60px] ${noteInputColor === '#1e293b' ? 'text-slate-300' : ''}`}
+                              rows={3}
+                           />
+                       )}
+                       
+                       {/* Chips Row: Reminder / Tags Preview */}
+                       {(noteInputReminder) && (
+                           <div className="flex gap-2 pt-1">
+                               {noteInputReminder && (
+                                   <div className="flex items-center gap-1 bg-black/5 dark:bg-white/10 px-2 py-1 rounded-md text-[10px] font-bold text-slate-600 dark:text-slate-300 border border-black/5">
+                                       <Clock size={10} />
+                                       {format(noteInputReminder, 'MMM d, h:mm a')}
+                                       <button onClick={() => setNoteInputReminder(undefined)} className="ml-1 hover:text-red-500"><X size={10}/></button>
+                                   </div>
+                               )}
+                           </div>
+                       )}
+
+                       {/* Attachments Preview */}
+                       {noteInputAttachments.length > 0 && (
+                           <div className="flex gap-2 overflow-x-auto pt-2">
+                               {noteInputAttachments.map(att => (
+                                   <div key={att.id} className="w-16 h-16 rounded-md overflow-hidden relative group border border-black/10">
+                                       <img src={att.url} className="w-full h-full object-cover" />
+                                       <button onClick={() => setNoteInputAttachments(prev => prev.filter(a => a.id !== att.id))} className="absolute top-0 right-0 bg-black/50 text-white p-0.5 opacity-0 group-hover:opacity-100 transition-opacity"><X size={12}/></button>
+                                   </div>
+                               ))}
+                           </div>
+                       )}
                   </div>
               </div>
 
               {/* Toolbar */}
-              <div className="flex items-center justify-between px-2 py-2">
+              <div className="flex items-center justify-between px-2 py-2 border-t border-black/5 dark:border-white/5">
                    <div className="flex items-center gap-1">
+                       <button onClick={toggleChecklistMode} className={`p-2 rounded-full hover:bg-black/5 transition-colors ${isChecklistMode ? 'text-blue-500 bg-blue-50 dark:bg-blue-900/20' : 'text-slate-600 dark:text-slate-400'}`} title="Checklist">
+                           <ListTodo size={18} />
+                       </button>
+                       <button onClick={toggleReminder} className={`p-2 rounded-full hover:bg-black/5 transition-colors ${noteInputReminder ? 'text-blue-500 bg-blue-50 dark:bg-blue-900/20' : 'text-slate-600 dark:text-slate-400'}`} title="Reminder">
+                           <Bell size={18} />
+                       </button>
+                       <button className="p-2 rounded-full hover:bg-black/5 text-slate-600 dark:text-slate-400 transition-colors" title="Collaborator">
+                           <UserPlus size={18} />
+                       </button>
                        <div className="relative group/color">
                            <button className="p-2 rounded-full hover:bg-black/5 text-slate-600 dark:text-slate-400 transition-colors" title="Background options">
                                <Palette size={18} />
@@ -399,10 +617,24 @@ const TaskView: React.FC<TaskViewProps> = ({
                                 </div>
                            </div>
                        </div>
+                       <button onClick={() => fileInputRef.current?.click()} className="p-2 rounded-full hover:bg-black/5 text-slate-600 dark:text-slate-400 transition-colors">
+                           <ImageIcon size={18} />
+                           <input type="file" ref={fileInputRef} className="hidden" accept="image/*" onChange={handleFileUpload}/>
+                       </button>
+                       <button onClick={insertTag} className="p-2 rounded-full hover:bg-black/5 text-slate-600 dark:text-slate-400 transition-colors" title="Tag">
+                           <Hash size={18} />
+                       </button>
+                       <button 
+                          onClick={() => setNoteInputIsArchived(!noteInputIsArchived)} 
+                          className={`p-2 rounded-full hover:bg-black/5 transition-colors ${noteInputIsArchived ? 'text-blue-500' : 'text-slate-600 dark:text-slate-400'}`}
+                          title="Archive"
+                        >
+                           <Archive size={18} />
+                       </button>
                    </div>
                    <button 
                       onClick={handleSaveNoteInput}
-                      className="px-6 py-2 rounded-lg font-bold text-slate-800 dark:text-slate-200 hover:bg-black/5 transition-colors text-xs uppercase tracking-wide"
+                      className="px-4 py-1.5 rounded-lg font-bold text-slate-800 dark:text-white hover:bg-black/5 transition-colors text-xs"
                    >
                        Close
                    </button>
@@ -412,6 +644,8 @@ const TaskView: React.FC<TaskViewProps> = ({
   };
 
   const isTaskView = viewType !== ViewType.Notes && viewType !== ViewType.Search;
+  const pinnedNotes = filteredTasks.filter(t => t.isPinned);
+  const otherNotes = filteredTasks.filter(t => !t.isPinned);
 
   return (
     <div className="flex-1 h-full flex flex-col bg-slate-50 dark:bg-slate-950 relative overflow-hidden">
@@ -424,7 +658,33 @@ const TaskView: React.FC<TaskViewProps> = ({
                         <Menu size={20} />
                     </button>
                     <div>
-                        {isTaskView ? (
+                        {viewType === ViewType.Notes ? (
+                            <div className="relative group cursor-pointer" onClick={() => setShowNoteFilterMenu(!showNoteFilterMenu)}>
+                                <div className="flex items-center gap-2">
+                                    <h1 className="text-xl font-bold text-slate-800 dark:text-white flex items-center gap-2">
+                                        {icon}
+                                        {title}
+                                    </h1>
+                                    <ChevronDown size={14} className="text-slate-400 group-hover:text-slate-600 transition-colors" />
+                                </div>
+                                {showNoteFilterMenu && (
+                                    <>
+                                        <div className="fixed inset-0 z-20" onClick={(e) => { e.stopPropagation(); setShowNoteFilterMenu(false); }}/>
+                                        <div className="absolute top-full left-0 mt-2 w-48 bg-white dark:bg-slate-900 rounded-xl shadow-xl ring-1 ring-slate-100 dark:ring-slate-700 z-30 py-1 animate-scale-in">
+                                            <button onClick={() => { setNoteFilter('active'); setShowNoteFilterMenu(false); }} className="w-full text-left px-4 py-2 hover:bg-slate-50 dark:hover:bg-slate-800 text-sm font-medium flex items-center gap-2 text-slate-700 dark:text-slate-200">
+                                                <Notebook size={16} className="text-yellow-500"/> Notes
+                                            </button>
+                                            <button onClick={() => { setNoteFilter('archive'); setShowNoteFilterMenu(false); }} className="w-full text-left px-4 py-2 hover:bg-slate-50 dark:hover:bg-slate-800 text-sm font-medium flex items-center gap-2 text-slate-700 dark:text-slate-200">
+                                                <Archive size={16} className="text-slate-500"/> Archive
+                                            </button>
+                                            <button onClick={() => { setNoteFilter('trash'); setShowNoteFilterMenu(false); }} className="w-full text-left px-4 py-2 hover:bg-slate-50 dark:hover:bg-slate-800 text-sm font-medium flex items-center gap-2 text-red-600">
+                                                <Trash2 size={16} className="text-red-500"/> Trash
+                                            </button>
+                                        </div>
+                                    </>
+                                )}
+                            </div>
+                        ) : isTaskView ? (
                             <div className="relative group cursor-pointer" onClick={() => setShowTaskViewMenu(!showTaskViewMenu)}>
                                 <div className="flex items-center gap-2">
                                     <h1 className="text-xl font-bold text-slate-800 dark:text-white flex items-center gap-2">
@@ -469,7 +729,7 @@ const TaskView: React.FC<TaskViewProps> = ({
                                       onClick={toggleSelectMode}
                                       className="w-full text-left px-4 py-2.5 hover:bg-slate-50 dark:hover:bg-slate-800 text-sm font-medium text-slate-700 dark:text-slate-200 flex items-center gap-2"
                                     >
-                                       <CheckCircle2 size={16} /> Select Tasks
+                                       <CheckCircle2 size={16} /> Select Items
                                    </button>
                                </div>
                            </>
@@ -508,11 +768,36 @@ const TaskView: React.FC<TaskViewProps> = ({
             </div>
         ) : (
             (viewType === ViewType.Notes) ? (
-                <div className="p-4 sm:p-6 pb-32 space-y-8 max-w-[1200px] mx-auto">
+                <div className="p-4 sm:p-6 pb-32 space-y-4 max-w-[1200px] mx-auto">
                     {noteFilter === 'active' && <div className="flex justify-center mb-8 relative z-20">{renderNoteInput()}</div>}
-                    <div className="columns-1 sm:columns-2 lg:columns-3 gap-4 space-y-4">
-                        {filteredTasks.map(renderNoteCard)}
-                    </div>
+                    
+                    {filteredTasks.length === 0 ? (
+                        <div className="text-center py-20 text-slate-300 dark:text-slate-600">
+                            <Notebook size={48} className="mx-auto mb-4 opacity-20"/>
+                            <p>No notes here.</p>
+                        </div>
+                    ) : (
+                        <>
+                            {pinnedNotes.length > 0 && (
+                                <div className="mb-8">
+                                    <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-3 px-1 flex items-center gap-1">
+                                        <Pin size={12} fill="currentColor"/> Pinned
+                                    </h3>
+                                    <div className="columns-1 sm:columns-2 lg:columns-3 gap-4 space-y-4">
+                                        {pinnedNotes.map(renderNoteCard)}
+                                    </div>
+                                </div>
+                            )}
+                            
+                            {(pinnedNotes.length > 0 && otherNotes.length > 0) && (
+                                <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-3 px-1">Others</h3>
+                            )}
+                            
+                            <div className="columns-1 sm:columns-2 lg:columns-3 gap-4 space-y-4">
+                                {otherNotes.map(renderNoteCard)}
+                            </div>
+                        </>
+                    )}
                 </div>
             ) : (
                 <div className="max-w-4xl mx-auto p-4 sm:p-6 space-y-3 pb-32 animate-fade-in">
