@@ -3,8 +3,7 @@ import React, { useState, useMemo } from 'react';
 import { Transaction } from '../types';
 import { 
   Menu, Plus, ArrowUpRight, ArrowDownLeft, Wallet, 
-  Search, Trash2, Calendar, CreditCard, X, RefreshCw,
-  PieChart as PieChartIcon
+  X, PieChart as PieChartIcon
 } from 'lucide-react';
 import { format, parseISO, startOfMonth, endOfMonth, isWithinInterval } from 'date-fns';
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from 'recharts';
@@ -60,11 +59,6 @@ const FinanceView: React.FC<FinanceViewProps> = ({
           .map(([name, value]) => ({ name, value, percentage: total > 0 ? Math.round((value / total) * 100) : 0 }))
           .sort((a, b) => b.value - a.value);
   }, [filteredTransactions]);
-
-  const getCategoryIcon = (cat: string) => {
-      const map: Record<string, string> = { 'Food': '🍔', 'Transport': '🚗', 'Shopping': '🛍️', 'Health': '💊', 'Entertainment': '🎬', 'Bills': '💡', 'Transfer': '💸', 'Income': '💰' };
-      return map[cat] || '📝';
-  };
 
   const handleManualSubmit = () => {
       if (!amount || !merchant) return;
@@ -153,10 +147,40 @@ const FinanceView: React.FC<FinanceViewProps> = ({
                 </div>
             )}
 
+            {/* List of Transactions */}
+            <div className="space-y-3 pb-20">
+                <h3 className="text-sm font-bold text-slate-700 dark:text-slate-300 px-1">Recent</h3>
+                {filteredTransactions.length === 0 && (
+                    <div className="text-center py-10 text-slate-400 text-sm">No transactions this month</div>
+                )}
+                {filteredTransactions.map(t => (
+                    <div key={t.id} className="bg-white dark:bg-slate-900 p-4 rounded-2xl flex items-center justify-between shadow-sm border border-slate-100 dark:border-slate-800">
+                        <div className="flex items-center gap-3">
+                            <div className={`w-10 h-10 rounded-full flex items-center justify-center text-lg ${t.type === 'credit' ? 'bg-emerald-100 text-emerald-600' : 'bg-red-100 text-red-600'}`}>
+                                {t.type === 'credit' ? <ArrowDownLeft size={20} /> : <ArrowUpRight size={20} />}
+                            </div>
+                            <div>
+                                <div className="font-bold text-slate-800 dark:text-white">{t.merchant || t.category}</div>
+                                <div className="text-xs text-slate-500">{t.category} • {format(parseISO(t.date), 'd MMM')}</div>
+                            </div>
+                        </div>
+                        <div className="flex items-center gap-3">
+                            <div className={`font-bold ${t.type === 'credit' ? 'text-emerald-600' : 'text-slate-800 dark:text-slate-200'}`}>
+                                {t.type === 'credit' ? '+' : '-'}₹{t.amount.toLocaleString()}
+                            </div>
+                            <button onClick={() => onDeleteTransaction(t.id)} className="text-slate-400 hover:text-red-500"><X size={16}/></button>
+                        </div>
+                    </div>
+                ))}
+            </div>
+
             {/* Actions */}
-            <div>
-                <button onClick={() => setShowInput(true)} className="w-full py-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 rounded-2xl font-bold text-sm shadow-sm active:scale-95 transition-all flex items-center justify-center gap-2 hover:bg-slate-50 dark:hover:bg-slate-800">
-                    <Plus size={18} /> Add Transaction
+            <div className="fixed bottom-6 right-6 z-30 mb-safe">
+                <button 
+                    onClick={() => setShowInput(true)} 
+                    className="w-14 h-14 bg-blue-600 text-white rounded-full shadow-xl flex items-center justify-center hover:bg-blue-700 transition-colors"
+                >
+                    <Plus size={24} />
                 </button>
             </div>
 

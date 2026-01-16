@@ -269,8 +269,8 @@ const App: React.FC = () => {
   };
 
   useEffect(() => {
-      const success = initFirebase();
-      setIsFirebaseReady(success);
+      // Firebase is now auto-initialized on import.
+      setIsFirebaseReady(true);
       setIsLoading(false);
 
       const initLiveUpdate = async () => {

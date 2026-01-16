@@ -27,7 +27,7 @@ const firebaseConfig = {
 };
 
 // --- Top-Level Initialization ---
-// We initialize immediately to avoid race conditions.
+// Initialize immediately to ensure 'app' exists before any other service tries to use it.
 const app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApp();
 const auth = getAuth(app);
 const db = getFirestore(app);
@@ -59,6 +59,7 @@ console.log("Firebase initialized successfully");
 
 // --- API ---
 
+// Dummy function for backward compatibility with App.tsx
 export const initFirebase = (): boolean => {
   return !!app;
 };
