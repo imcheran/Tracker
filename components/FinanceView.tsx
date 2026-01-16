@@ -273,36 +273,48 @@ const FinanceView: React.FC<FinanceViewProps> = ({
       
       setIsSyncingSms(true);
       try {
+          // This will trigger the permission request flow if needed
           const messages = await readRecentSms(100);
+          
           let addedCount = 0;
           
-          messages.forEach(msg => {
-              const parsed = parseBankingSms(msg);
-              if (parsed) {
-                  // Duplicate Check (Simple: Same Amount, Same Date, Same Merchant)
-                  const exists = transactions.some(t => 
-                      t.amount === parsed.amount && 
-                      t.date === parsed.date && 
-                      t.merchant === parsed.merchant
-                  );
-                  
-                  if (!exists) {
-                      onAddTransaction({
-                          ...parsed,
-                          id: `sms-${msg.id}-${Date.now()}`,
-                          createdAt: new Date()
-                      } as Transaction);
-                      addedCount++;
+          if (!messages || messages.length === 0) {
+              // It might return empty if no messages OR if permission denied earlier inside readRecentSms
+              // But readRecentSms throws if permission denied explicitly.
+              alert("No banking SMS found.");
+          } else {
+              messages.forEach(msg => {
+                  const parsed = parseBankingSms(msg);
+                  if (parsed) {
+                      // Duplicate Check (Simple: Same Amount, Same Date, Same Merchant)
+                      const exists = transactions.some(t => 
+                          t.amount === parsed.amount && 
+                          t.date === parsed.date && 
+                          t.merchant === parsed.merchant
+                      );
+                      
+                      if (!exists) {
+                          onAddTransaction({
+                              ...parsed,
+                              id: `sms-${msg.id}-${Date.now()}`,
+                              createdAt: new Date()
+                          } as Transaction);
+                          addedCount++;
+                      }
                   }
-              }
-          });
+              });
+              
+              if (addedCount > 0) alert(`Synced ${addedCount} new transactions.`);
+              else alert("No new banking transactions found.");
+          }
           
-          if (addedCount > 0) alert(`Synced ${addedCount} new transactions.`);
-          else alert("No new banking transactions found.");
-          
-      } catch (e) {
+      } catch (e: any) {
           console.error("SMS Sync failed", e);
-          alert("Failed to sync SMS.");
+          if (e.message === "SMS_PERMISSION_DENIED" || (e.message && e.message.includes("Permission"))) {
+              alert("Permission to read SMS was denied. Please enable it in Settings > Apps > [App Name] > Permissions.");
+          } else {
+              alert("Failed to read SMS. Please ensure the app has permission.");
+          }
       } finally {
           setIsSyncingSms(false);
       }

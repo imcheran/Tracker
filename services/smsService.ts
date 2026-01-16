@@ -2,7 +2,17 @@
 import { Capacitor } from '@capacitor/core';
 import { Transaction } from '../types';
 
-// Interface matching capacitor-sms-inbox plugin
+// Define the global SMS object provided by cordova-plugin-sms
+declare global {
+  interface Window {
+    SMS?: {
+      listSMS: (filter: any, success: (data: any[]) => void, fail: (err: any) => void) => void;
+      hasPermission: (success: (hasPermission: boolean) => void, fail: (err: any) => void) => void;
+      requestPermission: (success: () => void, fail: (err: any) => void) => void;
+    };
+  }
+}
+
 export interface SmsMessage {
   id: number;
   threadId: number;
@@ -15,56 +25,68 @@ export interface SmsMessage {
 
 export const checkSmsPermission = async (): Promise<boolean> => {
   if (!Capacitor.isNativePlatform()) return false;
-  // In a real implementation, you would call the permission plugin here
-  return true; 
+
+  return new Promise((resolve) => {
+    const sms = window.SMS;
+    if (!sms) {
+        console.warn("Cordova SMS plugin not found (window.SMS is undefined).");
+        resolve(false);
+        return;
+    }
+
+    sms.hasPermission((hasPermission: boolean) => {
+        if (hasPermission) {
+            resolve(true);
+        } else {
+            console.log("Requesting SMS Permission...");
+            sms.requestPermission(() => {
+                console.log("SMS Permission granted");
+                resolve(true);
+            }, (err: any) => {
+                console.error("SMS Permission denied", err);
+                resolve(false);
+            });
+        }
+    }, (err: any) => {
+        console.error("Error checking SMS permission", err);
+        // Attempt to request anyway as fallback
+        sms.requestPermission(() => resolve(true), () => resolve(false));
+    });
+  });
 };
 
 export const readRecentSms = async (limit: number = 100): Promise<SmsMessage[]> => {
   if (!Capacitor.isNativePlatform()) {
     console.log("SMS reading is only available on native Android devices.");
-    // Mock data for web testing if needed, or return empty
     return [];
   }
 
-  try {
-    const smsPlugin = (window as any).SMS || (window as any).Capacitor?.Plugins?.SmsInbox;
+  // Explicitly check/request permission before reading
+  const hasPermission = await checkSmsPermission();
+  if (!hasPermission) {
+      throw new Error("SMS_PERMISSION_DENIED");
+  }
 
-    if (smsPlugin) {
-      return new Promise((resolve, reject) => {
-        const filter = {
-          box: 'inbox',
-          indexFrom: 0,
-          maxCount: limit,
-        };
-        
-        // Support for cordova-plugin-sms or capacitor-sms-inbox
-        if (smsPlugin.listSMS) {
-             smsPlugin.listSMS(filter, (data: any) => {
-                 resolve(Array.isArray(data) ? data : []);
-             }, (err: any) => {
-                 console.error("SMS Plugin Error:", err);
-                 resolve([]);
-             });
-        } else if (smsPlugin.getAllMessages) {
-             smsPlugin.getAllMessages(filter).then((res: any) => {
-                 resolve(res && res.messages ? res.messages : []);
-             }).catch((err: any) => {
-                 console.error("SMS Plugin Error:", err);
-                 resolve([]);
-             });
-        } else {
-            console.warn("SMS Plugin found but method not recognized.");
-            resolve([]);
-        }
+  return new Promise((resolve, reject) => {
+    const sms = window.SMS;
+    if (sms) {
+      const filter = {
+        box: 'inbox',
+        indexFrom: 0,
+        maxCount: limit,
+      };
+      
+      sms.listSMS(filter, (data: any) => {
+           resolve(Array.isArray(data) ? data : []);
+      }, (err: any) => {
+           console.error("SMS Plugin Error:", err);
+           reject(err);
       });
     } else {
         console.warn("SMS Plugin not installed.");
-        return [];
+        resolve([]);
     }
-  } catch (error) {
-    console.error("Error reading SMS:", error);
-    return [];
-  }
+  });
 };
 
 // Regex Patterns for Indian Banking SMS
