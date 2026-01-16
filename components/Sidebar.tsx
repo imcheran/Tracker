@@ -29,7 +29,7 @@ const Sidebar: React.FC<SidebarProps> = ({
   const [newListTitle, setNewListTitle] = useState('');
 
   const navItemClass = (view: ViewType | string) => `
-    relative flex items-center gap-3 px-3 py-2.5 rounded-xl cursor-pointer transition-all duration-200 text-sm font-medium select-none group
+    relative flex items-center gap-3 px-3 py-2.5 rounded-xl cursor-pointer transition-all duration-200 text-sm font-medium select-none group active:scale-95
     ${currentView === view 
         ? 'bg-blue-50 dark:bg-blue-500/10 text-blue-700 dark:text-blue-400' 
         : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100/70 dark:hover:bg-slate-800/50 hover:text-slate-900 dark:hover:text-slate-200'
@@ -63,7 +63,7 @@ const Sidebar: React.FC<SidebarProps> = ({
         <div className={`
             fixed md:static inset-y-0 left-0 z-50
             h-full bg-white dark:bg-slate-950 flex flex-col 
-            transition-transform duration-300 ease-[cubic-bezier(0.2,0,0,1)]
+            transition-transform duration-300 ease-[cubic-bezier(0.2,0.8,0.2,1)]
             w-[85vw] max-w-[280px] border-r border-slate-200/50 dark:border-slate-800
             ${isOpen ? 'translate-x-0' : '-translate-x-full md:-ml-[280px]'}
             shadow-2xl md:shadow-none
@@ -73,7 +73,7 @@ const Sidebar: React.FC<SidebarProps> = ({
             {/* Header */}
             <div className="py-6 flex items-center justify-between px-2">
                 <div className="flex items-center gap-3">
-                    <div className="w-9 h-9 bg-blue-600 rounded-xl flex items-center justify-center text-white shadow-lg shadow-blue-500/20">
+                    <div className="w-9 h-9 bg-blue-600 rounded-xl flex items-center justify-center text-white shadow-lg shadow-blue-500/20 transition-transform hover:scale-105 active:scale-95">
                         <Zap size={20} fill="currentColor" />
                     </div>
                     <div className="flex flex-col">
@@ -85,7 +85,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                 {/* Disc style profile trigger at the top for easy access */}
                 <button 
                   onClick={onOpenProfile}
-                  className="w-10 h-10 rounded-full border-2 border-slate-100 dark:border-slate-800 overflow-hidden hover:scale-105 transition-transform"
+                  className="w-10 h-10 rounded-full border-2 border-slate-100 dark:border-slate-800 overflow-hidden hover:scale-105 active:scale-95 transition-transform"
                 >
                     {user?.photoURL ? (
                         <img src={user.photoURL} alt="User" className="w-full h-full object-cover" />
@@ -99,7 +99,7 @@ const Sidebar: React.FC<SidebarProps> = ({
 
             {/* Search */}
             <div className="mb-6">
-                <div className="bg-slate-100 dark:bg-slate-900 flex items-center px-3 py-2.5 rounded-xl gap-2 focus-within:ring-2 focus-within:ring-blue-500/20 transition-all">
+                <div className="bg-slate-100 dark:bg-slate-900 flex items-center px-3 py-2.5 rounded-xl gap-2 focus-within:ring-2 focus-within:ring-blue-500/20 transition-all focus-within:bg-white dark:focus-within:bg-slate-800 shadow-sm border border-transparent focus-within:border-slate-200 dark:focus-within:border-slate-700">
                     <Search size={18} className="text-slate-400" />
                     <input 
                         id="sidebar-search"
@@ -194,7 +194,7 @@ const Sidebar: React.FC<SidebarProps> = ({
             <div className="py-4 border-t border-slate-100 dark:border-slate-800 pb-safe">
                 <button 
                     onClick={onOpenSettings}
-                    className="w-full flex items-center gap-3 px-3 py-2.5 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-50 dark:hover:bg-slate-800 rounded-xl transition-all"
+                    className="w-full flex items-center gap-3 px-3 py-2.5 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-50 dark:hover:bg-slate-800 rounded-xl transition-all active:scale-95"
                 >
                     <Settings size={18} />
                     <span className="text-sm font-medium">Settings</span>
@@ -208,7 +208,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                 <div className="bg-white dark:bg-slate-900 w-full max-w-sm rounded-2xl p-6 shadow-xl animate-scale-in" onClick={e => e.stopPropagation()}>
                     <div className="flex justify-between items-center mb-6">
                         <h3 className="text-lg font-bold text-slate-900 dark:text-white">My Lists</h3>
-                        <button onClick={() => setIsManagingLists(false)} className="p-1 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400">
+                        <button onClick={() => setIsManagingLists(false)} className="p-1 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 transition-colors">
                             <X size={20} />
                         </button>
                     </div>
@@ -221,7 +221,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                             placeholder="New List Name"
                             className="flex-1 text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-2.5 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-all dark:text-white"
                         />
-                        <button onClick={handleCreateList} disabled={!newListTitle.trim()} className="bg-blue-600 text-white p-2.5 rounded-xl hover:bg-blue-700 disabled:opacity-50 transition-colors">
+                        <button onClick={handleCreateList} disabled={!newListTitle.trim()} className="bg-blue-600 text-white p-2.5 rounded-xl hover:bg-blue-700 disabled:opacity-50 transition-colors active:scale-95">
                             <Plus size={20} />
                         </button>
                     </div>

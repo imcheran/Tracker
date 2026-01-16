@@ -160,7 +160,7 @@ const TaskDetailView: React.FC<TaskDetailViewProps> = ({
   const completedSubtasks = subtasks.filter(s => s.isCompleted);
 
   return (
-    <div className="h-full flex flex-col relative transition-all duration-500" style={{ backgroundColor: noteColor }}>
+    <div className="h-full flex flex-col relative transition-all duration-500 animate-slide-in-right md:animate-scale-in" style={{ backgroundColor: noteColor }}>
       <NoteBackground themeId={noteTheme} isDark={isDarkMode} />
       
       {fullScreenImage && (
