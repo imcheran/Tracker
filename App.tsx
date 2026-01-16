@@ -52,10 +52,14 @@ const App: React.FC = () => {
   const [isLoading, setIsLoading] = useState(false);
   const [isSyncingCalendar, setIsSyncingCalendar] = useState(false);
   const [lastSynced, setLastSynced] = useState<Date | null>(null);
+  const [isAuthReady, setIsAuthReady] = useState(false); // New: prevents flash of logged out content
 
   // --- Auth State ---
   const [user, setUser] = useState<any>(null);
-  const [accessToken, setAccessToken] = useState<string | null>(() => loadFromStorage(STORAGE_KEYS.TOKEN, null));
+  const [accessToken, setAccessToken] = useState<string | null>(() => {
+    const token = localStorage.getItem('google_access_token');
+    return token || loadFromStorage(STORAGE_KEYS.TOKEN, null);
+  });
   
   // --- Data States ---
   const [settings, setSettings] = useState<AppSettings>(() => loadFromStorage(STORAGE_KEYS.SETTINGS, {}));
@@ -108,7 +112,52 @@ const App: React.FC = () => {
       };
   }, []);
 
+  // Listen for auth state changes on mount to persist login
   useEffect(() => {
+    const unsubscribe = subscribeToAuthChanges(async (u) => {
+      setUser(u);
+      
+      if (u) {
+        // User logged in, try to load data from Firestore
+        const remoteData = await loadUserDataFromFirestore(u.uid);
+        if (remoteData) {
+          isRemoteUpdate.current = true;
+          processIncomingData(remoteData);
+          setLastSynced(new Date());
+          setTimeout(() => { isRemoteUpdate.current = false; }, 1000);
+        }
+
+        // Setup real-time listener
+        const unsubData = subscribeToDataChanges(u.uid, (data) => {
+            if (!isRemoteUpdate.current) { // prevent loop if we just saved
+                isRemoteUpdate.current = true;
+                processIncomingData(data);
+                setLastSynced(new Date());
+                setTimeout(() => { isRemoteUpdate.current = false; }, 1000);
+            }
+        });
+        dataSubscriptionRef.current = unsubData;
+        
+        // Refresh calendar if token exists
+        if (accessToken) {
+            syncWithGoogleCalendar(accessToken);
+        }
+      } else {
+        // User logged out
+        if (dataSubscriptionRef.current) {
+            dataSubscriptionRef.current();
+            dataSubscriptionRef.current = null;
+        }
+      }
+      setIsAuthReady(true);
+    });
+    
+    return () => unsubscribe();
+  }, []); // Run once
+
+  useEffect(() => {
+      if (!isAuthReady) return; // Don't overwrite storage until auth check completes
+
       saveToStorage(STORAGE_KEYS.TASKS, tasks);
       saveToStorage(STORAGE_KEYS.LISTS, lists);
       saveToStorage(STORAGE_KEYS.HABITS, habits);
@@ -126,7 +175,7 @@ const App: React.FC = () => {
               setLastSynced(new Date());
           }, 1500);
       }
-  }, [tasks, lists, habits, focusCategories, focusSessions, transactions, settings, user]);
+  }, [tasks, lists, habits, focusCategories, focusSessions, transactions, settings, user, isAuthReady, accessToken]);
 
   useEffect(() => {
       requestNotificationPermission();
@@ -146,23 +195,19 @@ const App: React.FC = () => {
 
   // --- Auth & Sync Handlers ---
   const handleGoogleAuth = async () => {
-    if (!isOnline) return;
+    if (!isOnline) {
+        alert("Internet required to log in.");
+        return;
+    }
     try {
         const result = await loginWithGoogle();
         if (result.user) {
             setUser(result.user);
             if (result.accessToken) {
                 setAccessToken(result.accessToken);
+                // Trigger sync immediately upon login
                 syncWithGoogleCalendar(result.accessToken);
             }
-            subscribeToAuthChanges((u) => setUser(u));
-            const unsubData = subscribeToDataChanges(result.user.uid, (data) => {
-                isRemoteUpdate.current = true;
-                processIncomingData(data);
-                setLastSynced(new Date());
-                setTimeout(() => { isRemoteUpdate.current = false; }, 1000);
-            });
-            dataSubscriptionRef.current = unsubData;
         }
     } catch (e) { console.error("Login failed", e); }
   };
@@ -171,12 +216,9 @@ const App: React.FC = () => {
       await logoutUser();
       setUser(null);
       setAccessToken(null);
+      localStorage.removeItem('google_access_token');
       setShowSettings(false);
       setShowProfileMenu(false);
-      if (dataSubscriptionRef.current) {
-          dataSubscriptionRef.current();
-          dataSubscriptionRef.current = null;
-      }
   };
 
   const processIncomingData = (data: any) => {
@@ -196,6 +238,7 @@ const App: React.FC = () => {
           const start = subMonths(startOfMonth(now), 1);
           const end = addMonths(endOfMonth(now), 3);
           const gCalEvents = await fetchCalendarEvents(token, start, end);
+          
           setTasks(prev => {
               const existingIds = new Set(prev.map(t => t.externalId).filter(Boolean));
               const newTasks = gCalEvents.filter(t => t.externalId && !existingIds.has(t.externalId)).map(t => ({...t, updatedAt: new Date(), createdAt: new Date()}));
@@ -204,20 +247,99 @@ const App: React.FC = () => {
           setLastSynced(new Date());
       } catch (error) {
           console.error("Calendar sync failed", error);
-          if (error instanceof Error && error.message === 'Unauthorized') setAccessToken(null);
+          if (error instanceof Error && error.message === 'Unauthorized') {
+              // Only clear token on 401 if we want to force re-login
+              // setAccessToken(null); 
+          }
       } finally {
           setIsSyncingCalendar(false);
       }
   };
 
-  // --- Task Handlers ---
+  const handleManualSync = () => {
+    if (accessToken) {
+        syncWithGoogleCalendar(accessToken);
+    } else {
+        handleGoogleAuth();
+    }
+  };
+
+  // --- Task Handlers with GCal Sync ---
+
   const handleToggleTask = (taskId: string) => setTasks(tasks.map(t => t.id === taskId && !t.isNote ? { ...t, isCompleted: !t.isCompleted, updatedAt: new Date() } : t));
-  const handleAddTask = (task: Task) => setTasks(prev => [{ ...task, createdAt: new Date(), updatedAt: new Date() }, ...prev]);
-  const handleUpdateTask = (task: Task) => setTasks(tasks.map(t => t.id === task.id ? { ...task, updatedAt: new Date() } : t));
-  const handleDeleteTask = (id: string) => setTasks(tasks.map(t => t.id === id ? { ...t, isDeleted: true, updatedAt: new Date() } : t));
+  
+  const handleAddTask = async (task: Task) => {
+      // 1. Update Local State immediately
+      setTasks(prev => [{ ...task, createdAt: new Date(), updatedAt: new Date() }, ...prev]);
+      
+      // 2. Sync to GCal if needed
+      if (accessToken && !task.isNote && !task.isDeleted) {
+          try {
+             // We can check if it's an event worthy task (has due date, etc) inside createCalendarEvent service
+             // But usually user wants explicit sync for scheduled items
+             if (task.dueDate) {
+                 const createdEvent = await createCalendarEvent(accessToken, task);
+                 if (createdEvent && createdEvent.id) {
+                     // Update the task with externalId
+                     setTasks(prev => prev.map(t => t.id === task.id ? { ...t, externalId: createdEvent.id } : t));
+                 }
+             }
+          } catch (e) {
+              console.error("Failed to push to GCal", e);
+          }
+      }
+  };
+
+  const handleUpdateTask = async (task: Task) => {
+      // 1. Update Local State
+      setTasks(prev => prev.map(t => t.id === task.id ? { ...task, updatedAt: new Date() } : t));
+      
+      // 2. Sync to GCal
+      if (accessToken && task.externalId && !task.isNote) {
+           try {
+               await updateCalendarEvent(accessToken, task);
+           } catch (e) {
+               console.error("Failed to update GCal event", e);
+           }
+      }
+  };
+
+  const handleDeleteTask = async (id: string) => {
+      const taskToDelete = tasks.find(t => t.id === id);
+      // 1. Update Local State
+      setTasks(prev => prev.map(t => t.id === id ? { ...t, isDeleted: true, updatedAt: new Date() } : t));
+      
+      // 2. Sync to GCal (Delete event)
+      if (accessToken && taskToDelete?.externalId) {
+          try {
+              await deleteCalendarEvent(accessToken, taskToDelete.externalId);
+          } catch (e) {
+              console.error("Failed to delete GCal event", e);
+          }
+      }
+  };
+
   const handlePermanentDeleteTask = (id: string) => setTasks(tasks.filter(t => t.id !== id));
   
   const handleStartFocus = (taskId?: string) => { setFocusTaskId(taskId); setCurrentView(ViewType.Focus); setSelectedTaskId(null); };
+
+  // Profile Click Logic
+  const handleProfileClick = () => {
+    if (user) {
+        setShowProfileMenu(true);
+    } else {
+        // Trigger login flow immediately
+        handleGoogleAuth();
+    }
+  };
+
+  if (!isAuthReady) {
+      return (
+          <div className="flex h-screen items-center justify-center bg-slate-50 dark:bg-black text-slate-500">
+              <Loader2 className="animate-spin" size={32} />
+          </div>
+      );
+  }
 
   return (
     <div className="flex h-screen bg-slate-50 dark:bg-black text-slate-900 dark:text-slate-100 overflow-hidden font-sans">
@@ -243,13 +365,14 @@ const App: React.FC = () => {
       )}
 
       <div className="flex flex-1 overflow-hidden h-full w-full">
-          <div className="hidden md:block h-full"><Sidebar currentView={currentView} onChangeView={setCurrentView} lists={lists} onOpenSettings={() => setShowSettings(true)} onOpenProfile={() => setShowProfileMenu(true)} user={user} isOpen={true} onClose={() => {}} onSearch={setSearchQuery} /></div>
-          <div className="md:hidden"><Sidebar currentView={currentView} onChangeView={(v) => { setCurrentView(v); setIsSidebarOpen(false); }} lists={lists} onOpenSettings={() => { setShowSettings(true); setIsSidebarOpen(false); }} onOpenProfile={() => { setShowProfileMenu(true); setIsSidebarOpen(false); }} user={user} isOpen={isSidebarOpen} onClose={() => setIsSidebarOpen(false)} onSearch={setSearchQuery} /></div>
+          <div className="hidden md:block h-full"><Sidebar currentView={currentView} onChangeView={setCurrentView} lists={lists} onOpenSettings={() => setShowSettings(true)} onOpenProfile={handleProfileClick} user={user} isOpen={true} onClose={() => {}} onSearch={setSearchQuery} /></div>
+          <div className="md:hidden"><Sidebar currentView={currentView} onChangeView={(v) => { setCurrentView(v); setIsSidebarOpen(false); }} lists={lists} onOpenSettings={() => { setShowSettings(true); setIsSidebarOpen(false); }} onOpenProfile={() => { handleProfileClick(); setIsSidebarOpen(false); }} user={user} isOpen={isSidebarOpen} onClose={() => setIsSidebarOpen(false)} onSearch={setSearchQuery} /></div>
           <div className="flex-1 flex flex-col relative w-full h-full pb-20 md:pb-0">
               {currentView === ViewType.Habits && <HabitView habits={habits} onToggleHabit={(id, d) => setHabits(habits.map(h => h.id === id ? { ...h, history: { ...h.history, [d]: { completed: !h.history[d]?.completed, timestamp: Date.now() } } } : h))} onUpdateHabit={(h) => setHabits(habits.map(x => x.id === h.id ? h : x))} onAddHabit={(h) => setHabits([...habits, h])} onDeleteHabit={(id) => setHabits(habits.map(h => h.id === id ? {...h, isArchived: true} : h))} onMenuClick={() => setIsSidebarOpen(true)} onOpenStats={() => setCurrentView(ViewType.HabitStats)} />}
               {currentView === ViewType.Focus && <FocusView categories={focusCategories} onAddCategory={(c) => setFocusCategories([...focusCategories, c])} activeTask={focusTaskId ? tasks.find(t => t.id === focusTaskId) : undefined} onFocusComplete={(d, tid) => console.log('Focus complete', d)} onMenuClick={() => setIsSidebarOpen(true)} focusSessions={focusSessions} />}
               {currentView === ViewType.Matrix && <MatrixView tasks={tasks} lists={lists} onMenuClick={() => setIsSidebarOpen(true)} onUpdateTask={handleUpdateTask} onAddTask={handleAddTask} />}
-              {currentView === ViewType.Calendar && <CalendarView tasks={tasks} lists={lists} habits={habits} accessToken={accessToken} onToggleTask={handleToggleTask} onSelectTask={(id) => { setSelectedTaskId(id); window.history.pushState({modal: true}, ''); }} onUpdateTask={handleUpdateTask} onMenuClick={() => setIsSidebarOpen(true)} onConnectGCal={handleGoogleAuth} onTokenExpired={() => setAccessToken(null)} />}
+              {/* Pass isSyncingCalendar to CalendarView */}
+              {currentView === ViewType.Calendar && <CalendarView tasks={tasks} lists={lists} habits={habits} accessToken={accessToken} onToggleTask={handleToggleTask} onSelectTask={(id) => { setSelectedTaskId(id); window.history.pushState({modal: true}, ''); }} onUpdateTask={handleUpdateTask} onMenuClick={() => setIsSidebarOpen(true)} onConnectGCal={handleManualSync} onTokenExpired={() => setAccessToken(null)} isSyncing={isSyncingCalendar} user={user} />}
               {currentView === ViewType.Kanban && <KanbanView tasks={tasks} lists={lists} onToggleTask={handleToggleTask} onSelectTask={(id) => { setSelectedTaskId(id); window.history.pushState({modal: true}, ''); }} onMenuClick={() => setIsSidebarOpen(true)} onAddTask={handleAddTask} />}
               {currentView === ViewType.Tags && <TagsView tasks={tasks} onToggleTask={handleToggleTask} onSelectTask={(id) => { setSelectedTaskId(id); window.history.pushState({modal: true}, ''); }} onUpdateTask={handleUpdateTask} onMenuClick={() => setIsSidebarOpen(true)} />}
               {currentView === ViewType.Finance && <FinanceView transactions={transactions} onAddTransaction={(t) => setTransactions([...transactions, t])} onDeleteTransaction={(id) => setTransactions(transactions.filter(x => x.id !== id))} onMenuClick={() => setIsSidebarOpen(true)} />}

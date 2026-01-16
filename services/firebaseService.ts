@@ -1,3 +1,4 @@
+
 import { initializeApp, getApps, getApp } from "firebase/app";
 import { 
   getAuth, 
@@ -26,10 +27,12 @@ const firebaseConfig = {
 };
 
 // --- Top-Level Initialization ---
-// This ensures Firebase is ready as soon as the app starts.
 const app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApp();
 const auth = getAuth(app);
 const db = getFirestore(app);
+
+// Ensure persistence is set immediately
+setPersistence(auth, browserLocalPersistence).catch(console.error);
 
 let analytics;
 if (typeof window !== 'undefined') {
@@ -81,6 +84,12 @@ export const loginWithGoogle = async (): Promise<{ user: any; accessToken: strin
       provider.addScope('https://www.googleapis.com/auth/calendar.events');
       const result = await signInWithPopup(auth, provider);
       const credential = GoogleAuthProvider.credentialFromResult(result);
+      
+      // Store token in local storage for persistence across reloads (simple fallback)
+      if (credential?.accessToken) {
+        localStorage.setItem('google_access_token', credential.accessToken);
+      }
+
       return {
         user: {
           uid: result.user.uid,
@@ -99,6 +108,7 @@ export const loginWithGoogle = async (): Promise<{ user: any; accessToken: strin
 
 export const logoutUser = async (): Promise<void> => {
   try {
+    localStorage.removeItem('google_access_token');
     if (Capacitor.isNativePlatform()) {
       await GoogleAuth.signOut();
     }
