@@ -76,9 +76,8 @@ const Sidebar: React.FC<SidebarProps> = ({
                     <div className="w-9 h-9 bg-blue-600 rounded-xl flex items-center justify-center text-white shadow-lg shadow-blue-500/20 transition-transform hover:scale-105 active:scale-95">
                         <Zap size={20} fill="currentColor" />
                     </div>
-                    <div className="flex flex-col">
-                        <span className="text-lg font-bold text-slate-900 dark:text-white leading-none tracking-tight">TickTick</span>
-                        <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-1">Clone</span>
+                    <div className="flex flex-col justify-center">
+                        <span className="text-xl font-bold text-slate-900 dark:text-white leading-none tracking-tight">Tracker</span>
                     </div>
                 </div>
                 
