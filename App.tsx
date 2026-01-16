@@ -290,16 +290,32 @@ const App: React.FC = () => {
       }
   };
 
-  const handleUpdateTask = async (task: Task) => {
+  const handleUpdateTask = async (updatedTask: Task) => {
       // 1. Update Local State
-      setTasks(prev => prev.map(t => t.id === task.id ? { ...task, updatedAt: new Date() } : t));
+      setTasks(prev => prev.map(t => t.id === updatedTask.id ? { ...updatedTask, updatedAt: new Date() } : t));
       
       // 2. Sync to GCal
-      if (accessToken && task.externalId && !task.isNote) {
+      if (accessToken && !updatedTask.isNote && !updatedTask.isDeleted) {
            try {
-               await updateCalendarEvent(accessToken, task);
+               if (updatedTask.externalId) {
+                   // If it has an external ID, update it.
+                   // If the user removed the due date, we should delete the event from GCal.
+                   if (!updatedTask.dueDate) {
+                       await deleteCalendarEvent(accessToken, updatedTask.externalId);
+                       // Remove externalId locally
+                       setTasks(prev => prev.map(t => t.id === updatedTask.id ? { ...t, externalId: undefined } : t));
+                   } else {
+                       await updateCalendarEvent(accessToken, updatedTask);
+                   }
+               } else if (updatedTask.dueDate) {
+                   // No external ID but has a due date -> Create new event
+                   const createdEvent = await createCalendarEvent(accessToken, updatedTask);
+                   if (createdEvent && createdEvent.id) {
+                       setTasks(prev => prev.map(t => t.id === updatedTask.id ? { ...t, externalId: createdEvent.id } : t));
+                   }
+               }
            } catch (e) {
-               console.error("Failed to update GCal event", e);
+               console.error("Failed to sync GCal event", e);
            }
       }
   };
