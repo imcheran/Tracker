@@ -8,6 +8,9 @@ export const NOTE_THEMES = [
   { id: 'music', name: 'Music', color: '#f2e6da', icon: '🎵' },
   { id: 'places', name: 'Places', color: '#f1e4de', icon: '🏔️' },
   { id: 'notes', name: 'Notes', color: '#fff0c7', icon: '📝' },
+  { id: 'recipes', name: 'Recipes', color: '#ffccb0', icon: '🍳' },
+  { id: 'travel', name: 'Travel', color: '#e3f2fd', icon: '✈️' },
+  { id: 'video', name: 'Video', color: '#f3e5f5', icon: '🎬' },
   { id: 'celebration', name: 'Celebration', color: '#ffb7a5', icon: '🥳' },
 ];
 
@@ -85,7 +88,7 @@ export const NoteBackground: React.FC<NoteBackgroundProps> = ({ themeId, isDark 
              <path d="M140.4,454.1l9.31,12.84l0,-88.29l-9.31,-12.85l0,88.3z" fill={isDark ? "#374151" : "#bdd0a7"} />
              <path d="M56.6,449.28l11.56,13.81l0,-148.34l-11.56,-13.81l0,148.34z" fill={isDark ? "#4b5563" : "#d5e2c3"} />
              <path d="M738.12,682.49l-83.03,-0l-0,-220.83l83.03,-0z" fill={isDark ? "#4b5563" : "#cde0b8"} />
-             <path d="M56.6,413.89l-14.27,0l0,-21.69l14.27,0l0,-1l-14.27,0l0,-21.69l14.27,0l0,-1l-14.27,0l0,-21.69l14.27,0l0,-1l-14.27,0l0,-22.19l-1,0l0,22.19l-13.77,0l0,-22.19l-1,0l0,22.19l-13.77,0l0,-22.19l-1,0l0,22.19l-11.79,0l0,1l11.79,0l0,21.69l-11.79,0l0,1l11.79,0l0,21.69l-11.79,0l0,1l11.79,0l0,21.69l-11.79,0l0,1l11.79,0l0,21.69l-11.79,0l0,1l11.79,0l0,34.39l1,0l0,-34.39l13.77,0l0,34.39l1,0l0,-34.39l13.77,0l0,34.39l1,0l0,-34.39l14.27,0l0,-1z" fill={isDark ? "#374151" : "#f1e4de"} />
+             <path d="M56.6,413.89l-14.27,0l0,-21.69l14.27,0l0,-1l-14.27,0l0,-21.69l14.27,0l0,-1l-14.27,0l0,-21.69l14.27,0l0,-1l-14.27,0l0,-21.69l14.27,0l0,-1l-14.27,0l0,-22.19l-1,0l0,22.19l-13.77,0l0,-22.19l-1,0l0,22.19l-13.77,0l0,-22.19l-1,0l0,22.19l-11.79,0l0,1l11.79,0l0,21.69l-11.79,0l0,1l11.79,0l0,21.69l-11.79,0l0,1l11.79,0l0,21.69l-11.79,0l0,1l11.79,0l0,34.39l1,0l0,-34.39l13.77,0l0,34.39l1,0l0,-34.39l14.27,0l0,-1z" fill={isDark ? "#374151" : "#f1e4de"} />
           </svg>
         );
       case 'notes':
@@ -100,6 +103,33 @@ export const NoteBackground: React.FC<NoteBackgroundProps> = ({ themeId, isDark 
             <path d="M777,0V538.43A14.78,14.78 0,0 1,789 532a13,13 0,0 1,12 8V0Z" fill={isDark ? "#453995" : "#fad568"} />
             <path d="M800.96,539.84l-1.5,-299.65l0,-240.35l1.5,0l0,540z" fill={isDark ? "#6f60aa" : "#ffefc7"} />
             <path d="M753,0V537s4,-7 12,-6 11,9 11,9a12.91,12.91 0,0 1,1 -1.57V0Z" fill={isDark ? "#211f3f" : "#f4b44e"} />
+          </svg>
+        );
+      case 'recipes':
+        return (
+          <svg viewBox="0 0 100 100" className="absolute inset-0 w-full h-full object-cover" preserveAspectRatio="none">
+             <rect width="100" height="100" fill={isDark ? "#3e2723" : "#fed4c0"} />
+             <circle cx="20" cy="20" r="15" fill={isDark ? "#5d4037" : "#ffccbc"} opacity="0.5" />
+             <circle cx="80" cy="80" r="25" fill={isDark ? "#5d4037" : "#ffab91"} opacity="0.5" />
+             <path d="M0 100 L40 40 L80 100 Z" fill={isDark ? "#4e342e" : "#ffccbc"} opacity="0.3" />
+          </svg>
+        );
+      case 'travel':
+        return (
+          <svg viewBox="0 0 100 100" className="absolute inset-0 w-full h-full object-cover" preserveAspectRatio="none">
+             <rect width="100" height="100" fill={isDark ? "#01579b" : "#c1e8ff"} />
+             <path d="M0 60 Q 25 50, 50 60 T 100 60 V 100 H 0 V 60 Z" fill={isDark ? "#0277bd" : "#81d4fa"} opacity="0.5" />
+             <circle cx="80" cy="20" r="8" fill={isDark ? "#ffeb3b" : "#fff9c4"} opacity="0.8" />
+             <path d="M10 20 L30 15 L10 10 Z" fill={isDark ? "#ffffff" : "#e1f5fe"} opacity="0.6" />
+          </svg>
+        );
+      case 'video':
+        return (
+          <svg viewBox="0 0 100 100" className="absolute inset-0 w-full h-full object-cover" preserveAspectRatio="none">
+             <rect width="100" height="100" fill={isDark ? "#311b92" : "#ffddba"} />
+             <path d="M0 0 L100 100" stroke={isDark ? "#4527a0" : "#ffcc80"} strokeWidth="5" opacity="0.3" />
+             <path d="M100 0 L0 100" stroke={isDark ? "#4527a0" : "#ffcc80"} strokeWidth="5" opacity="0.3" />
+             <circle cx="50" cy="50" r="20" fill="none" stroke={isDark ? "#512da8" : "#ffb74d"} strokeWidth="3" opacity="0.5" />
           </svg>
         );
       default:

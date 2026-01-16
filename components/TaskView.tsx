@@ -27,6 +27,74 @@ interface TaskViewProps {
   settings?: AppSettings;
 }
 
+// Define NoteCard outside to prevent re-creation on every render
+interface NoteCardProps {
+  note: Task;
+  isSelected: boolean;
+  isDarkMode: boolean;
+  isGridView: boolean;
+  onToggleSelection: (id: string) => void;
+  onNoteClick: (note: Task) => void;
+}
+
+const NoteCard: React.FC<NoteCardProps> = ({ 
+  note, isSelected, isDarkMode, isGridView, onToggleSelection, onNoteClick 
+}) => (
+    <div 
+        onClick={() => onNoteClick(note)}
+        onContextMenu={(e) => { e.preventDefault(); onToggleSelection(note.id); }}
+        className={`relative p-4 rounded-2xl border transition-all cursor-pointer hover:shadow-lg group flex flex-col overflow-hidden break-inside-avoid mb-4 ${isSelected ? 'ring-2 ring-blue-500 border-blue-500' : 'border-slate-200 dark:border-slate-800'}`}
+        style={{ backgroundColor: note.color || (isDarkMode ? '#0f172a' : '#ffffff') }}
+    >
+        <NoteBackground themeId={note.backgroundImage || 'none'} isDark={isDarkMode} />
+
+        {note.isPinned && <Pin size={14} className="absolute top-3 right-3 text-slate-400 rotate-45 z-10" fill="currentColor"/>}
+        {note.isLocked && <Lock size={18} className="absolute inset-0 m-auto text-slate-400 opacity-20 z-10" />}
+        
+        <div className="relative z-10 flex flex-col h-full">
+            {note.attachments && note.attachments.length > 0 && (
+                <div className={`flex gap-0.5 mb-3 rounded-xl overflow-hidden -mx-1 -mt-1 ${isGridView ? 'h-24' : 'h-48'}`}>
+                    {note.attachments.slice(0, 3).map((att) => (
+                        <div key={att.id} className="flex-1 bg-black/5">
+                            <img src={att.url} className="w-full h-full object-cover" />
+                        </div>
+                    ))}
+                </div>
+            )}
+
+            {note.title && <h3 className={`font-bold mb-1.5 truncate ${note.isLocked ? 'blur-sm select-none' : 'text-slate-900 dark:text-white'}`}>{note.title}</h3>}
+            <p className={`text-sm line-clamp-6 flex-1 ${note.isLocked ? 'blur-md select-none' : 'text-slate-700 dark:text-slate-300'} ${!note.title ? 'font-medium text-base' : ''}`}>
+                {note.description}
+            </p>
+
+            <div className="mt-4 flex items-center gap-2 flex-wrap empty:mt-0">
+                {note.collaborators && note.collaborators.length > 0 && (
+                    <div className="flex items-center gap-1 px-2 py-0.5 bg-black/5 rounded-full text-[9px] font-bold uppercase tracking-widest text-slate-500">
+                        <Users size={10} /> {note.collaborators.length + 1}
+                    </div>
+                )}
+                {note.reminder && (
+                    <div className="flex items-center gap-1 px-2 py-0.5 bg-black/5 rounded-full text-[9px] font-bold uppercase tracking-widest text-slate-500">
+                        <Clock size={10} /> {format(new Date(note.reminder), 'MMM d')}
+                    </div>
+                )}
+                {note.tags && note.tags.length > 0 && (
+                    <div className="flex items-center gap-1 px-2 py-0.5 bg-black/5 rounded-full text-[9px] font-bold uppercase tracking-widest text-blue-600">
+                        <Hash size={10} /> {note.tags[0]}
+                    </div>
+                )}
+            </div>
+        </div>
+
+        {/* Multi-select checkmark indicator */}
+        {isSelected && (
+            <div className="absolute top-2 left-2 bg-blue-500 text-white rounded-full p-0.5 z-20">
+                <Check size={14} strokeWidth={4} />
+            </div>
+        )}
+    </div>
+);
+
 const TaskView: React.FC<TaskViewProps> = ({ 
     tasks, lists, viewType, searchQuery, 
     onToggleTask, onAddTask, onUpdateTask, onSelectTask, onDeleteTask, onMenuClick, settings
@@ -223,63 +291,6 @@ const TaskView: React.FC<TaskViewProps> = ({
 
   const header = getHeaderInfo();
 
-  const NoteCard = ({ note }: { note: Task }) => (
-    <div 
-        key={note.id} 
-        onClick={() => handleNoteClick(note)}
-        onContextMenu={(e) => { e.preventDefault(); toggleSelection(note.id); }}
-        className={`relative p-4 rounded-2xl border transition-all cursor-pointer hover:shadow-lg group flex flex-col overflow-hidden ${selectedIds.has(note.id) ? 'ring-2 ring-blue-500 border-blue-500' : 'border-slate-200 dark:border-slate-800'}`}
-        style={{ backgroundColor: note.color || (isDarkMode ? '#0f172a' : '#ffffff') }}
-    >
-        <NoteBackground themeId={note.backgroundImage || 'none'} isDark={isDarkMode} />
-
-        {note.isPinned && <Pin size={14} className="absolute top-3 right-3 text-slate-400 rotate-45 z-10" fill="currentColor"/>}
-        {note.isLocked && <Lock size={18} className="absolute inset-0 m-auto text-slate-400 opacity-20 z-10" />}
-        
-        <div className="relative z-10 flex flex-col h-full">
-            {note.attachments && note.attachments.length > 0 && (
-                <div className={`flex gap-0.5 mb-3 rounded-xl overflow-hidden -mx-1 -mt-1 ${isGridView ? 'h-24' : 'h-48'}`}>
-                    {note.attachments.slice(0, 3).map((att) => (
-                        <div key={att.id} className="flex-1 bg-black/5">
-                            <img src={att.url} className="w-full h-full object-cover" />
-                        </div>
-                    ))}
-                </div>
-            )}
-
-            <h3 className={`font-bold mb-1.5 truncate ${note.isLocked ? 'blur-sm select-none' : 'text-slate-900 dark:text-white'}`}>{note.title || (note.isLocked ? 'Locked Note' : 'No Title')}</h3>
-            <p className={`text-sm line-clamp-6 flex-1 ${note.isLocked ? 'blur-md select-none' : 'text-slate-700 dark:text-slate-300'}`}>
-                {note.description}
-            </p>
-
-            <div className="mt-4 flex items-center gap-2 flex-wrap">
-                {note.collaborators && note.collaborators.length > 0 && (
-                    <div className="flex items-center gap-1 px-2 py-0.5 bg-black/5 rounded-full text-[9px] font-bold uppercase tracking-widest text-slate-500">
-                        <Users size={10} /> {note.collaborators.length + 1}
-                    </div>
-                )}
-                {note.reminder && (
-                    <div className="flex items-center gap-1 px-2 py-0.5 bg-black/5 rounded-full text-[9px] font-bold uppercase tracking-widest text-slate-500">
-                        <Clock size={10} /> {format(new Date(note.reminder), 'MMM d')}
-                    </div>
-                )}
-                {note.tags && note.tags.length > 0 && (
-                    <div className="flex items-center gap-1 px-2 py-0.5 bg-black/5 rounded-full text-[9px] font-bold uppercase tracking-widest text-blue-600">
-                        <Hash size={10} /> {note.tags[0]}
-                    </div>
-                )}
-            </div>
-        </div>
-
-        {/* Multi-select checkmark indicator */}
-        {selectedIds.has(note.id) && (
-            <div className="absolute top-2 left-2 bg-blue-500 text-white rounded-full p-0.5 z-20">
-                <Check size={14} strokeWidth={4} />
-            </div>
-        )}
-    </div>
-  );
-
   return (
     <div className="flex-1 flex flex-col h-full bg-white dark:bg-slate-950 overflow-hidden relative">
       <div className="h-16 flex items-center justify-between px-6 border-b border-slate-100 dark:border-slate-800 shrink-0 sticky top-0 bg-white/80 dark:bg-slate-900/80 backdrop-blur-md z-20 transition-all">
@@ -357,20 +368,40 @@ const TaskView: React.FC<TaskViewProps> = ({
                   {pinnedNotes.length > 0 && (
                       <section>
                           <h2 className="text-[11px] font-bold text-slate-400 uppercase tracking-widest mb-4 px-1">Pinned</h2>
-                          <div className={isGridView ? "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4" : "space-y-3 max-w-2xl mx-auto"}>
-                              {pinnedNotes.map(note => <NoteCard key={note.id} note={note} />)}
+                          <div className={isGridView ? "columns-1 sm:columns-2 lg:columns-3 gap-4 space-y-4" : "space-y-3 max-w-2xl mx-auto"}>
+                              {pinnedNotes.map(note => (
+                                <NoteCard 
+                                    key={note.id} 
+                                    note={note} 
+                                    isSelected={selectedIds.has(note.id)} 
+                                    isDarkMode={isDarkMode}
+                                    isGridView={isGridView}
+                                    onToggleSelection={toggleSelection}
+                                    onNoteClick={handleNoteClick}
+                                />
+                              ))}
                           </div>
                       </section>
                   )}
                   <section>
                       {pinnedNotes.length > 0 && <h2 className="text-[11px] font-bold text-slate-400 uppercase tracking-widest mb-4 px-1">Others</h2>}
-                      <div className={isGridView ? "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4" : "space-y-3 max-w-2xl mx-auto"}>
-                          {otherNotes.map(note => <NoteCard key={note.id} note={note} />)}
+                      <div className={isGridView ? "columns-1 sm:columns-2 lg:columns-3 gap-4 space-y-4" : "space-y-3 max-w-2xl mx-auto"}>
+                          {otherNotes.map(note => (
+                            <NoteCard 
+                                key={note.id} 
+                                note={note} 
+                                isSelected={selectedIds.has(note.id)} 
+                                isDarkMode={isDarkMode}
+                                isGridView={isGridView}
+                                onToggleSelection={toggleSelection}
+                                onNoteClick={handleNoteClick}
+                            />
+                          ))}
                       </div>
                   </section>
               </div>
           ) : (
-              <div className={viewType === ViewType.Notes ? (isGridView ? "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4" : "space-y-3 max-w-2xl mx-auto") : "space-y-2"}>
+              <div className={viewType === ViewType.Notes ? (isGridView ? "columns-1 sm:columns-2 lg:columns-3 gap-4 space-y-4" : "space-y-3 max-w-2xl mx-auto") : "space-y-2"}>
                   {filteredTasks.length === 0 && (
                       <div className="col-span-full py-20 flex flex-col items-center opacity-30">
                           <Layers size={64} strokeWidth={1} className="mb-4" />
@@ -378,9 +409,18 @@ const TaskView: React.FC<TaskViewProps> = ({
                       </div>
                   )}
                   {filteredTasks.map(task => (
-                      <div key={task.id} onClick={() => handleNoteClick(task)} className="relative">
-                          {task.isNote ? <NoteCard note={task} /> : (
-                              <div className={`flex items-center gap-4 p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 shadow-sm hover:shadow-md transition-all ${selectedIds.has(task.id) ? 'ring-2 ring-blue-500' : ''}`}>
+                      <div key={task.id} className={`relative break-inside-avoid ${viewType === ViewType.Notes ? 'mb-4' : ''}`}>
+                          {task.isNote ? (
+                              <NoteCard 
+                                  note={task} 
+                                  isSelected={selectedIds.has(task.id)} 
+                                  isDarkMode={isDarkMode}
+                                  isGridView={isGridView}
+                                  onToggleSelection={toggleSelection}
+                                  onNoteClick={handleNoteClick}
+                              />
+                          ) : (
+                              <div onClick={() => handleNoteClick(task)} className={`flex items-center gap-4 p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 shadow-sm hover:shadow-md transition-all ${selectedIds.has(task.id) ? 'ring-2 ring-blue-500' : ''}`}>
                                   <button onClick={(e) => { e.stopPropagation(); onToggleTask(task.id); }} className={`w-6 h-6 rounded-full border-2 flex items-center justify-center transition-colors ${task.isCompleted ? 'bg-blue-500 border-blue-500 text-white' : 'border-slate-200 dark:border-slate-700'}`}>
                                       {task.isCompleted && <Check size={14} strokeWidth={4}/>}
                                   </button>
