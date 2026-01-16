@@ -4,10 +4,14 @@ import { Transaction } from '../types';
 import { 
   Menu, Plus, ArrowUpRight, ArrowDownLeft, Wallet, 
   Search, Trash2, Calendar, CreditCard, Tag, Landmark,
-  Sparkles, Loader2, X, ClipboardPaste
+  Sparkles, Loader2, X, ClipboardPaste, RefreshCw, Smartphone,
+  PieChart as PieChartIcon
 } from 'lucide-react';
 import { format, parseISO, startOfMonth, endOfMonth, isWithinInterval } from 'date-fns';
 import { parseFinancialSMS } from '../services/aiService';
+import { readRecentSms } from '../services/smsService';
+import { Capacitor } from '@capacitor/core';
+import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from 'recharts';
 
 interface FinanceViewProps {
   transactions: Transaction[];
@@ -16,40 +20,42 @@ interface FinanceViewProps {
   onMenuClick?: () => void;
 }
 
+const COLORS = ['#3b82f6', '#ef4444', '#10b981', '#f59e0b', '#8b5cf6', '#ec4899', '#6366f1', '#cbd5e1'];
+
 const FinanceView: React.FC<FinanceViewProps> = ({ 
     transactions, onAddTransaction, onDeleteTransaction, onMenuClick 
 }) => {
   const [smsInput, setSmsInput] = useState('');
   const [isProcessing, setIsProcessing] = useState(false);
+  const [isSyncing, setIsSyncing] = useState(false);
   const [showInput, setShowInput] = useState(false);
   const [currentMonth, setCurrentMonth] = useState(new Date());
 
-  // Auto-check clipboard when app comes into focus
+  // Auto-sync on mount for Native Devices
+  useEffect(() => {
+      if (Capacitor.isNativePlatform()) {
+          handleSyncSMS(true); // Silent mode
+      }
+  }, []);
+
+  // Auto-check clipboard when app comes into focus (Web Fallback)
   useEffect(() => {
       const checkClipboard = async () => {
-          if (document.visibilityState === 'visible') {
+          if (document.visibilityState === 'visible' && !Capacitor.isNativePlatform()) {
               try {
-                  // Only works if browser/permission allows. 
-                  // On many modern browsers this requires a user gesture or explicit permission grant.
-                  // We attempt it for "auto" feel if the user has granted permission previously.
                   const permission = await navigator.permissions.query({ name: 'clipboard-read' as any });
                   if (permission.state === 'granted' || permission.state === 'prompt') {
                       const text = await navigator.clipboard.readText();
-                      // Basic heuristic: check for currency or bank keywords to avoid spamming the user
-                      if (text && text.length > 10 && (text.match(/credited/i) || text.match(/debited/i) || text.match(/spent/i) || text.match(/paid/i)) && (text.match(/rs\.?/i) || text.match(/inr/i))) {
-                          // Prevent re-parsing the exact same SMS if already in list? 
-                          // For now, just ask user.
-                          if (confirm("Detected a potential transaction in clipboard. Parse it?\n\n" + text.substring(0, 60) + "...")) {
+                      if (text && text.length > 20 && (text.match(/credited/i) || text.match(/debited/i)) && (text.match(/rs\.?/i) || text.match(/inr/i))) {
+                          const isDuplicate = transactions.some(t => t.raw_sms === text);
+                          if (!isDuplicate && confirm("Detected a potential transaction in clipboard. Parse it?\n\n" + text.substring(0, 60) + "...")) {
                               setSmsInput(text);
                               setShowInput(true);
                               handleParse(text);
                           }
                       }
                   }
-              } catch (e) {
-                  // Clipboard access denied or not available in this context
-                  // console.debug("Auto-clipboard check failed", e);
-              }
+              } catch (e) { /* Ignore */ }
           }
       };
 
@@ -60,7 +66,62 @@ const FinanceView: React.FC<FinanceViewProps> = ({
           document.removeEventListener('visibilitychange', checkClipboard);
           window.removeEventListener('focus', checkClipboard);
       };
-  }, []);
+  }, [transactions]);
+
+  const handleSyncSMS = async (silent: boolean = false) => {
+      setIsSyncing(true);
+      try {
+          const messages = await readRecentSms(50);
+          if (messages.length === 0) {
+              if (!silent) {
+                  if (Capacitor.isNativePlatform()) {
+                      alert("No SMS found or permission denied. Please ensure the SMS plugin is configured.");
+                  } else {
+                      alert("SMS reading is only available in the native Android app. On web, use 'Auto Paste'.");
+                  }
+              }
+              setIsSyncing(false);
+              return;
+          }
+
+          let newCount = 0;
+          for (const msg of messages) {
+              const body = msg.body;
+              if (!body || !body.match(/(rs\.|inr|debited|credited|spent|paid)/i)) continue;
+              
+              const isDuplicate = transactions.some(t => t.raw_sms === body);
+              if (isDuplicate) continue;
+
+              const result = await parseFinancialSMS(body);
+              if (result && result.is_transaction) {
+                  const newTransaction: Transaction = {
+                      ...result,
+                      id: Date.now().toString() + Math.random().toString(36).substr(2, 5),
+                      createdAt: new Date(),
+                      date: result.date || format(new Date(msg.date), 'yyyy-MM-dd'),
+                      amount: result.amount || 0,
+                      type: (result.type as 'debit' | 'credit') || 'debit',
+                      merchant: result.merchant || 'Unknown',
+                      category: (result.category as any) || 'Other',
+                      payment_method: (result.payment_method as any) || 'Other',
+                      raw_sms: body
+                  };
+                  onAddTransaction(newTransaction);
+                  newCount++;
+              }
+          }
+          if (!silent) {
+              if (newCount > 0) alert(`Synced ${newCount} new transactions.`);
+              else alert("No new financial transactions found.");
+          }
+
+      } catch (e) {
+          console.error("SMS Sync Error", e);
+          if (!silent) alert("Failed to sync SMS.");
+      } finally {
+          setIsSyncing(false);
+      }
+  };
 
   const handleParse = async (textToParse: string = smsInput) => {
       if (!textToParse.trim()) return;
@@ -84,7 +145,7 @@ const FinanceView: React.FC<FinanceViewProps> = ({
               setSmsInput('');
               setShowInput(false);
           } else {
-              alert("Could not extract a valid transaction from this text. Please check the SMS format.");
+              alert("Could not extract a valid transaction. Check the SMS format.");
           }
       } catch (e) {
           console.error(e);
@@ -99,11 +160,11 @@ const FinanceView: React.FC<FinanceViewProps> = ({
           const text = await navigator.clipboard.readText();
           if (text) {
               setSmsInput(text);
-              handleParse(text); // Auto-submit on paste
+              handleParse(text);
           }
       } catch (err) {
-          console.error('Failed to read clipboard', err);
-          alert("Please manually paste the SMS into the box.");
+          console.error('Clipboard Error', err);
+          alert("Please manually paste the SMS.");
       }
   };
 
@@ -127,6 +188,24 @@ const FinanceView: React.FC<FinanceViewProps> = ({
       });
 
       return { income, expense, balance: income - expense };
+  }, [filteredTransactions]);
+
+  const categoryData = useMemo(() => {
+      const data: Record<string, number> = {};
+      let total = 0;
+      filteredTransactions.filter(t => t.type === 'debit' && !t.exclude_from_budget).forEach(t => {
+          const cat = t.category || 'Other';
+          data[cat] = (data[cat] || 0) + t.amount;
+          total += t.amount;
+      });
+      
+      return Object.entries(data)
+          .map(([name, value]) => ({ 
+              name, 
+              value, 
+              percentage: total > 0 ? Math.round((value / total) * 100) : 0 
+          }))
+          .sort((a, b) => b.value - a.value);
   }, [filteredTransactions]);
 
   const getCategoryIcon = (cat: string) => {
@@ -156,8 +235,18 @@ const FinanceView: React.FC<FinanceViewProps> = ({
                     Finance
                 </h1>
             </div>
-            <div className="text-sm font-bold text-slate-500 dark:text-slate-400">
-                {format(currentMonth, 'MMM yyyy')}
+            <div className="flex items-center gap-2">
+                <button 
+                    onClick={() => handleSyncSMS(false)}
+                    disabled={isSyncing}
+                    className="p-2 text-blue-600 bg-blue-50 hover:bg-blue-100 dark:bg-blue-900/30 dark:text-blue-400 rounded-full transition-colors disabled:opacity-50"
+                    title="Sync SMS"
+                >
+                    <RefreshCw size={18} className={isSyncing ? "animate-spin" : ""} />
+                </button>
+                <div className="text-sm font-bold text-slate-500 dark:text-slate-400">
+                    {format(currentMonth, 'MMM yyyy')}
+                </div>
             </div>
         </div>
 
@@ -188,6 +277,58 @@ const FinanceView: React.FC<FinanceViewProps> = ({
                     </div>
                 </div>
             </div>
+
+            {/* Spending Insights Chart */}
+            {categoryData.length > 0 && (
+                <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-800">
+                    <h3 className="text-sm font-bold text-slate-700 dark:text-slate-300 mb-4 flex items-center gap-2">
+                        <PieChartIcon size={16} /> Spending Insights
+                    </h3>
+                    <div className="flex flex-col sm:flex-row items-center gap-6">
+                        <div className="w-40 h-40 relative">
+                            <ResponsiveContainer width="100%" height="100%">
+                                <PieChart>
+                                    <Pie
+                                        data={categoryData}
+                                        cx="50%"
+                                        cy="50%"
+                                        innerRadius={40}
+                                        outerRadius={70}
+                                        paddingAngle={5}
+                                        dataKey="value"
+                                        stroke="none"
+                                    >
+                                        {categoryData.map((entry, index) => (
+                                            <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
+                                        ))}
+                                    </Pie>
+                                    <Tooltip 
+                                        formatter={(value: number) => `₹${value.toLocaleString()}`}
+                                        contentStyle={{ borderRadius: '12px', border: 'none', boxShadow: '0 4px 12px rgba(0,0,0,0.1)' }}
+                                    />
+                                </PieChart>
+                            </ResponsiveContainer>
+                            <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                                <span className="text-xs font-bold text-slate-400">Total<br/>₹{stats.expense.toLocaleString('en-IN', { maximumFractionDigits: 0, notation: 'compact' })}</span>
+                            </div>
+                        </div>
+                        <div className="flex-1 w-full space-y-2">
+                            {categoryData.slice(0, 4).map((cat, idx) => (
+                                <div key={cat.name} className="flex items-center justify-between text-sm">
+                                    <div className="flex items-center gap-2">
+                                        <div className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: COLORS[idx % COLORS.length] }} />
+                                        <span className="text-slate-600 dark:text-slate-300 font-medium truncate max-w-[100px]">{cat.name}</span>
+                                    </div>
+                                    <div className="flex items-center gap-3">
+                                        <span className="font-bold text-slate-800 dark:text-white">₹{cat.value.toLocaleString()}</span>
+                                        <span className="text-xs text-slate-400 w-8 text-right">{cat.percentage}%</span>
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                </div>
+            )}
 
             {/* AI Input Area */}
             {showInput ? (
@@ -222,12 +363,20 @@ const FinanceView: React.FC<FinanceViewProps> = ({
                     </button>
                 </div>
             ) : (
-                <button 
-                    onClick={() => setShowInput(true)}
-                    className="w-full py-3 border-2 border-dashed border-slate-200 dark:border-slate-700 rounded-2xl text-slate-400 hover:text-indigo-500 hover:border-indigo-200 hover:bg-indigo-50/50 transition-all font-bold text-sm flex items-center justify-center gap-2"
-                >
-                    <Plus size={18} /> Add Transaction from SMS
-                </button>
+                <div className="grid grid-cols-2 gap-3">
+                    <button 
+                        onClick={() => handleSyncSMS(false)}
+                        className="w-full py-3 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 rounded-2xl text-slate-600 dark:text-slate-400 hover:text-indigo-500 hover:border-indigo-200 transition-all font-bold text-xs flex items-center justify-center gap-2 shadow-sm"
+                    >
+                        <Smartphone size={16} /> Sync SMS
+                    </button>
+                    <button 
+                        onClick={() => setShowInput(true)}
+                        className="w-full py-3 border-2 border-dashed border-slate-200 dark:border-slate-700 rounded-2xl text-slate-400 hover:text-indigo-500 hover:border-indigo-200 hover:bg-indigo-50/50 transition-all font-bold text-xs flex items-center justify-center gap-2"
+                    >
+                        <Plus size={16} /> Manual Add
+                    </button>
+                </div>
             )}
 
             {/* Transactions List */}
