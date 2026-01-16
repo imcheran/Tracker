@@ -68,6 +68,8 @@ const CalendarView: React.FC<CalendarViewProps> = ({
   const getHabitsForDay = (date: Date) => {
       const dateStr = format(date, 'yyyy-MM-dd');
       const d = startOfDay(date);
+      const dayOfWeek = getDay(date); // 0 = Sunday
+      const isSelectedToday = isSameDay(date, new Date());
       
       return habits.filter(h => {
           if (h.isArchived) return false;
@@ -78,13 +80,26 @@ const CalendarView: React.FC<CalendarViewProps> = ({
           if (start && isBefore(d, start)) return false;
           if (end && isAfter(d, end)) return false;
 
-          // If explicitly completed
-          if (h.history[dateStr]?.completed) return true;
+          // 1. If explicitly completed on this date, ALWAYS show
+          if (h.history && h.history[dateStr]?.completed) return true;
 
-          // If Daily schedule matches
+          // 2. Daily Habits with specific days assigned
           if (h.frequencyType === 'daily') {
-              const dayOfWeek = getDay(date); // 0=Sun
-              return h.frequencyDays?.includes(dayOfWeek);
+              // Ensure frequencyDays exists and check if today is included
+              return h.frequencyDays && h.frequencyDays.includes(dayOfWeek);
+          }
+          
+          // 3. Weekly/Interval Habits (Flexible)
+          // Since "3 times per week" doesn't have specific days, we can't show dots on the calendar grid 
+          // for future dates because we don't know when the user plans to do them.
+          // HOWEVER, if the user selects "Today" in the list view, we should show them as pending to-dos.
+          if (h.frequencyType === 'weekly' || h.frequencyType === 'interval') {
+              if (isSelectedToday && isSameDay(date, selectedDate)) {
+                  // Show in the list for Today so user can check it off
+                  return true; 
+              }
+              // Otherwise, only show if completed (handled by check #1)
+              return false;
           }
           
           return false;
@@ -92,6 +107,8 @@ const CalendarView: React.FC<CalendarViewProps> = ({
   };
 
   const getTasksForDay = (date: Date) => {
+      // Hide completed tasks from calendar unless they were completed today? 
+      // Standard practice: Show all tasks scheduled for this day regardless of status
       return tasks.filter(t => t.dueDate && isSameDay(new Date(t.dueDate), date) && !t.isDeleted);
   };
 

@@ -2,7 +2,7 @@
 import React from 'react';
 import { 
   ArrowLeft, Moon, Sun, Monitor, Bell, Globe, 
-  ChevronRight, Check, MoveDown, LayoutList, Share2, Sparkles
+  ChevronRight, Check, MoveDown, LayoutList, Share2, Sparkles, CheckCircle2
 } from 'lucide-react';
 import { AppSettings } from '../types';
 
@@ -12,10 +12,11 @@ interface SettingsViewProps {
   onUpdateSettings: (settings: AppSettings) => void;
   theme: 'light' | 'dark';
   onThemeToggle: () => void;
+  onOpenCompletedTasks?: () => void;
 }
 
 const SettingsView: React.FC<SettingsViewProps> = ({ 
-    onClose, settings, onUpdateSettings, theme, onThemeToggle 
+    onClose, settings, onUpdateSettings, theme, onThemeToggle, onOpenCompletedTasks
 }) => {
   // Fixed SectionHeader to correctly handle React children
   const SectionHeader: React.FC<{ children: React.ReactNode }> = ({ children }) => (
@@ -65,6 +66,18 @@ const SettingsView: React.FC<SettingsViewProps> = ({
 
         <div className="flex-1 overflow-y-auto pb-safe custom-scrollbar">
             <div className="max-w-2xl mx-auto">
+                {/* Lists & Data Section */}
+                <SectionHeader>Smart Lists</SectionHeader>
+                <SettingRow 
+                    icon={CheckCircle2} 
+                    label="Completed Tasks" 
+                    description="View tasks you have finished"
+                    onClick={() => { if (onOpenCompletedTasks) onOpenCompletedTasks(); }}
+                    value={<ChevronRight size={18} className="text-slate-400" />}
+                />
+
+                <div className="h-px bg-slate-100 dark:bg-slate-800 mx-6 my-2" />
+
                 {/* Display Options Section - inspired by settings_fragment.xml */}
                 <SectionHeader>Display options</SectionHeader>
                 <SettingRow 
@@ -136,7 +149,7 @@ const SettingsView: React.FC<SettingsViewProps> = ({
                 />
 
                 <div className="py-12 text-center text-slate-400 dark:text-slate-600 text-xs font-bold uppercase tracking-widest">
-                    Version 1.4.2 (Keep Clone)
+                    Version 1.4.3 (Keep Clone)
                 </div>
             </div>
         </div>

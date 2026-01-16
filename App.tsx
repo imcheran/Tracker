@@ -99,14 +99,12 @@ const App: React.FC = () => {
   
   // Handle Android Hardware Back Button
   useEffect(() => {
+      let backListener: any;
+
       if (Capacitor.isNativePlatform()) {
-          CapacitorApp.addListener('backButton', ({ canGoBack }) => {
+          backListener = CapacitorApp.addListener('backButton', ({ canGoBack }) => {
               if (selectedTaskId) {
                   setSelectedTaskId(null);
-                  // Remove history state if present
-                  if (window.history.state?.modal) {
-                      window.history.back();
-                  }
               } else if (showSettings) {
                   setShowSettings(false);
               } else if (showProfileMenu) {
@@ -121,8 +119,8 @@ const App: React.FC = () => {
           });
       }
       return () => {
-          if (Capacitor.isNativePlatform()) {
-              CapacitorApp.removeAllListeners();
+          if (backListener) {
+              backListener.remove();
           }
       }
   }, [selectedTaskId, showSettings, showProfileMenu, isSidebarOpen, currentView]);
@@ -197,272 +195,308 @@ const App: React.FC = () => {
       saveToStorage(STORAGE_KEYS.FOCUS_SESSIONS, focusSessions);
       saveToStorage(STORAGE_KEYS.TRANSACTIONS, transactions);
       saveToStorage(STORAGE_KEYS.SETTINGS, settings);
-      saveToStorage(STORAGE_KEYS.TOKEN, accessToken);
+      saveToStorage('ticktick_clone_theme', theme);
 
+      // Debounce Firestore Save
       if (user && !isRemoteUpdate.current) {
           if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
           saveTimeoutRef.current = setTimeout(() => {
-              const fullData = { tasks, lists, habits, focusCategories, focusSessions, transactions, settings };
-              saveUserDataToFirestore(user.uid, fullData);
+              saveUserDataToFirestore(user.uid, {
+                  tasks: JSON.parse(JSON.stringify(tasks)), // Clean undefined
+                  lists,
+                  habits,
+                  focusCategories,
+                  focusSessions: JSON.parse(JSON.stringify(focusSessions)),
+                  transactions,
+                  settings,
+                  updatedAt: new Date().toISOString()
+              });
               setLastSynced(new Date());
-          }, 1500);
+          }, 2000);
       }
-  }, [tasks, lists, habits, focusCategories, focusSessions, transactions, settings, user, isAuthReady, accessToken]);
-
-  useEffect(() => {
-      requestNotificationPermission();
-      const intervalId = setInterval(() => {
-          const now = new Date();
-          tasks.forEach(task => {
-              if (task.isCompleted || task.isDeleted) return;
-              let triggerDate = task.reminder ? new Date(task.reminder) : (task.dueDate && !task.isAllDay ? new Date(task.dueDate) : null);
-              if (triggerDate && !isNaN(triggerDate.getTime()) && isSameMinute(now, triggerDate)) {
-                  sendNotification(task.title, task.description || "It's time!");
-                  playAlarmSound();
-              }
-          });
-      }, 60000);
-      return () => clearInterval(intervalId);
-  }, [tasks]);
-
-  // --- Auth & Sync Handlers ---
-  const handleGoogleAuth = async () => {
-    if (!isOnline) {
-        alert("Internet required to log in.");
-        return;
-    }
-    try {
-        const result = await loginWithGoogle();
-        if (result.user) {
-            setUser(result.user);
-            if (result.accessToken) {
-                setAccessToken(result.accessToken);
-                // Trigger sync immediately upon login
-                syncWithGoogleCalendar(result.accessToken);
-            }
-        }
-    } catch (e) { console.error("Login failed", e); }
-  };
-
-  const handleLogout = async () => {
-      await logoutUser();
-      setUser(null);
-      setAccessToken(null);
-      localStorage.removeItem('google_access_token');
-      setShowSettings(false);
-      setShowProfileMenu(false);
-  };
+  }, [tasks, lists, habits, focusCategories, focusSessions, transactions, settings, user, theme, isAuthReady]);
 
   const processIncomingData = (data: any) => {
       if (!data) return;
-      const toDate = (val: any) => (val && !isNaN(new Date(val).getTime()) ? new Date(val) : undefined);
-      if (data.tasks) setTasks(data.tasks.map((t: any) => ({ ...t, dueDate: toDate(t.dueDate), updatedAt: toDate(t.updatedAt) })));
+      if (data.tasks) setTasks(data.tasks.map((t: any) => ({ ...t, dueDate: t.dueDate ? new Date(t.dueDate) : undefined })));
       if (data.lists) setLists(data.lists);
       if (data.habits) setHabits(data.habits);
-      if (data.settings) setSettings(data.settings);
+      if (data.focusCategories) setFocusCategories(data.focusCategories);
+      if (data.focusSessions) setFocusSessions(data.focusSessions);
       if (data.transactions) setTransactions(data.transactions);
+      if (data.settings) setSettings(data.settings);
   };
 
-  const handleAuthError = (e: any) => {
-      if (e.message === "Unauthorized") {
-          setAccessToken(null);
-          localStorage.removeItem('google_access_token');
-          console.log("Session expired. Please sync again.");
-      }
+  const handleLogin = async () => {
+    try {
+      const { user: loggedInUser, accessToken: token } = await loginWithGoogle();
+      setUser(loggedInUser);
+      setAccessToken(token);
+      localStorage.setItem('google_access_token', token);
+      saveToStorage(STORAGE_KEYS.TOKEN, token);
+      syncWithGoogleCalendar(token);
+    } catch (error) {
+      alert("Login failed. Please try again.");
+    }
+  };
+
+  const handleLogout = async () => {
+    await logoutUser();
+    setUser(null);
+    setAccessToken(null);
+    setTasks([]); 
+    setShowProfileMenu(false);
   };
 
   const syncWithGoogleCalendar = async (token: string) => {
       setIsSyncingCalendar(true);
       try {
           const now = new Date();
-          const start = subMonths(startOfMonth(now), 1);
-          const end = addMonths(endOfMonth(now), 3);
-          const gCalEvents = await fetchCalendarEvents(token, start, end);
+          const start = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+          const end = new Date(now.getFullYear(), now.getMonth() + 3, 0); // Fetch 3 months ahead
+          
+          const events = await fetchCalendarEvents(token, start, end);
           
           setTasks(prev => {
               const existingIds = new Set(prev.map(t => t.externalId).filter(Boolean));
-              const newTasks = gCalEvents.filter(t => t.externalId && !existingIds.has(t.externalId)).map(t => ({...t, updatedAt: new Date(), createdAt: new Date()}));
+              const newTasks = events.filter(e => !existingIds.has(e.externalId));
+              // Merge updates for existing events could be done here too
               return [...prev, ...newTasks];
           });
           setLastSynced(new Date());
       } catch (error) {
-          console.error("Calendar sync failed", error);
-          handleAuthError(error);
+          console.error("Sync failed", error);
+          if (error.message === "Unauthorized") {
+              // Token might be expired
+              setAccessToken(null);
+              saveToStorage(STORAGE_KEYS.TOKEN, null);
+          }
       } finally {
           setIsSyncingCalendar(false);
       }
   };
 
-  const handleManualSync = () => {
-    if (accessToken) {
-        syncWithGoogleCalendar(accessToken);
-    } else {
-        handleGoogleAuth();
-    }
-  };
+  const handleAddTask = async (newTask: Task) => {
+      // 1. Add locally
+      setTasks(prev => [newTask, ...prev]);
 
-  // --- Task Handlers with GCal Sync ---
-
-  const handleToggleTask = (taskId: string) => setTasks(tasks.map(t => t.id === taskId && !t.isNote ? { ...t, isCompleted: !t.isCompleted, updatedAt: new Date() } : t));
-  
-  const handleAddTask = async (task: Task) => {
-      // 1. Update Local State immediately
-      setTasks(prev => [{ ...task, createdAt: new Date(), updatedAt: new Date() }, ...prev]);
-      
-      // 2. Sync to GCal if needed
-      if (accessToken && !task.isNote && !task.isDeleted) {
+      // 2. Sync to Google Calendar if it's not a note
+      if (accessToken && !newTask.isNote) {
           try {
-             // We can check if it's an event worthy task (has due date, etc) inside createCalendarEvent service
-             // But usually user wants explicit sync for scheduled items
-             if (task.dueDate) {
-                 const createdEvent = await createCalendarEvent(accessToken, task);
-                 if (createdEvent && createdEvent.id) {
-                     // Update the task with externalId
-                     setTasks(prev => prev.map(t => t.id === task.id ? { ...t, externalId: createdEvent.id } : t));
-                 }
-             }
+              const gcalEvent = await createCalendarEvent(accessToken, newTask);
+              // Update local task with externalId
+              setTasks(prev => prev.map(t => t.id === newTask.id ? { ...t, externalId: gcalEvent.id } : t));
           } catch (e) {
-              console.error("Failed to push to GCal", e);
-              handleAuthError(e);
+              console.error("Failed to create GCal event", e);
           }
       }
   };
 
   const handleUpdateTask = async (updatedTask: Task) => {
-      // 1. Update Local State
-      setTasks(prev => prev.map(t => t.id === updatedTask.id ? { ...updatedTask, updatedAt: new Date() } : t));
+      setTasks(prev => prev.map(t => t.id === updatedTask.id ? updatedTask : t));
       
-      // 2. Sync to GCal
-      if (accessToken && !updatedTask.isNote && !updatedTask.isDeleted) {
-           try {
-               if (updatedTask.externalId) {
-                   // If it has an external ID, update it.
-                   // If the user removed the due date, we should delete the event from GCal.
-                   if (!updatedTask.dueDate) {
-                       await deleteCalendarEvent(accessToken, updatedTask.externalId);
-                       // Remove externalId locally
-                       setTasks(prev => prev.map(t => t.id === updatedTask.id ? { ...t, externalId: undefined } : t));
-                   } else {
-                       await updateCalendarEvent(accessToken, updatedTask);
-                   }
-               } else if (updatedTask.dueDate) {
-                   // No external ID but has a due date -> Create new event
-                   const createdEvent = await createCalendarEvent(accessToken, updatedTask);
-                   if (createdEvent && createdEvent.id) {
-                       setTasks(prev => prev.map(t => t.id === updatedTask.id ? { ...t, externalId: createdEvent.id } : t));
-                   }
-               }
-           } catch (e: any) {
-               console.error("Failed to sync GCal event", e);
-               if (e.message === "EntityNotFound") {
-                   // Clean up local externalId if it doesn't exist remotely
-                   setTasks(prev => prev.map(t => t.id === updatedTask.id ? { ...t, externalId: undefined } : t));
-                   // Optionally retry creation? For now, we just clear it so next update tries to create.
-               }
-               handleAuthError(e);
-           }
+      if (accessToken && updatedTask.externalId) {
+          // Debounce this in a real app, or fire and forget
+          updateCalendarEvent(accessToken, updatedTask).catch(console.error);
       }
   };
 
-  const handleDeleteTask = async (id: string) => {
-      const taskToDelete = tasks.find(t => t.id === id);
-      // 1. Update Local State
-      setTasks(prev => prev.map(t => t.id === id ? { ...t, isDeleted: true, updatedAt: new Date() } : t));
+  const handleDeleteTask = async (taskId: string) => {
+      const task = tasks.find(t => t.id === taskId);
+      setTasks(prev => prev.filter(t => t.id !== taskId));
       
-      // 2. Sync to GCal (Delete event)
-      if (accessToken && taskToDelete?.externalId) {
-          try {
-              await deleteCalendarEvent(accessToken, taskToDelete.externalId);
-          } catch (e) {
-              console.error("Failed to delete GCal event", e);
-              handleAuthError(e);
-          }
+      if (task?.externalId && accessToken) {
+          deleteCalendarEvent(accessToken, task.externalId).catch(console.error);
       }
+      
+      // If closing detail view
+      if (selectedTaskId === taskId) setSelectedTaskId(null);
   };
 
-  const handlePermanentDeleteTask = (id: string) => setTasks(tasks.filter(t => t.id !== id));
-  
-  const handleStartFocus = (taskId?: string) => { setFocusTaskId(taskId); setCurrentView(ViewType.Focus); setSelectedTaskId(null); };
-
-  // Profile Click Logic
-  const handleProfileClick = () => {
-    if (user) {
-        setShowProfileMenu(true);
-    } else {
-        // Trigger login flow immediately
-        handleGoogleAuth();
-    }
-  };
-
-  if (!isAuthReady) {
-      return (
-          <div className="flex h-screen items-center justify-center bg-slate-50 dark:bg-black text-slate-500">
-              <Loader2 className="animate-spin" size={32} />
-          </div>
-      );
-  }
+  // --- Render Helpers ---
+  const selectedTask = tasks.find(t => t.id === selectedTaskId);
 
   return (
-    <div className="flex h-screen bg-slate-50 dark:bg-black text-slate-900 dark:text-slate-100 overflow-hidden font-sans">
-      {!isOnline && <div className="fixed top-0 left-0 right-0 z-[100] bg-slate-800 text-white text-[10px] py-1 text-center font-bold flex items-center justify-center gap-2"><WifiOff size={10} /> Working Offline</div>}
-      
-      {showSettings && (
-          <SettingsView 
-            settings={settings}
-            onUpdateSettings={setSettings}
-            onClose={() => setShowSettings(false)}
-            theme={theme}
-            onThemeToggle={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
-          />
-      )}
+    <div className="flex h-screen w-full bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-sans overflow-hidden">
+      {/* Sidebar - Hidden on mobile unless toggled */}
+      <Sidebar 
+        currentView={currentView}
+        onChangeView={(view) => { setCurrentView(view); setIsSidebarOpen(false); }}
+        lists={lists}
+        isOpen={isSidebarOpen}
+        onClose={() => setIsSidebarOpen(false)}
+        onOpenSettings={() => setShowSettings(true)}
+        onOpenProfile={() => setShowProfileMenu(true)}
+        onAddList={(name, color) => setLists([...lists, { id: Date.now().toString(), name, color, updatedAt: new Date() }])}
+        onDeleteList={(id) => setLists(lists.filter(l => l.id !== id))}
+        onSearch={setSearchQuery}
+        user={user}
+      />
 
-      {showProfileMenu && (
-          <ProfileMenu 
-            user={user}
-            onClose={() => setShowProfileMenu(false)}
-            onLogout={handleLogout}
-            onSettings={() => { setShowProfileMenu(false); setShowSettings(true); }}
-          />
-      )}
+      {/* Main Content Area */}
+      <div className="flex-1 flex flex-col h-full relative w-full overflow-hidden">
+        
+        {/* Main Views */}
+        <div className="flex-1 h-full overflow-hidden pb-16 md:pb-0"> 
+            {currentView === ViewType.Calendar ? (
+                <CalendarView 
+                    tasks={tasks} lists={lists} habits={habits}
+                    accessToken={accessToken}
+                    onToggleTask={(id) => handleUpdateTask({ ...tasks.find(t => t.id === id)!, isCompleted: !tasks.find(t => t.id === id)!.isCompleted })}
+                    onSelectTask={setSelectedTaskId}
+                    onUpdateTask={handleUpdateTask}
+                    onMenuClick={() => setIsSidebarOpen(true)}
+                    onConnectGCal={handleLogin}
+                    onTokenExpired={() => setAccessToken(null)}
+                    isSyncing={isSyncingCalendar}
+                    user={user}
+                />
+            ) : currentView === ViewType.Matrix ? (
+                <MatrixView 
+                    tasks={tasks} lists={lists}
+                    onMenuClick={() => setIsSidebarOpen(true)}
+                    onUpdateTask={handleUpdateTask}
+                    onAddTask={handleAddTask}
+                />
+            ) : currentView === ViewType.Kanban ? (
+                <KanbanView 
+                    tasks={tasks} lists={lists}
+                    onToggleTask={(id) => handleUpdateTask({ ...tasks.find(t => t.id === id)!, isCompleted: !tasks.find(t => t.id === id)!.isCompleted })}
+                    onSelectTask={setSelectedTaskId}
+                    onMenuClick={() => setIsSidebarOpen(true)}
+                    onAddTask={handleAddTask}
+                />
+            ) : currentView === ViewType.Habits ? (
+                <HabitView 
+                    habits={habits}
+                    onToggleHabit={(id, date) => {
+                        const habit = habits.find(h => h.id === id);
+                        if (habit) {
+                            const newHistory = { ...habit.history };
+                            if (newHistory[date]?.completed) {
+                                delete newHistory[date];
+                            } else {
+                                newHistory[date] = { completed: true, timestamp: Date.now() };
+                            }
+                            setHabits(habits.map(h => h.id === id ? { ...h, history: newHistory } : h));
+                        }
+                    }}
+                    onUpdateHabit={(updated) => setHabits(habits.map(h => h.id === updated.id ? updated : h))}
+                    onAddHabit={(newHabit) => setHabits([...habits, newHabit])}
+                    onDeleteHabit={(id) => setHabits(habits.filter(h => h.id !== id))}
+                    onMenuClick={() => setIsSidebarOpen(true)}
+                    onOpenStats={() => setCurrentView(ViewType.HabitStats)}
+                />
+            ) : currentView === ViewType.HabitStats ? (
+                <HabitStatsView 
+                    habits={habits}
+                    onClose={() => setCurrentView(ViewType.Habits)}
+                />
+            ) : currentView === ViewType.Focus ? (
+                <FocusView 
+                    categories={focusCategories}
+                    onAddCategory={(cat) => setFocusCategories([...focusCategories, cat])}
+                    activeTask={tasks.find(t => t.id === focusTaskId)}
+                    onFocusComplete={(duration, taskId, categoryId) => {
+                        setFocusSessions(prev => [...prev, { id: Date.now().toString(), duration, timestamp: new Date(), taskId, categoryId }]);
+                        // Save stats to user profile? (Already handled by App useEffect)
+                        const settingsUpdate = { ...settings };
+                        if (!settingsUpdate.stats) settingsUpdate.stats = {};
+                        settingsUpdate.stats.totalFocusMinutes = (settingsUpdate.stats.totalFocusMinutes || 0) + duration;
+                        setSettings(settingsUpdate);
+                    }}
+                    onMenuClick={() => setIsSidebarOpen(true)}
+                    focusSessions={focusSessions}
+                />
+            ) : currentView === ViewType.Tags ? (
+                <TagsView 
+                    tasks={tasks}
+                    onToggleTask={(id) => handleUpdateTask({ ...tasks.find(t => t.id === id)!, isCompleted: !tasks.find(t => t.id === id)!.isCompleted })}
+                    onSelectTask={setSelectedTaskId}
+                    onUpdateTask={handleUpdateTask}
+                    onMenuClick={() => setIsSidebarOpen(true)}
+                />
+            ) : currentView === ViewType.Finance ? (
+                <FinanceView 
+                    transactions={transactions}
+                    onAddTransaction={(t) => setTransactions([t, ...transactions])}
+                    onDeleteTransaction={(id) => setTransactions(transactions.filter(t => t.id !== id))}
+                    onMenuClick={() => setIsSidebarOpen(true)}
+                />
+            ) : (
+                <TaskView 
+                    tasks={tasks} 
+                    lists={lists} 
+                    viewType={currentView}
+                    searchQuery={searchQuery}
+                    onToggleTask={(id) => handleUpdateTask({ ...tasks.find(t => t.id === id)!, isCompleted: !tasks.find(t => t.id === id)!.isCompleted })}
+                    onAddTask={handleAddTask}
+                    onUpdateTask={handleUpdateTask}
+                    onSelectTask={setSelectedTaskId}
+                    onDeleteTask={(id) => {
+                        // Move to trash
+                        const t = tasks.find(task => task.id === id);
+                        if (t) handleUpdateTask({ ...t, isDeleted: true });
+                    }}
+                    onMenuClick={() => setIsSidebarOpen(true)}
+                    settings={settings}
+                />
+            )}
+        </div>
 
-      <div className="flex flex-1 overflow-hidden h-full w-full">
-          <div className="hidden md:block h-full"><Sidebar currentView={currentView} onChangeView={setCurrentView} lists={lists} onOpenSettings={() => setShowSettings(true)} onOpenProfile={handleProfileClick} user={user} isOpen={true} onClose={() => {}} onSearch={setSearchQuery} /></div>
-          <div className="md:hidden"><Sidebar currentView={currentView} onChangeView={(v) => { setCurrentView(v); setIsSidebarOpen(false); }} lists={lists} onOpenSettings={() => { setShowSettings(true); setIsSidebarOpen(false); }} onOpenProfile={() => { handleProfileClick(); setIsSidebarOpen(false); }} user={user} isOpen={isSidebarOpen} onClose={() => setIsSidebarOpen(false)} onSearch={setSearchQuery} /></div>
-          
-          {/* Main Content Area with Fade Transition */}
-          <div className="flex-1 flex flex-col relative w-full h-full pb-20 md:pb-0">
-              {/* Using key to force re-render animation when view changes */}
-              <div key={typeof currentView === 'string' ? currentView : 'view'} className="flex-1 h-full w-full animate-fade-in">
-                  {currentView === ViewType.Habits && <HabitView habits={habits} onToggleHabit={(id, d) => setHabits(habits.map(h => h.id === id ? { ...h, history: { ...h.history, [d]: { completed: !h.history[d]?.completed, timestamp: Date.now() } } } : h))} onUpdateHabit={(h) => setHabits(habits.map(x => x.id === h.id ? h : x))} onAddHabit={(h) => setHabits([...habits, h])} onDeleteHabit={(id) => setHabits(habits.map(h => h.id === id ? {...h, isArchived: true} : h))} onMenuClick={() => setIsSidebarOpen(true)} onOpenStats={() => setCurrentView(ViewType.HabitStats)} />}
-                  {currentView === ViewType.Focus && <FocusView categories={focusCategories} onAddCategory={(c) => setFocusCategories([...focusCategories, c])} activeTask={focusTaskId ? tasks.find(t => t.id === focusTaskId) : undefined} onFocusComplete={(d, tid) => console.log('Focus complete', d)} onMenuClick={() => setIsSidebarOpen(true)} focusSessions={focusSessions} />}
-                  {currentView === ViewType.Matrix && <MatrixView tasks={tasks} lists={lists} onMenuClick={() => setIsSidebarOpen(true)} onUpdateTask={handleUpdateTask} onAddTask={handleAddTask} />}
-                  {currentView === ViewType.Calendar && <CalendarView tasks={tasks} lists={lists} habits={habits} accessToken={accessToken} onToggleTask={handleToggleTask} onSelectTask={(id) => { setSelectedTaskId(id); window.history.pushState({modal: true}, ''); }} onUpdateTask={handleUpdateTask} onMenuClick={() => setIsSidebarOpen(true)} onConnectGCal={handleManualSync} onTokenExpired={() => setAccessToken(null)} isSyncing={isSyncingCalendar} user={user} />}
-                  {currentView === ViewType.Kanban && <KanbanView tasks={tasks} lists={lists} onToggleTask={handleToggleTask} onSelectTask={(id) => { setSelectedTaskId(id); window.history.pushState({modal: true}, ''); }} onMenuClick={() => setIsSidebarOpen(true)} onAddTask={handleAddTask} />}
-                  {currentView === ViewType.Tags && <TagsView tasks={tasks} onToggleTask={handleToggleTask} onSelectTask={(id) => { setSelectedTaskId(id); window.history.pushState({modal: true}, ''); }} onUpdateTask={handleUpdateTask} onMenuClick={() => setIsSidebarOpen(true)} />}
-                  {currentView === ViewType.Finance && <FinanceView transactions={transactions} onAddTransaction={(t) => setTransactions([...transactions, t])} onDeleteTransaction={(id) => setTransactions(transactions.filter(x => x.id !== id))} onMenuClick={() => setIsSidebarOpen(true)} />}
-                  {(!Object.values(ViewType).includes(currentView as any) || [ViewType.Inbox, ViewType.Today, ViewType.Next7Days, ViewType.Search, ViewType.Notes, ViewType.Trash].includes(currentView as any)) && 
-                      <TaskView tasks={tasks} lists={lists} viewType={currentView} searchQuery={searchQuery} onToggleTask={handleToggleTask} onAddTask={handleAddTask} onUpdateTask={handleUpdateTask} onSelectTask={(id) => { setSelectedTaskId(id); window.history.pushState({modal: true}, ''); }} onDeleteTask={currentView === ViewType.Trash ? handlePermanentDeleteTask : handleDeleteTask} onMenuClick={() => setIsSidebarOpen(true)} onChangeView={setCurrentView} settings={settings} />
-                  }
-              </div>
-          </div>
+        {/* Mobile Navigation Bar */}
+        <MobileNavigation 
+            currentView={currentView} 
+            onChangeView={setCurrentView}
+            onMenuClick={() => setShowProfileMenu(true)}
+        />
+
+        {/* Detail View Overlay */}
+        {selectedTask && (
+            <div className="fixed inset-0 z-[100] bg-white dark:bg-slate-950 animate-in slide-in-from-right duration-300">
+                <TaskDetailView 
+                    task={selectedTask} 
+                    tasks={tasks}
+                    lists={lists}
+                    onClose={() => setSelectedTaskId(null)}
+                    onUpdateTask={handleUpdateTask}
+                    onDeleteTask={handleDeleteTask}
+                    onStartFocus={(id) => {
+                        setFocusTaskId(id);
+                        setCurrentView(ViewType.Focus);
+                        setSelectedTaskId(null);
+                    }}
+                    settings={settings}
+                />
+            </div>
+        )}
+
+        {/* Settings Overlay */}
+        {showSettings && (
+            <SettingsView 
+                onClose={() => setShowSettings(false)}
+                settings={settings}
+                onUpdateSettings={setSettings}
+                theme={theme}
+                onThemeToggle={() => setTheme(prev => prev === 'light' ? 'dark' : 'light')}
+                onOpenCompletedTasks={() => {
+                    setShowSettings(false);
+                    setCurrentView(ViewType.Completed);
+                }}
+            />
+        )}
+
+        {/* Profile Menu Overlay */}
+        {showProfileMenu && (
+            <ProfileMenu 
+                user={user}
+                onClose={() => setShowProfileMenu(false)}
+                onLogout={handleLogout}
+                onSettings={() => { setShowProfileMenu(false); setShowSettings(true); }}
+            />
+        )}
+
       </div>
-
-      <MobileNavigation currentView={currentView} onChangeView={setCurrentView} onMenuClick={() => setIsSidebarOpen(true)} />
-
-      {selectedTaskId && (
-          <div className="fixed inset-0 z-40 bg-slate-900/40 backdrop-blur-sm flex justify-end animate-fade-in">
-             <div className="w-full md:w-[480px] bg-white dark:bg-slate-900 h-full shadow-2xl md:rounded-l-3xl overflow-hidden relative" onClick={(e) => e.stopPropagation()}>
-                 {tasks.find(t => t.id === selectedTaskId) && (
-                     <TaskDetailView 
-                        task={tasks.find(t => t.id === selectedTaskId)!} lists={lists} tasks={tasks} 
-                        onClose={() => setSelectedTaskId(null)} onUpdateTask={handleUpdateTask} onDeleteTask={handleDeleteTask} 
-                        onStartFocus={handleStartFocus} onPermanentDelete={handlePermanentDeleteTask} onSelectTask={setSelectedTaskId} 
-                        settings={settings}
-                     />
-                 )}
-             </div>
-          </div>
-      )}
     </div>
   );
 };
