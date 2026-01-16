@@ -26,33 +26,40 @@ export interface SmsMessage {
 export const checkSmsPermission = async (): Promise<boolean> => {
   if (!Capacitor.isNativePlatform()) return false;
 
-  return new Promise((resolve) => {
-    const sms = window.SMS;
-    if (!sms) {
-        console.warn("Cordova SMS plugin not found (window.SMS is undefined).");
-        resolve(false);
-        return;
-    }
-
-    sms.hasPermission((hasPermission: boolean) => {
-        if (hasPermission) {
-            resolve(true);
-        } else {
-            console.log("Requesting SMS Permission...");
-            sms.requestPermission(() => {
-                console.log("SMS Permission granted");
+  // 1. Check for Cordova Plugin (window.SMS)
+  if (window.SMS) {
+      return new Promise((resolve) => {
+        window.SMS!.hasPermission((hasPermission: boolean) => {
+            if (hasPermission) {
                 resolve(true);
-            }, (err: any) => {
-                console.error("SMS Permission denied", err);
-                resolve(false);
-            });
-        }
-    }, (err: any) => {
-        console.error("Error checking SMS permission", err);
-        // Attempt to request anyway as fallback
-        sms.requestPermission(() => resolve(true), () => resolve(false));
-    });
-  });
+            } else {
+                console.log("Requesting SMS Permission via Cordova...");
+                window.SMS!.requestPermission(() => {
+                    console.log("SMS Permission granted");
+                    resolve(true);
+                }, (err: any) => {
+                    console.error("SMS Permission denied", err);
+                    resolve(false);
+                });
+            }
+        }, (err: any) => {
+            console.error("Error checking SMS permission", err);
+            // Try requesting anyway
+            window.SMS!.requestPermission(() => resolve(true), () => resolve(false));
+        });
+      });
+  }
+
+  // 2. Check for Capacitor Plugin (SmsInbox)
+  // This plugin typically requests permission automatically when 'getAllMessages' is called.
+  // We return true here to allow the flow to proceed to readRecentSms, where the permission prompt will occur.
+  const capacitorSms = (window as any).Capacitor?.Plugins?.SmsInbox;
+  if (capacitorSms) {
+      return true;
+  }
+
+  console.warn("No SMS plugin detected (checked window.SMS and Capacitor.Plugins.SmsInbox).");
+  return false;
 };
 
 export const readRecentSms = async (limit: number = 100): Promise<SmsMessage[]> => {
@@ -61,31 +68,52 @@ export const readRecentSms = async (limit: number = 100): Promise<SmsMessage[]> 
     return [];
   }
 
-  // Explicitly check/request permission before reading
+  // Ensure we have permission (or at least a plugin that can ask for it)
   const hasPermission = await checkSmsPermission();
   if (!hasPermission) {
+      // If checkSmsPermission returned false, it means no plugin was found OR permission was explicitly denied in Cordova
+      // We throw specific error to handle in UI
       throw new Error("SMS_PERMISSION_DENIED");
   }
 
-  return new Promise((resolve, reject) => {
-    const sms = window.SMS;
-    if (sms) {
+  return new Promise(async (resolve, reject) => {
+    // Strategy A: Cordova Plugin
+    if (window.SMS) {
       const filter = {
         box: 'inbox',
         indexFrom: 0,
         maxCount: limit,
       };
       
-      sms.listSMS(filter, (data: any) => {
+      window.SMS.listSMS(filter, (data: any) => {
            resolve(Array.isArray(data) ? data : []);
       }, (err: any) => {
            console.error("SMS Plugin Error:", err);
            reject(err);
       });
-    } else {
-        console.warn("SMS Plugin not installed.");
-        resolve([]);
+      return;
     }
+
+    // Strategy B: Capacitor SmsInbox Plugin
+    const capacitorSms = (window as any).Capacitor?.Plugins?.SmsInbox;
+    if (capacitorSms) {
+        try {
+            const filter = {
+                count: limit,
+                box: 'inbox'
+            };
+            const result = await capacitorSms.getAllMessages(filter);
+            resolve(result && result.messages ? result.messages : []);
+        } catch (err) {
+            console.error("Capacitor SmsInbox Error:", err);
+            // This is where permission denial for Capacitor plugin usually lands
+            reject(err);
+        }
+        return;
+    }
+
+    // Fallback
+    resolve([]);
   });
 };
 
