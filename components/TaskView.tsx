@@ -158,6 +158,10 @@ const TaskView: React.FC<TaskViewProps> = ({
 
   // Filter tasks based on view
   const filteredTasks = tasks.filter(task => {
+    // Exclude Calendar Events from standard task lists to avoid cluttering "Tasks" with "Classes"
+    // Unless we are in search or all mode (optional, but cleaner to hide by default)
+    if (task.isEvent) return false;
+
     if (viewType === ViewType.Search) {
         if (!searchQuery) return false;
         if (task.isDeleted) return false; 

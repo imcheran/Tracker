@@ -57,6 +57,7 @@ export interface Task {
   subtasks: Subtask[];
   attachments: { id: string; title: string; type: 'image' | 'file' | 'voice' | 'drawing'; url: string; text?: string }[];
   isNote?: boolean;
+  isEvent?: boolean; // New: Distinguish GCal events (classes) from tasks
   isDeleted?: boolean;
   isArchived?: boolean; // New: For Archive system
   isLocked?: boolean; // New: For Lock system

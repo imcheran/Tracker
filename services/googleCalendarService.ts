@@ -1,3 +1,4 @@
+
 import { Task, Priority } from '../types';
 import { addMinutes, format, parseISO, addDays, isSameDay, isBefore, isValid } from 'date-fns';
 
@@ -100,7 +101,8 @@ const googleEventToTask = (event: any): Task => {
     subtasks: [],
     attachments: [],
     externalId: event.id,
-    isNote: false
+    isNote: false,
+    isEvent: true // MARK AS EVENT
   };
 };
 

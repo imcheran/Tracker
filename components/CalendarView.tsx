@@ -1,3 +1,4 @@
+
 import React, { useState, useEffect } from 'react';
 import { Task, List, Habit, Priority } from '../types';
 import { 
@@ -7,7 +8,7 @@ import {
 } from 'date-fns';
 import { 
   Menu, ChevronLeft, ChevronRight, RefreshCw, CheckCircle2, Circle, 
-  Clock, Target, MapPin, Calendar as CalendarIcon 
+  Clock, Target, MapPin, Calendar as CalendarIcon, MoreHorizontal
 } from 'lucide-react';
 
 interface CalendarViewProps {
@@ -147,11 +148,25 @@ const CalendarView: React.FC<CalendarViewProps> = ({
                       
                       {/* Compact Indicators for Grid */}
                       <div className="space-y-0.5 overflow-hidden">
-                          {dayTasks.slice(0, 3).map(t => (
-                              <div key={t.id} className={`text-[9px] px-1 rounded truncate ${t.isCompleted ? 'text-slate-400 dark:text-slate-500 line-through bg-slate-100 dark:bg-slate-800' : 'text-slate-700 dark:text-slate-300 bg-blue-50/50 dark:bg-blue-900/30 border-l-2 border-blue-400 dark:border-blue-500 pl-1'}`}>
-                                  {t.title}
-                              </div>
-                          ))}
+                          {dayTasks.slice(0, 3).map(t => {
+                              const isEvent = t.isEvent;
+                              return (
+                                  <div 
+                                    key={t.id} 
+                                    className={`
+                                        text-[9px] px-1 rounded truncate 
+                                        ${isEvent 
+                                            ? 'bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-300 border-l-2 border-purple-500' 
+                                            : t.isCompleted 
+                                                ? 'text-slate-400 dark:text-slate-500 line-through bg-slate-100 dark:bg-slate-800' 
+                                                : 'text-slate-700 dark:text-slate-300 bg-blue-50/50 dark:bg-blue-900/30 border-l-2 border-blue-400 dark:border-blue-500'
+                                        } pl-1
+                                    `}
+                                  >
+                                      {t.title}
+                                  </div>
+                              );
+                          })}
                           {dayHabits.slice(0, 2).map(h => (
                               <div key={h.id} className="text-[9px] px-1 rounded truncate flex items-center gap-1 bg-emerald-50 dark:bg-emerald-900/20 text-emerald-700 dark:text-emerald-400" style={{ backgroundColor: `${h.color}15`, color: h.color }}>
                                   <span className="opacity-80 text-[8px]">{h.icon}</span>
@@ -180,11 +195,47 @@ const CalendarView: React.FC<CalendarViewProps> = ({
           </div>
 
           <div className="p-4 space-y-4">
-              {/* Tasks Section */}
+              {/* Events & Tasks Mixed List but styled differently */}
               {selectedDayTasks.length > 0 && (
                   <div className="space-y-2">
-                      <h3 className="text-xs font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wide px-1">Tasks</h3>
-                      {selectedDayTasks.map(task => (
+                      <h3 className="text-xs font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wide px-1">Schedule</h3>
+                      
+                      {/* Events (Classes) first */}
+                      {selectedDayTasks.filter(t => t.isEvent).map(task => (
+                          <div 
+                            key={task.id}
+                            onClick={() => onSelectTask(task.id)}
+                            className="bg-white dark:bg-slate-900 p-0 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm flex overflow-hidden hover:shadow-md transition-all cursor-pointer group mb-2"
+                          >
+                              {/* Event Left Stripe */}
+                              <div className="w-1.5 bg-purple-500 shrink-0"></div>
+                              <div className="p-3 flex-1 flex flex-col gap-1">
+                                  <div className="flex justify-between items-start">
+                                      <span className="text-sm font-bold text-slate-800 dark:text-slate-100 line-clamp-1">{task.title}</span>
+                                      <span className="text-xs font-medium text-slate-500 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-md">Event</span>
+                                  </div>
+                                  <div className="flex items-center gap-3">
+                                      <div className="flex items-center gap-1 text-xs text-slate-500 dark:text-slate-400 font-medium">
+                                          <Clock size={12} className="text-purple-500" />
+                                          {task.isAllDay ? 'All Day' : (
+                                              <>
+                                                {format(new Date(task.dueDate!), 'h:mm a')}
+                                                {task.endDate && ` - ${format(new Date(task.endDate), 'h:mm a')}`}
+                                              </>
+                                          )}
+                                      </div>
+                                      {task.location && (
+                                          <div className="flex items-center gap-1 text-xs text-slate-400">
+                                              <MapPin size={12} /> {task.location.name}
+                                          </div>
+                                      )}
+                                  </div>
+                              </div>
+                          </div>
+                      ))}
+
+                      {/* Tasks */}
+                      {selectedDayTasks.filter(t => !t.isEvent).map(task => (
                           <div 
                             key={task.id}
                             onClick={() => onSelectTask(task.id)}
