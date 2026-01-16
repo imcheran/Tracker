@@ -59,7 +59,6 @@ console.log("Firebase initialized successfully");
 
 // --- API ---
 
-// Dummy function for backward compatibility with App.tsx
 export const initFirebase = (): boolean => {
   return !!app;
 };
