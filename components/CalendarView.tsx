@@ -2,14 +2,30 @@
 import React, { useState, useEffect } from 'react';
 import { Task, List, Habit, Priority } from '../types';
 import { 
-  startOfMonth, endOfMonth, startOfWeek, endOfWeek, eachDayOfInterval, 
-  format, isSameMonth, isSameDay, addMonths, subMonths, getDay, isBefore, 
-  isAfter, startOfDay 
+  format, eachDayOfInterval, 
+  isSameMonth, isSameDay, addMonths, getDay, isBefore, 
+  isAfter, addDays, endOfWeek 
 } from 'date-fns';
 import { 
   Menu, ChevronLeft, ChevronRight, RefreshCw, CheckCircle2, Circle, 
   Clock, Target, MapPin, Calendar as CalendarIcon, MoreHorizontal
 } from 'lucide-react';
+
+// Helper functions for date-fns members reported as missing
+const startOfDay = (date: Date) => {
+    const d = new Date(date);
+    d.setHours(0, 0, 0, 0);
+    return d;
+};
+const startOfMonth = (date: Date) => new Date(date.getFullYear(), date.getMonth(), 1);
+const endOfMonth = (date: Date) => new Date(date.getFullYear(), date.getMonth() + 1, 0);
+const startOfWeek = (date: Date, options?: { weekStartsOn?: number }) => {
+    const day = getDay(date);
+    const startDay = options?.weekStartsOn || 0;
+    const diff = (day < startDay ? 7 : 0) + day - startDay;
+    return addDays(date, -diff);
+};
+const subMonths = (date: Date, n: number) => addMonths(date, -n);
 
 interface CalendarViewProps {
   tasks: Task[];

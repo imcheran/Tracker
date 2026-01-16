@@ -1,3 +1,4 @@
+
 import React, { useState, useEffect, useRef } from 'react';
 import Sidebar from './components/Sidebar';
 import TaskView from './components/TaskView';
@@ -9,6 +10,8 @@ import CalendarView from './components/CalendarView';
 import KanbanView from './components/KanbanView';
 import TagsView from './components/TagsView';
 import FinanceView from './components/FinanceView';
+import SettingsView from './components/SettingsView';
+import ProfileMenu from './components/ProfileMenu';
 import { MobileNavigation } from './components/MobileNavigation';
 import { Task, Priority, ViewType, Habit, FocusCategory, List, AppSettings, FocusSession, Transaction } from './types';
 import { loadFromStorage, saveToStorage, STORAGE_KEYS } from './services/storageService';
@@ -16,9 +19,14 @@ import { loginWithGoogle, logoutUser, subscribeToAuthChanges, saveUserDataToFire
 import { createCalendarEvent, updateCalendarEvent, fetchCalendarEvents, deleteCalendarEvent } from './services/googleCalendarService';
 import { requestNotificationPermission, sendNotification, playAlarmSound } from './services/notificationService';
 import { X, LogOut, WifiOff, Settings, Loader2, Moon, Sun, Cloud } from 'lucide-react';
-import { isSameMinute, startOfMonth, endOfMonth, addMonths, subMonths } from 'date-fns';
+import { isSameMinute, addMonths } from 'date-fns';
 import { LiveUpdate } from '@capawesome/capacitor-live-update';
 import { Capacitor } from '@capacitor/core';
+
+// Helper functions for missing members
+const startOfMonth = (date: Date) => new Date(date.getFullYear(), date.getMonth(), 1);
+const endOfMonth = (date: Date) => new Date(date.getFullYear(), date.getMonth() + 1, 0);
+const subMonths = (date: Date, n: number) => addMonths(date, -n);
 
 const App: React.FC = () => {
   // --- Main App State ---
@@ -27,6 +35,7 @@ const App: React.FC = () => {
   const [focusTaskId, setFocusTaskId] = useState<string | undefined>(undefined);
   const [searchQuery, setSearchQuery] = useState('');
   const [showSettings, setShowSettings] = useState(false);
+  const [showProfileMenu, setShowProfileMenu] = useState(false);
   
   // --- Theme State ---
   const [theme, setTheme] = useState<'light' | 'dark'>(() => 
@@ -40,7 +49,7 @@ const App: React.FC = () => {
   }, [theme]);
   
   // --- Loading State ---
-  const [isLoading, setIsLoading] = useState(false); // Instant Guest mode
+  const [isLoading, setIsLoading] = useState(false);
   const [isSyncingCalendar, setIsSyncingCalendar] = useState(false);
   const [lastSynced, setLastSynced] = useState<Date | null>(null);
 
@@ -60,14 +69,7 @@ const App: React.FC = () => {
 
   const [tasks, setTasks] = useState<Task[]>(() => {
       const loaded = loadFromStorage(STORAGE_KEYS.TASKS, []);
-      const defaultTasks = [{ 
-        id: '1', 
-        title: 'Welcome!', 
-        description: 'Try adding tasks or creating a habit.',
-        isCompleted: false, priority: Priority.High, listId: 'inbox', tags: ['welcome'], dueDate: new Date(),
-        isAllDay: false, subtasks: [], attachments: [], createdAt: new Date(), updatedAt: new Date()
-      }];
-      const raw = Array.isArray(loaded) ? loaded : defaultTasks;
+      const raw = Array.isArray(loaded) ? loaded : [];
       return raw.map((t: any) => ({
           ...t,
           dueDate: t.dueDate && !isNaN(new Date(t.dueDate).getTime()) ? new Date(t.dueDate) : undefined,
@@ -170,6 +172,7 @@ const App: React.FC = () => {
       setUser(null);
       setAccessToken(null);
       setShowSettings(false);
+      setShowProfileMenu(false);
       if (dataSubscriptionRef.current) {
           dataSubscriptionRef.current();
           dataSubscriptionRef.current = null;
@@ -221,48 +224,34 @@ const App: React.FC = () => {
       {!isOnline && <div className="fixed top-0 left-0 right-0 z-[100] bg-slate-800 text-white text-[10px] py-1 text-center font-bold flex items-center justify-center gap-2"><WifiOff size={10} /> Working Offline</div>}
       
       {showSettings && (
-          <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-6" onClick={() => setShowSettings(false)}>
-              <div className="bg-white dark:bg-slate-900 rounded-3xl w-full max-w-md overflow-hidden shadow-2xl animate-in scale-in" onClick={e => e.stopPropagation()}>
-                  <div className="p-6 border-b border-slate-100 dark:border-slate-800 flex justify-between items-center">
-                      <h3 className="font-bold text-xl flex items-center gap-2"><Settings className="text-blue-500" /> Settings</h3>
-                      <button onClick={() => setShowSettings(false)} className="p-2 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full"><X size={20}/></button>
-                  </div>
-                  <div className="p-6 space-y-6">
-                      <div className="bg-slate-50 dark:bg-slate-800 p-5 rounded-2xl flex items-center gap-4">
-                          {user ? (
-                             <>
-                                <img src={user.photoURL || ''} className="w-12 h-12 rounded-full border-2 border-white shadow-sm" alt="User" />
-                                <div className="flex-1 overflow-hidden">
-                                    <div className="font-bold text-slate-800 dark:text-white truncate">{user.displayName}</div>
-                                    <div className="text-xs text-slate-500 truncate">{user.email}</div>
-                                </div>
-                                <button onClick={handleLogout} className="p-2 text-red-500 hover:bg-red-50 rounded-lg"><LogOut size={18}/></button>
-                             </>
-                          ) : (
-                              <button onClick={handleGoogleAuth} disabled={!isOnline} className="bg-slate-900 dark:bg-white text-white dark:text-slate-900 px-6 py-3 rounded-xl font-bold text-sm shadow-lg w-full flex items-center justify-center gap-2">
-                                  <img src="https://www.google.com/favicon.ico" className="w-4 h-4" alt="G" /> Sign in with Google
-                              </button>
-                          )}
-                      </div>
-                      <div className="bg-slate-50 dark:bg-slate-800 p-4 rounded-xl flex justify-between items-center cursor-pointer" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>
-                          <span className="font-medium">Theme</span>
-                          <div className="flex items-center gap-2">{theme === 'dark' ? <Moon size={16} /> : <Sun size={16} />}<span className="capitalize">{theme}</span></div>
-                      </div>
-                  </div>
-              </div>
-          </div>
+          <SettingsView 
+            settings={settings}
+            onUpdateSettings={setSettings}
+            onClose={() => setShowSettings(false)}
+            theme={theme}
+            onThemeToggle={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+          />
+      )}
+
+      {showProfileMenu && (
+          <ProfileMenu 
+            user={user}
+            onClose={() => setShowProfileMenu(false)}
+            onLogout={handleLogout}
+            onSettings={() => { setShowProfileMenu(false); setShowSettings(true); }}
+          />
       )}
 
       <div className="flex flex-1 overflow-hidden h-full w-full">
-          <div className="hidden md:block h-full"><Sidebar currentView={currentView as any} onChangeView={setCurrentView} lists={lists} onOpenSettings={() => setShowSettings(true)} isOpen={true} onClose={() => {}} onSearch={setSearchQuery} /></div>
-          <div className="md:hidden"><Sidebar currentView={currentView as any} onChangeView={(v) => { setCurrentView(v); setIsSidebarOpen(false); }} lists={lists} onOpenSettings={() => { setShowSettings(true); setIsSidebarOpen(false); }} isOpen={isSidebarOpen} onClose={() => setIsSidebarOpen(false)} onSearch={setSearchQuery} /></div>
+          <div className="hidden md:block h-full"><Sidebar currentView={currentView} onChangeView={setCurrentView} lists={lists} onOpenSettings={() => setShowSettings(true)} onOpenProfile={() => setShowProfileMenu(true)} user={user} isOpen={true} onClose={() => {}} onSearch={setSearchQuery} /></div>
+          <div className="md:hidden"><Sidebar currentView={currentView} onChangeView={(v) => { setCurrentView(v); setIsSidebarOpen(false); }} lists={lists} onOpenSettings={() => { setShowSettings(true); setIsSidebarOpen(false); }} onOpenProfile={() => { setShowProfileMenu(true); setIsSidebarOpen(false); }} user={user} isOpen={isSidebarOpen} onClose={() => setIsSidebarOpen(false)} onSearch={setSearchQuery} /></div>
           <div className="flex-1 flex flex-col relative w-full h-full pb-20 md:pb-0">
               {currentView === ViewType.Habits && <HabitView habits={habits} onToggleHabit={(id, d) => setHabits(habits.map(h => h.id === id ? { ...h, history: { ...h.history, [d]: { completed: !h.history[d]?.completed, timestamp: Date.now() } } } : h))} onUpdateHabit={(h) => setHabits(habits.map(x => x.id === h.id ? h : x))} onAddHabit={(h) => setHabits([...habits, h])} onDeleteHabit={(id) => setHabits(habits.map(h => h.id === id ? {...h, isArchived: true} : h))} onMenuClick={() => setIsSidebarOpen(true)} onOpenStats={() => setCurrentView(ViewType.HabitStats)} />}
               {currentView === ViewType.Focus && <FocusView categories={focusCategories} onAddCategory={(c) => setFocusCategories([...focusCategories, c])} activeTask={focusTaskId ? tasks.find(t => t.id === focusTaskId) : undefined} onFocusComplete={(d, tid) => console.log('Focus complete', d)} onMenuClick={() => setIsSidebarOpen(true)} focusSessions={focusSessions} />}
               {currentView === ViewType.Matrix && <MatrixView tasks={tasks} lists={lists} onMenuClick={() => setIsSidebarOpen(true)} onUpdateTask={handleUpdateTask} onAddTask={handleAddTask} />}
               {currentView === ViewType.Calendar && <CalendarView tasks={tasks} lists={lists} habits={habits} accessToken={accessToken} onToggleTask={handleToggleTask} onSelectTask={(id) => { setSelectedTaskId(id); window.history.pushState({modal: true}, ''); }} onUpdateTask={handleUpdateTask} onMenuClick={() => setIsSidebarOpen(true)} onConnectGCal={handleGoogleAuth} onTokenExpired={() => setAccessToken(null)} />}
               {currentView === ViewType.Kanban && <KanbanView tasks={tasks} lists={lists} onToggleTask={handleToggleTask} onSelectTask={(id) => { setSelectedTaskId(id); window.history.pushState({modal: true}, ''); }} onMenuClick={() => setIsSidebarOpen(true)} onAddTask={handleAddTask} />}
-              {currentView === ViewType.Tags && <TagsView tasks={tasks} onToggleTask={handleToggleTask} onSelectTask={(id) => { setSelectedTaskId(id); window.history.pushState({modal: true}, ''); }} onMenuClick={() => setIsSidebarOpen(true)} />}
+              {currentView === ViewType.Tags && <TagsView tasks={tasks} onToggleTask={handleToggleTask} onSelectTask={(id) => { setSelectedTaskId(id); window.history.pushState({modal: true}, ''); }} onUpdateTask={handleUpdateTask} onMenuClick={() => setIsSidebarOpen(true)} />}
               {currentView === ViewType.Finance && <FinanceView transactions={transactions} onAddTransaction={(t) => setTransactions([...transactions, t])} onDeleteTransaction={(id) => setTransactions(transactions.filter(x => x.id !== id))} onMenuClick={() => setIsSidebarOpen(true)} />}
               {!Object.values(ViewType).includes(currentView as any) || [ViewType.Inbox, ViewType.Today, ViewType.Next7Days, ViewType.Search, ViewType.Notes, ViewType.Trash].includes(currentView as any) ? <TaskView tasks={tasks} lists={lists} viewType={currentView} searchQuery={searchQuery} onToggleTask={handleToggleTask} onAddTask={handleAddTask} onUpdateTask={handleUpdateTask} onSelectTask={(id) => { setSelectedTaskId(id); window.history.pushState({modal: true}, ''); }} onDeleteTask={currentView === ViewType.Trash ? handlePermanentDeleteTask : handleDeleteTask} onMenuClick={() => setIsSidebarOpen(true)} onChangeView={setCurrentView} settings={settings} /> : null}
           </div>

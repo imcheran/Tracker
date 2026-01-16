@@ -1,0 +1,147 @@
+
+import React from 'react';
+import { 
+  ArrowLeft, Moon, Sun, Monitor, Bell, Globe, 
+  ChevronRight, Check, MoveDown, LayoutList, Share2, Sparkles
+} from 'lucide-react';
+import { AppSettings } from '../types';
+
+interface SettingsViewProps {
+  onClose: () => void;
+  settings: AppSettings;
+  onUpdateSettings: (settings: AppSettings) => void;
+  theme: 'light' | 'dark';
+  onThemeToggle: () => void;
+}
+
+const SettingsView: React.FC<SettingsViewProps> = ({ 
+    onClose, settings, onUpdateSettings, theme, onThemeToggle 
+}) => {
+  // Fixed SectionHeader to correctly handle React children
+  const SectionHeader: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+    <h2 className="px-6 pt-6 pb-2 text-[11px] font-bold text-blue-600 dark:text-blue-400 uppercase tracking-widest">
+      {children}
+    </h2>
+  );
+
+  const SettingRow = ({ 
+      icon: Icon, label, value, onClick, description 
+  }: { 
+      icon: any, label: string, value?: React.ReactNode, onClick?: () => void, description?: string 
+  }) => (
+    <div 
+        onClick={onClick}
+        className="flex items-center gap-4 px-6 py-4 hover:bg-slate-50 dark:hover:bg-slate-800/50 cursor-pointer transition-colors"
+    >
+        <div className="text-slate-500 dark:text-slate-400">
+            <Icon size={22} />
+        </div>
+        <div className="flex-1 min-w-0">
+            <div className="text-base font-medium text-slate-800 dark:text-slate-100">{label}</div>
+            {description && <div className="text-xs text-slate-500 dark:text-slate-400">{description}</div>}
+        </div>
+        {value !== undefined && <div>{value}</div>}
+    </div>
+  );
+
+  const Switch = ({ checked, onChange }: { checked: boolean, onChange: (val: boolean) => void }) => (
+      <button 
+        onClick={() => onChange(!checked)}
+        className={`w-12 h-6 rounded-full relative transition-colors duration-200 focus:outline-none ${checked ? 'bg-blue-600' : 'bg-slate-300 dark:bg-slate-700'}`}
+      >
+          <div className={`absolute top-1 left-1 w-4 h-4 bg-white rounded-full transition-transform duration-200 ${checked ? 'translate-x-6' : 'translate-x-0 shadow-sm'}`} />
+      </button>
+  );
+
+  return (
+    <div className="fixed inset-0 z-[100] bg-white dark:bg-slate-900 flex flex-col animate-in slide-in-from-bottom duration-300">
+        {/* Header - inspired by settings_fragment_container.xml */}
+        <div className="h-16 pt-safe flex items-center px-4 border-b border-slate-100 dark:border-slate-800 shrink-0">
+            <button onClick={onClose} className="p-2 -ml-2 text-slate-500 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-full transition-colors">
+                <ArrowLeft size={24} />
+            </button>
+            <h1 className="text-xl font-bold ml-4 text-slate-800 dark:text-white">Settings</h1>
+        </div>
+
+        <div className="flex-1 overflow-y-auto pb-safe custom-scrollbar">
+            <div className="max-w-2xl mx-auto">
+                {/* Display Options Section - inspired by settings_fragment.xml */}
+                <SectionHeader>Display options</SectionHeader>
+                <SettingRow 
+                    icon={MoveDown} 
+                    label="Add new items to bottom" 
+                    value={<Switch checked={true} onChange={() => {}} />} 
+                />
+                <SettingRow 
+                    icon={LayoutList} 
+                    label="Move checked items to bottom" 
+                    value={<Switch checked={true} onChange={() => {}} />} 
+                />
+                <SettingRow 
+                    icon={Globe} 
+                    label="Enable rich link previews" 
+                    value={<Switch checked={true} onChange={() => {}} />} 
+                />
+                <SettingRow 
+                    icon={theme === 'dark' ? Moon : Sun} 
+                    label="Theme" 
+                    description={theme.charAt(0).toUpperCase() + theme.slice(1)}
+                    onClick={onThemeToggle}
+                    value={<ChevronRight size={18} className="text-slate-400" />}
+                />
+
+                <div className="h-px bg-slate-100 dark:bg-slate-800 mx-6 my-2" />
+
+                {/* Reminder Settings Section - inspired by settings_fragment.xml */}
+                <SectionHeader>Reminders</SectionHeader>
+                <SettingRow 
+                    icon={Bell} 
+                    label="Morning" 
+                    description="08:00 AM"
+                    value={<ChevronRight size={18} className="text-slate-400" />}
+                />
+                <SettingRow 
+                    icon={Bell} 
+                    label="Afternoon" 
+                    description="01:00 PM"
+                    value={<ChevronRight size={18} className="text-slate-400" />}
+                />
+                <SettingRow 
+                    icon={Bell} 
+                    label="Evening" 
+                    description="06:00 PM"
+                    value={<ChevronRight size={18} className="text-slate-400" />}
+                />
+
+                <div className="h-px bg-slate-100 dark:bg-slate-800 mx-6 my-2" />
+
+                {/* Sharing Section - inspired by settings_fragment.xml */}
+                <SectionHeader>Sharing</SectionHeader>
+                <SettingRow 
+                    icon={Share2} 
+                    label="Enable sharing" 
+                    description="Allow others to collaborate on notes"
+                    value={<Switch checked={true} onChange={() => {}} />} 
+                />
+
+                <div className="h-px bg-slate-100 dark:bg-slate-800 mx-6 my-2" />
+
+                {/* Labs / AI Section - inspired by settings_opt_out_of_labs.xml */}
+                <SectionHeader>Labs</SectionHeader>
+                <SettingRow 
+                    icon={Sparkles} 
+                    label="Gemini AI Assistant" 
+                    description="Early access to AI-powered notes and lists"
+                    value={<Switch checked={true} onChange={() => {}} />} 
+                />
+
+                <div className="py-12 text-center text-slate-400 dark:text-slate-600 text-xs font-bold uppercase tracking-widest">
+                    Version 1.4.2 (Keep Clone)
+                </div>
+            </div>
+        </div>
+    </div>
+  );
+};
+
+export default SettingsView;

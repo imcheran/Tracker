@@ -1,5 +1,19 @@
+
 import { Priority } from "../types";
-import { addDays, nextMonday, setHours, setMinutes } from "date-fns";
+import { addDays, getDay } from "date-fns";
+
+// Helper functions for date-fns members reported as missing
+const nextMonday = (date: Date) => addDays(date, (8 - getDay(date)) % 7 || 7);
+const setHours = (date: Date, hours: number) => {
+    const d = new Date(date);
+    d.setHours(hours);
+    return d;
+};
+const setMinutes = (date: Date, minutes: number) => {
+    const d = new Date(date);
+    d.setMinutes(minutes);
+    return d;
+};
 
 export const parseSmartInput = (input: string) => {
   let cleanTitle = input;

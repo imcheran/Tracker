@@ -7,9 +7,12 @@ import {
 } from 'lucide-react';
 import { FocusCategory, TimerMode, Task, FocusSession } from '../types';
 import { getProductivityTips } from '../services/geminiService';
-import { format, isSameDay, subDays, eachDayOfInterval } from 'date-fns';
+import { format, isSameDay, addDays, eachDayOfInterval } from 'date-fns';
 import { WheelPicker } from './WheelPicker';
 import { loadFromStorage, saveToStorage } from '../services/storageService';
+
+// Implementation of subDays as addDays with negative value
+const subDays = (date: Date, n: number) => addDays(date, -n);
 
 interface FocusViewProps {
   categories: FocusCategory[];

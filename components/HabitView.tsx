@@ -1,3 +1,4 @@
+
 import React, { useState, useEffect } from 'react';
 import { Habit, HabitFrequencyType, HabitSection, HabitLog } from '../types';
 import { 
@@ -6,10 +7,26 @@ import {
   Layout, Target, Quote, ArrowRight, Trash2, ExternalLink, Share2, Flame, CalendarCheck, Award
 } from 'lucide-react';
 import { 
-  format, startOfWeek, endOfWeek, eachDayOfInterval, isSameDay, addDays, subDays,
-  startOfMonth, endOfMonth, isSameMonth, subMonths, addMonths, subWeeks, addWeeks, getDay
+  format, eachDayOfInterval, isSameDay, addDays, 
+  endOfWeek, getDay, isSameMonth, addMonths, addWeeks 
 } from 'date-fns';
+// Fix: Added missing import for HabitFormSheet
 import HabitFormSheet from './HabitFormSheet';
+
+// Helper functions for date-fns members reported as missing
+const startOfWeek = (date: Date, options?: { weekStartsOn?: number }) => {
+    const day = getDay(date);
+    const startDay = options?.weekStartsOn || 0;
+    const diff = (day < startDay ? 7 : 0) + day - startDay;
+    const result = addDays(date, -diff);
+    result.setHours(0, 0, 0, 0);
+    return result;
+};
+const startOfMonth = (date: Date) => new Date(date.getFullYear(), date.getMonth(), 1);
+const endOfMonth = (date: Date) => new Date(date.getFullYear(), date.getMonth() + 1, 0);
+const subDays = (date: Date, n: number) => addDays(date, -n);
+const subMonths = (date: Date, n: number) => addMonths(date, -n);
+const subWeeks = (date: Date, n: number) => addWeeks(date, -n);
 
 // --- Sub-Component: HabitDetailView ---
 

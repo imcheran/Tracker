@@ -2,31 +2,33 @@
 import React, { useState } from 'react';
 import { 
   Inbox, Calendar, LayoutGrid, Target, Clock, Layers, Tags, 
-  Settings, Plus, Search, Zap, Notebook, Wallet, Sun, CalendarDays, KanbanSquare, Trash2, X
+  Settings, Plus, Search, Zap, Notebook, Wallet, Sun, CalendarDays, KanbanSquare, Trash2, X, User
 } from 'lucide-react';
 import { ViewType } from '../types';
 
 interface SidebarProps {
-  currentView: ViewType;
-  onChangeView: (view: ViewType) => void;
+  currentView: ViewType | string;
+  onChangeView: (view: ViewType | string) => void;
   lists: { id: string; name: string; color: string }[];
   enabledFeatures?: string[];
   onOpenSettings?: () => void;
+  onOpenProfile?: () => void;
   isOpen: boolean;
   onClose: () => void;
   onAddList?: (name: string, color: string) => void;
   onDeleteList?: (id: string) => void;
   onSearch: (query: string) => void;
+  user?: any;
 }
 
 const Sidebar: React.FC<SidebarProps> = ({ 
     currentView, onChangeView, lists, enabledFeatures = ['tasks', 'calendar', 'matrix', 'habits', 'focus', 'notes', 'finance'],
-    onOpenSettings, isOpen, onClose, onAddList, onDeleteList, onSearch
+    onOpenSettings, onOpenProfile, isOpen, onClose, onAddList, onDeleteList, onSearch, user
 }) => {
   const [isManagingLists, setIsManagingLists] = useState(false);
   const [newListTitle, setNewListTitle] = useState('');
 
-  const navItemClass = (view: ViewType) => `
+  const navItemClass = (view: ViewType | string) => `
     relative flex items-center gap-3 px-3 py-2.5 rounded-xl cursor-pointer transition-all duration-200 text-sm font-medium select-none group
     ${currentView === view 
         ? 'bg-blue-50 dark:bg-blue-500/10 text-blue-700 dark:text-blue-400' 
@@ -34,7 +36,7 @@ const Sidebar: React.FC<SidebarProps> = ({
     }
   `;
 
-  const iconClass = (view: ViewType) => `
+  const iconClass = (view: ViewType | string) => `
     transition-colors duration-200
     ${currentView === view ? 'text-blue-600 dark:text-blue-400' : 'text-slate-400 dark:text-slate-500 group-hover:text-slate-600 dark:group-hover:text-slate-300'}
   `;
@@ -69,14 +71,30 @@ const Sidebar: React.FC<SidebarProps> = ({
         
         <div className="flex flex-col h-full px-4 pt-safe">
             {/* Header */}
-            <div className="py-6 flex items-center gap-3 px-2">
-                <div className="w-9 h-9 bg-blue-600 rounded-xl flex items-center justify-center text-white shadow-lg shadow-blue-500/20">
-                    <Zap size={20} fill="currentColor" />
+            <div className="py-6 flex items-center justify-between px-2">
+                <div className="flex items-center gap-3">
+                    <div className="w-9 h-9 bg-blue-600 rounded-xl flex items-center justify-center text-white shadow-lg shadow-blue-500/20">
+                        <Zap size={20} fill="currentColor" />
+                    </div>
+                    <div className="flex flex-col">
+                        <span className="text-lg font-bold text-slate-900 dark:text-white leading-none tracking-tight">TickTick</span>
+                        <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-1">Clone</span>
+                    </div>
                 </div>
-                <div className="flex flex-col">
-                    <span className="text-lg font-bold text-slate-900 dark:text-white leading-none tracking-tight">TickTick</span>
-                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-1">Clone</span>
-                </div>
+                
+                {/* Disc style profile trigger at the top for easy access */}
+                <button 
+                  onClick={onOpenProfile}
+                  className="w-10 h-10 rounded-full border-2 border-slate-100 dark:border-slate-800 overflow-hidden hover:scale-105 transition-transform"
+                >
+                    {user?.photoURL ? (
+                        <img src={user.photoURL} alt="User" className="w-full h-full object-cover" />
+                    ) : (
+                        <div className="w-full h-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-400">
+                            <User size={20} />
+                        </div>
+                    )}
+                </button>
             </div>
 
             {/* Search */}
@@ -159,8 +177,8 @@ const Sidebar: React.FC<SidebarProps> = ({
                 {lists.map(list => (
                     <div 
                         key={list.id} 
-                        onClick={() => onChangeView(list.id as any)} 
-                        className={navItemClass(list.id as any)}
+                        onClick={() => onChangeView(list.id)} 
+                        className={navItemClass(list.id)}
                     >
                         <div className={`w-2.5 h-2.5 rounded-full`} style={{ backgroundColor: list.color }} />
                         <span className="truncate flex-1">{list.name}</span>

@@ -1,6 +1,11 @@
 
 import { Task, Priority } from '../types';
-import { addMinutes, format, parseISO, addDays, isSameDay, isBefore, isValid } from 'date-fns';
+import { addMinutes, format, addDays, isSameDay, isBefore, isValid } from 'date-fns';
+
+// Helper for parseISO reported as missing
+const parseISO = (isoString: string) => {
+  return new Date(isoString);
+};
 
 const CALENDAR_API_BASE = 'https://www.googleapis.com/calendar/v3/calendars/primary/events';
 

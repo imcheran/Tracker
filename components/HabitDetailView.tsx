@@ -1,3 +1,4 @@
+
 import React, { useState } from 'react';
 import { Habit } from '../types';
 import { 
@@ -5,11 +6,19 @@ import {
   ChevronLeft, ChevronRight, CheckCircle2, Trophy, Flame, CalendarDays
 } from 'lucide-react';
 import { 
-  format, startOfMonth, endOfMonth, eachDayOfInterval, 
-  isSameMonth, isSameDay, addMonths, subMonths, 
-  differenceInDays, parseISO 
+  format, eachDayOfInterval, 
+  isSameMonth, isSameDay, addMonths 
 } from 'date-fns';
 import HabitFormSheet from './HabitFormSheet';
+
+// Helper functions for date-fns members reported as missing
+const startOfMonth = (date: Date) => new Date(date.getFullYear(), date.getMonth(), 1);
+const endOfMonth = (date: Date) => new Date(date.getFullYear(), date.getMonth() + 1, 0);
+const subMonths = (date: Date, n: number) => addMonths(date, -n);
+const parseISO = (dateStr: string) => {
+  const [year, month, day] = dateStr.split('-').map(Number);
+  return new Date(year, month - 1, day);
+};
 
 interface HabitDetailViewProps {
   habit: Habit;

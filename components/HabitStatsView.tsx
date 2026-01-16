@@ -1,13 +1,35 @@
+
 import React, { useState } from 'react';
 import { 
   ChevronLeft, ChevronRight, Share2, Menu, X, ExternalLink
 } from 'lucide-react';
 import { Habit, HabitLog } from '../types';
 import { 
-  format, eachDayOfInterval, startOfWeek, endOfWeek, 
-  startOfMonth, endOfMonth, isSameDay, addMonths, subMonths, 
-  addWeeks, subWeeks, getDay
+  format, eachDayOfInterval, 
+  isSameDay, addMonths, addWeeks, getDay
 } from 'date-fns';
+
+// Helper functions for date-fns members reported as missing
+const startOfWeek = (date: Date, options?: { weekStartsOn?: number }) => {
+    const day = getDay(date);
+    const startDay = options?.weekStartsOn || 0;
+    const diff = (day < startDay ? 7 : 0) + day - startDay;
+    const result = new Date(date);
+    result.setHours(0, 0, 0, 0);
+    result.setDate(result.getDate() - diff);
+    return result;
+};
+const endOfWeek = (date: Date, options?: { weekStartsOn?: number }) => {
+    const start = startOfWeek(date, options);
+    const result = new Date(start);
+    result.setDate(result.getDate() + 6);
+    result.setHours(23, 59, 59, 999);
+    return result;
+};
+const startOfMonth = (date: Date) => new Date(date.getFullYear(), date.getMonth(), 1);
+const endOfMonth = (date: Date) => new Date(date.getFullYear(), date.getMonth() + 1, 0);
+const subMonths = (date: Date, n: number) => addMonths(date, -n);
+const subWeeks = (date: Date, n: number) => addWeeks(date, -n);
 
 interface HabitStatsViewProps {
     habits: Habit[];

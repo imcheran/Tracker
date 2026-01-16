@@ -75,6 +75,32 @@ export const generateSubtasks = async (taskTitle: string): Promise<string[]> => 
   }
 };
 
+export const generateMagicList = async (prompt: string): Promise<{ title: string, items: string[] }> => {
+  const ai = getAiClient();
+  if (!ai) return { title: prompt, items: [] };
+  try {
+    const response = await ai.models.generateContent({
+      model: 'gemini-3-flash-preview',
+      contents: `Create an actionable checklist for: "${prompt}". Provide a concise title and a list of 5-8 clear steps.`,
+      config: {
+        responseMimeType: "application/json",
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            title: { type: Type.STRING },
+            items: { type: Type.ARRAY, items: { type: Type.STRING } }
+          },
+          required: ['title', 'items']
+        }
+      }
+    });
+    return JSON.parse(response.text || `{"title": "${prompt}", "items": []}`);
+  } catch (error) {
+    console.error("Magic List generation failed:", error);
+    return { title: prompt, items: [] };
+  }
+};
+
 export const parseImageTask = async (base64Data: string, mimeType: string): Promise<{
   title: string;
   description: string;

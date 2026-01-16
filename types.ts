@@ -57,21 +57,23 @@ export interface Task {
   subtasks: Subtask[];
   attachments: { id: string; title: string; type: 'image' | 'file' | 'voice' | 'drawing'; url: string; text?: string }[];
   isNote?: boolean;
-  isEvent?: boolean; // New: Distinguish GCal events (classes) from tasks
+  isEvent?: boolean; 
   isDeleted?: boolean;
-  isArchived?: boolean; // New: For Archive system
-  isLocked?: boolean; // New: For Lock system
+  isArchived?: boolean; 
+  isLocked?: boolean; 
   reminder?: Date;
-  externalId?: string; // For Google Calendar sync
+  externalId?: string; 
   createdAt?: Date;
-  updatedAt?: Date; // For Sync Conflict Resolution
+  updatedAt?: Date; 
   isPinned?: boolean;
   isWontDo?: boolean;
   repeat?: string;
   location?: TaskLocation;
-  color?: string; // Background color for notes
-  collaborators?: string[]; // New: List of avatar URLs or names
-  linkedTasks?: string[]; // New: IDs of linked tasks/notes
+  color?: string; 
+  backgroundImage?: string; // New: Support for "Happy Trees" / Image backgrounds
+  isFormattingActive?: boolean; // New: Rich text state
+  collaborators?: string[]; 
+  linkedTasks?: string[]; 
 }
 
 export interface List {
@@ -130,7 +132,7 @@ export interface FocusSession {
 }
 
 export interface Transaction {
-  id: string; // Internal ID
+  id: string; 
   is_transaction: boolean;
   amount: number;
   type: 'debit' | 'credit';

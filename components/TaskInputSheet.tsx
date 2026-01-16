@@ -7,13 +7,39 @@ import {
 } from 'lucide-react';
 import { Task, Priority, List } from '../types';
 import { 
-  format, addDays, nextMonday, isSameDay, startOfMonth, endOfMonth, 
-  startOfWeek, endOfWeek, eachDayOfInterval, addMonths, subMonths, 
-  setHours, setMinutes, isToday, addMinutes, isSameMonth, differenceInMinutes
+  format, addDays, isSameDay, 
+  eachDayOfInterval, addMonths, 
+  isToday, addMinutes, isSameMonth, differenceInMinutes, getDay
 } from 'date-fns';
 import { transcribeAudio, extractImageText } from '../services/aiService';
 import { parseSmartInput } from '../services/nlpService';
 import { WheelPicker } from './WheelPicker';
+
+// Helper functions for date-fns members reported as missing
+const startOfMonth = (date: Date) => new Date(date.getFullYear(), date.getMonth(), 1);
+const endOfMonth = (date: Date) => new Date(date.getFullYear(), date.getMonth() + 1, 0);
+const subMonths = (date: Date, n: number) => addMonths(date, -n);
+const nextMonday = (date: Date) => addDays(date, (8 - getDay(date)) % 7 || 7);
+const startOfWeek = (date: Date, options?: { weekStartsOn?: number }) => {
+    const day = getDay(date);
+    const startDay = options?.weekStartsOn || 0;
+    const diff = (day < startDay ? 7 : 0) + day - startDay;
+    return addDays(date, -diff);
+};
+const endOfWeek = (date: Date, options?: { weekStartsOn?: number }) => {
+    const start = startOfWeek(date, options);
+    return addDays(start, 6);
+};
+const setHours = (date: Date, hours: number) => {
+    const d = new Date(date);
+    d.setHours(hours);
+    return d;
+};
+const setMinutes = (date: Date, minutes: number) => {
+    const d = new Date(date);
+    d.setMinutes(minutes);
+    return d;
+};
 
 interface TaskInputSheetProps {
   isOpen: boolean;
@@ -415,7 +441,8 @@ const TaskInputSheet: React.FC<TaskInputSheetProps> = ({ isOpen, onClose, onAddT
                             <span className="text-xs font-medium text-slate-600 dark:text-slate-400">Next Mon</span>
                         </button>
                         <button onClick={() => {
-                                const tonight = setHours(setMinutes(new Date(), 0), 20);
+                                const tonight = new Date();
+                                tonight.setHours(20, 0, 0, 0);
                                 setDueDate(tonight);
                                 setStartHour('20');
                                 setStartMinute('00');

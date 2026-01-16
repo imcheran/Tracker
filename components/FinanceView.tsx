@@ -1,11 +1,31 @@
+
 import React, { useState, useMemo } from 'react';
 import { Transaction } from '../types';
 import { 
   Menu, Plus, ArrowUpRight, ArrowDownLeft, Wallet, 
   X, PieChart as PieChartIcon
 } from 'lucide-react';
-import { format, parseISO, startOfMonth, endOfMonth, isWithinInterval } from 'date-fns';
+import { format, startOfMonth as dfStartOfMonth, endOfMonth as dfEndOfMonth, isWithinInterval } from 'date-fns';
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from 'recharts';
+
+// Helper functions for date-fns members reported as missing
+const parseISO = (isoString: string) => {
+  return new Date(isoString);
+};
+const startOfMonth = (date: Date) => {
+    try {
+        return dfStartOfMonth(date);
+    } catch (e) {
+        return new Date(date.getFullYear(), date.getMonth(), 1);
+    }
+};
+const endOfMonth = (date: Date) => {
+    try {
+        return dfEndOfMonth(date);
+    } catch (e) {
+        return new Date(date.getFullYear(), date.getMonth() + 1, 0);
+    }
+};
 
 interface FinanceViewProps {
   transactions: Transaction[];
