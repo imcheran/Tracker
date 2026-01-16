@@ -155,6 +155,7 @@ export const createCalendarEvent = async (token: string, task: Task) => {
     });
 
     if (!response.ok) {
+        if (response.status === 401) throw new Error("Unauthorized");
         const err = await response.json();
         console.error("GCal Create Error Response:", err);
         throw new Error("Failed to create event");
@@ -165,7 +166,7 @@ export const createCalendarEvent = async (token: string, task: Task) => {
     return data; 
   } catch (error) {
     console.error("GCal Create Error:", error);
-    return null;
+    throw error; // Rethrow to handle in App.tsx
   }
 };
 
@@ -189,11 +190,12 @@ export const updateCalendarEvent = async (token: string, task: Task) => {
     });
 
     if (!response.ok) {
+        if (response.status === 401) throw new Error("Unauthorized");
         const err = await response.json();
         console.error("GCal Update Error Response:", err);
         // If 404/410, maybe we should clear the externalId locally?
         if (response.status === 404 || response.status === 410) {
-             console.warn("Event not found on GCal, it might have been deleted remotely.");
+             throw new Error("EntityNotFound");
         }
         throw new Error("Failed to update event");
     }
@@ -203,7 +205,7 @@ export const updateCalendarEvent = async (token: string, task: Task) => {
     return data;
   } catch (error) {
     console.error("GCal Update Error:", error);
-    return null;
+    throw error; // Rethrow to handle in App.tsx
   }
 };
 
@@ -218,6 +220,7 @@ export const deleteCalendarEvent = async (token: string, externalId: string) => 
     });
 
     if (!response.ok) {
+        if (response.status === 401) throw new Error("Unauthorized");
         if (response.status === 410 || response.status === 404) {
             console.log("GCal Event already deleted or not found.");
             return true;
@@ -230,6 +233,6 @@ export const deleteCalendarEvent = async (token: string, externalId: string) => 
     return true;
   } catch (error) {
     console.error("GCal Delete Error:", error);
-    return false;
+    throw error; // Rethrow to handle in App.tsx
   }
 };

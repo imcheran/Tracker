@@ -231,6 +231,14 @@ const App: React.FC = () => {
       if (data.transactions) setTransactions(data.transactions);
   };
 
+  const handleAuthError = (e: any) => {
+      if (e.message === "Unauthorized") {
+          setAccessToken(null);
+          localStorage.removeItem('google_access_token');
+          console.log("Session expired. Please sync again.");
+      }
+  };
+
   const syncWithGoogleCalendar = async (token: string) => {
       setIsSyncingCalendar(true);
       try {
@@ -247,10 +255,7 @@ const App: React.FC = () => {
           setLastSynced(new Date());
       } catch (error) {
           console.error("Calendar sync failed", error);
-          if (error instanceof Error && error.message === 'Unauthorized') {
-              // Only clear token on 401 if we want to force re-login
-              // setAccessToken(null); 
-          }
+          handleAuthError(error);
       } finally {
           setIsSyncingCalendar(false);
       }
@@ -286,6 +291,7 @@ const App: React.FC = () => {
              }
           } catch (e) {
               console.error("Failed to push to GCal", e);
+              handleAuthError(e);
           }
       }
   };
@@ -314,8 +320,14 @@ const App: React.FC = () => {
                        setTasks(prev => prev.map(t => t.id === updatedTask.id ? { ...t, externalId: createdEvent.id } : t));
                    }
                }
-           } catch (e) {
+           } catch (e: any) {
                console.error("Failed to sync GCal event", e);
+               if (e.message === "EntityNotFound") {
+                   // Clean up local externalId if it doesn't exist remotely
+                   setTasks(prev => prev.map(t => t.id === updatedTask.id ? { ...t, externalId: undefined } : t));
+                   // Optionally retry creation? For now, we just clear it so next update tries to create.
+               }
+               handleAuthError(e);
            }
       }
   };
@@ -331,6 +343,7 @@ const App: React.FC = () => {
               await deleteCalendarEvent(accessToken, taskToDelete.externalId);
           } catch (e) {
               console.error("Failed to delete GCal event", e);
+              handleAuthError(e);
           }
       }
   };
