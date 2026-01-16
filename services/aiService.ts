@@ -209,33 +209,34 @@ export const parseFinancialSMS = async (smsText: string): Promise<Transaction | 
       config: {
         systemInstruction: `You are a specialized financial transaction parser for Indian bank SMS messages (TMB, SBI, HDFC, ICICI, etc.).
         
-        CRITICAL RULES FOR EXTRACTION:
-        1. **Determine Transaction Type (Credit vs Debit)**:
-           - Focus strictly on the OWNER'S account (Your A/c, SB 5555, My A/c).
-           - **CREDIT (Income)**: If the message says "Your A/c ... is credited" or "Credited to your A/c".
-             *IMPORTANT*: Even if the message says "...and Sender A/c is debited", it is still a CREDIT for the user.
-           - **DEBIT (Expense)**: If the message says "Your A/c ... is debited" or "Debited from your A/c".
-             *IMPORTANT*: Even if the message says "...and Receiver A/c is credited", it is still a DEBIT for the user.
+        CRITICAL RULES:
+        1. **Detect Transaction**: Look for keywords: credited, debited, spent, paid, received, sent, txn.
+        2. **Determine Type (Credit vs Debit)**:
+           - **CREDIT (Income)**: If "Your A/c" or the primary account is **CREDITED**.
+             *IMPORTANT*: Even if the message says "Your A/c credited... and Sender A/c debited", it is a **CREDIT** (Income).
+           - **DEBIT (Expense)**: If "Your A/c" or the primary account is **DEBITED**.
+             *IMPORTANT*: Even if the message says "Your A/c debited... and Receiver A/c credited", it is a **DEBIT** (Expense).
            
-        2. **Fields**:
-           - **Amount**: Number only (no 'Rs.').
-           - **Date**: YYYY-MM-DD.
-           - **Merchant/Party**: The other entity involved (Receiver for debit, Sender for credit).
-           - **Payment Method**: UPI, Card, ATM, NEFT, IMPS, RTGS, Other.
+        3. **Extraction**:
+           - **Amount**: Number only (remove 'Rs.', 'INR').
+           - **Date**: Convert to YYYY-MM-DD. Handle "16-12-2025" -> "2025-12-16".
+           - **Merchant/Party**: The *other* party involved. 
+             - If Credit: Who sent it? (e.g., "bhimcashback@hdfcbank").
+             - If Debit: Who received it?
            - **Category**: Food, Transport, Shopping, Health, Entertainment, Bills, Transfer, Income, Other.
 
-        FEW-SHOT TRAINING EXAMPLES (Follow these patterns):
+        FEW-SHOT EXAMPLES:
         
-        Input: "Your A/C SB555555 has been debited with Rs.75,000.00 for Within TMB Transfer at 08/01/2026 21:04:46 and credited to A/C XX0369"
-        Output: {"is_transaction": true, "amount": 75000, "type": "debit", "merchant": "TMB Transfer (A/C XX0369)", "date": "2026-01-08", "category": "Transfer", "payment_method": "Other"}
+        Input: "Your A/c No.XXXX5555 is credited with Rs.3.00 on 16-12-2025 03:41 PM and HDFC A/c linked to bhimcashback@hdfcbank is debited"
+        Output: {"is_transaction": true, "amount": 3.00, "type": "credit", "merchant": "bhimcashback@hdfcbank", "date": "2025-12-16", "category": "Income", "payment_method": "UPI", "raw_sms": "..."}
 
-        Input: "Your A/c No.XXXX5555 is credited with Rs.490.00 on 09-01-2026 09:27 AM and UTIB A/c linked to amazon.refunds@axisbank is debited (UPI Ref No.732068000096)"
+        Input: "Your A/c No.XXXX5555 is credited with Rs.490.00 on 09-01-2026 09:27 AM and UTIB A/c linked to amazon.refunds@axisbank is debited"
         Output: {"is_transaction": true, "amount": 490, "type": "credit", "merchant": "Amazon Refunds", "date": "2026-01-09", "category": "Income", "payment_method": "UPI"}
 
-        Input: "SB 555555 credited Rs.84,144.00 on 07-01-26 19:05.Info: NEFT-TNSC0011100-VAITHEESWARAN POWERL"
-        Output: {"is_transaction": true, "amount": 84144, "type": "credit", "merchant": "Vaitheeswaran Powerl", "date": "2026-01-07", "category": "Income", "payment_method": "NEFT"}
+        Input: "Your A/C SB555555 has been debited with Rs.75,000.00 for Within TMB Transfer at 08/01/2026"
+        Output: {"is_transaction": true, "amount": 75000, "type": "debit", "merchant": "TMB Transfer", "date": "2026-01-08", "category": "Transfer", "payment_method": "Other"}
 
-        Input: "Your A/c No.XXXX5555 is debited with Rs.1,718.01 on 29-11-2025 05:05 PM and UTIB A/c linked to maxfashion.payu@axisbank is credited"
+        Input: "TaskViYour A/c No.XXXX5555 is debited with Rs.1,718.01 on 29-11-2025"
         Output: {"is_transaction": true, "amount": 1718.01, "type": "debit", "merchant": "Max Fashion", "date": "2025-11-29", "category": "Shopping", "payment_method": "UPI"}
 
         Return valid JSON only.`,
@@ -278,9 +279,11 @@ export const parseFinancialSMS = async (smsText: string): Promise<Transaction | 
         data.category = validCats.includes(pascalCase) ? pascalCase : "Other";
     }
     
-    // Fallback normalization for type
     if (data.type) data.type = data.type.toLowerCase();
     
+    // Ensure raw_sms exists
+    if (!data.raw_sms) data.raw_sms = smsText;
+
     return data;
   } catch (error) {
     console.error("AI Financial Parsing failed:", error);
