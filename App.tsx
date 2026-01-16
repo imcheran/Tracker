@@ -19,7 +19,6 @@ import { requestNotificationPermission, sendNotification, playAlarmSound } from 
 import { X, LogOut, WifiOff, Settings, Loader2, RefreshCw, Moon, Sun, Shield, Cloud } from 'lucide-react';
 import { isSameMinute, startOfMonth, endOfMonth, addMonths, subMonths } from 'date-fns';
 import { LiveUpdate } from '@capawesome/capacitor-live-update';
-import { Capacitor } from '@capacitor/core';
 
 const App: React.FC = () => {
   // --- Main App State ---
@@ -44,13 +43,14 @@ const App: React.FC = () => {
   }, [theme]);
   
   // --- Loading State ---
-  const [isLoading, setIsLoading] = useState(true); // Initially true, set to false immediately on mount for guest
+  const [isLoading, setIsLoading] = useState(true);
   const [isSyncingCalendar, setIsSyncingCalendar] = useState(false);
   const [lastSynced, setLastSynced] = useState<Date | null>(null);
 
   // --- Auth State ---
   const [user, setUser] = useState<any>(null);
   const [accessToken, setAccessToken] = useState<string | null>(() => loadFromStorage(STORAGE_KEYS.TOKEN, null));
+  const [isFirebaseReady, setIsFirebaseReady] = useState(false);
   
   // --- Data States ---
   const [settings, setSettings] = useState<AppSettings>(() => loadFromStorage(STORAGE_KEYS.SETTINGS, {}));
@@ -128,7 +128,7 @@ const App: React.FC = () => {
 
   // --- Network State ---
   const [isOnline, setIsOnline] = useState(navigator.onLine);
-  const [isSidebarOpen, setIsSidebarOpen] = useState(false); 
+  const [isSidebarOpen, setIsSidebarOpen] = useState(false); // Default closed for mobile first
 
   // --- Refs ---
   const saveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -224,6 +224,8 @@ const App: React.FC = () => {
 
       if (data.transactions) {
            setTransactions(prev => {
+                // Simple strategy: prefer cloud data for transactions as they are append-mostly
+                // but let's just replace for now or merge simple
                 return data.transactions || [];
            });
       }
@@ -266,22 +268,56 @@ const App: React.FC = () => {
   };
 
   useEffect(() => {
-      // Start in "Guest" mode by default. No auth check on mount.
+      const success = initFirebase();
+      setIsFirebaseReady(success);
       setIsLoading(false);
 
       const initLiveUpdate = async () => {
-          if (Capacitor.isNativePlatform()) {
-            try {
-                await LiveUpdate.sync({ channel: 'production' });
-            } catch (error) {
-                console.warn('Live Update failed:', error);
-            }
+          try {
+              await LiveUpdate.sync({ channel: 'production' });
+          } catch (error) {
+              console.warn('Live Update failed:', error);
           }
       };
       initLiveUpdate();
-      
-      // If we previously had a session token, we might verify it later,
-      // but for now, we wait for user action in settings.
+
+      const unsubscribeAuth = subscribeToAuthChanges(async (authUser) => {
+          if (authUser) {
+              setUser(authUser);
+              setIsLoading(true);
+              if (dataSubscriptionRef.current) dataSubscriptionRef.current();
+
+              const unsubData = subscribeToDataChanges(authUser.uid, (data) => {
+                  isRemoteUpdate.current = true;
+                  
+                  if (data) {
+                      processIncomingData(data);
+                  }
+                  
+                  setLastSynced(new Date());
+                  
+                  setIsLoading(false);
+                  setTimeout(() => { isRemoteUpdate.current = false; }, 2000);
+              });
+              
+              dataSubscriptionRef.current = unsubData;
+              if (accessToken && isOnline) syncWithGoogleCalendar(accessToken);
+          } else {
+              setUser(null);
+              setIsLoading(false);
+              if (dataSubscriptionRef.current) {
+                  dataSubscriptionRef.current();
+                  dataSubscriptionRef.current = null;
+              }
+              const localTasks = loadFromStorage(STORAGE_KEYS.TASKS, []);
+              setTasks(Array.isArray(localTasks) ? localTasks.map((t: any) => ({...t, dueDate: t.dueDate ? new Date(t.dueDate) : undefined})) : []);
+          }
+      });
+
+      return () => {
+          unsubscribeAuth();
+          if (dataSubscriptionRef.current) dataSubscriptionRef.current();
+      };
   }, []);
 
   useEffect(() => {
@@ -310,7 +346,7 @@ const App: React.FC = () => {
       saveToStorage(STORAGE_KEYS.SETTINGS, settings);
       saveToStorage(STORAGE_KEYS.TOKEN, accessToken);
 
-      if (user && !isRemoteUpdate.current) {
+      if (user && isFirebaseReady && !isRemoteUpdate.current) {
           if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
           saveTimeoutRef.current = setTimeout(() => {
               const fullData = { tasks, lists, habits, focusCategories, focusSessions, transactions, settings };
@@ -318,7 +354,7 @@ const App: React.FC = () => {
               setLastSynced(new Date());
           }, 1000);
       }
-  }, [tasks, lists, habits, focusCategories, focusSessions, transactions, settings, user]);
+  }, [tasks, lists, habits, focusCategories, focusSessions, transactions, settings, user, isFirebaseReady]);
 
   useEffect(() => {
     const handleOnline = () => setIsOnline(true);
@@ -549,24 +585,15 @@ const App: React.FC = () => {
     if (!isOnline) return;
     try {
         const result = await loginWithGoogle();
-        if (result.user) {
-            setUser(result.user);
-            // Setup listener for subsequent updates after manual login
-            subscribeToAuthChanges((u) => setUser(u));
-            // Trigger initial sync
-            if (result.accessToken) {
-                setAccessToken(result.accessToken);
-                syncWithGoogleCalendar(result.accessToken);
-            }
-            // Load cloud data
-            handleRefreshFromCloud();
+        if (result.accessToken) {
+            setAccessToken(result.accessToken);
+            syncWithGoogleCalendar(result.accessToken);
         }
     } catch (e) { console.error("Login failed", e); }
   };
 
   const handleLogout = async () => {
       await logoutUser();
-      setUser(null);
       setAccessToken(null);
       setShowSettings(false);
   };
@@ -596,7 +623,7 @@ const App: React.FC = () => {
               <div className="flex-1 flex items-center justify-center bg-slate-50 dark:bg-black">
                   <div className="flex flex-col items-center gap-3">
                       <Loader2 size={40} className="text-blue-500 animate-spin" />
-                      <p className="text-slate-400 font-medium">Loading...</p>
+                      <p className="text-slate-400 font-medium">Syncing data...</p>
                   </div>
               </div>
           );
