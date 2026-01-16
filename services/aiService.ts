@@ -153,8 +153,36 @@ export const extractImageText = async (base64Data: string, mimeType: string): Pr
   }
 };
 
-// --- DISABLED AI FINANCE FEATURE FOR STABILITY ---
 export const parseFinancialSMS = async (smsText: string): Promise<Transaction | null> => {
-  console.log("Finance AI disabled");
+  console.log("Finance AI parsing disabled via SMS");
   return null;
+};
+
+export const getFinancialInsights = async (transactions: Transaction[]): Promise<string> => {
+  const ai = getAiClient();
+  if (!ai) return "AI configuration missing.";
+  
+  if (transactions.length === 0) return "No transactions to analyze for this period.";
+
+  try {
+    // Simplify payload to essential fields to save tokens
+    const summary = transactions.slice(0, 50).map(t => 
+      `${t.date}: ${t.merchant} (${t.category}) - ${t.type === 'credit' ? 'Income' : 'Expense'} ${t.amount}`
+    ).join('\n');
+
+    const response = await ai.models.generateContent({
+      model: 'gemini-3-flash-preview',
+      contents: `You are a friendly personal finance assistant. Analyze these transactions for the current month. 
+      Provide a very concise summary (max 2 sentences) of spending habits and 1 specific, actionable saving tip based on the data.
+      Be encouraging but realistic.
+      
+      Transactions:
+      ${summary}`,
+    });
+    
+    return response.text || "No insights found.";
+  } catch (error) {
+    console.error("Finance AI error:", error);
+    return "Unable to generate insights at the moment. Please try again later.";
+  }
 };
