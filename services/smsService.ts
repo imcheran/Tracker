@@ -33,47 +33,50 @@ export const checkSmsPermission = async (): Promise<boolean> => {
             if (hasPermission) {
                 resolve(true);
             } else {
-                console.log("Requesting SMS Permission via Cordova...");
-                window.SMS!.requestPermission(() => {
-                    console.log("SMS Permission granted");
-                    resolve(true);
-                }, (err: any) => {
-                    console.error("SMS Permission denied", err);
-                    resolve(false);
-                });
+                // Do not request automatically here, just return status
+                resolve(false);
             }
         }, (err: any) => {
             console.error("Error checking SMS permission", err);
-            // Try requesting anyway
-            window.SMS!.requestPermission(() => resolve(true), () => resolve(false));
+            resolve(false);
         });
       });
   }
 
   // 2. Check for Capacitor Plugin (SmsInbox)
-  // This plugin typically requests permission automatically when 'getAllMessages' is called.
-  // We return true here to allow the flow to proceed to readRecentSms, where the permission prompt will occur.
+  // Capacitor plugins handle permissions internally usually upon request
   const capacitorSms = (window as any).Capacitor?.Plugins?.SmsInbox;
   if (capacitorSms) {
-      return true;
+      return true; // Assume available, will prompt on use
   }
 
-  console.warn("No SMS plugin detected (checked window.SMS and Capacitor.Plugins.SmsInbox).");
   return false;
 };
 
-export const readRecentSms = async (limit: number = 100): Promise<SmsMessage[]> => {
+export const requestSmsPermission = async (): Promise<boolean> => {
+    if (window.SMS) {
+        return new Promise((resolve) => {
+            window.SMS!.requestPermission(() => {
+                resolve(true);
+            }, () => {
+                resolve(false);
+            });
+        });
+    }
+    return true; // Capacitor SmsInbox requests on usage
+};
+
+export const readRecentSms = async (limit: number = 200): Promise<SmsMessage[]> => {
   if (!Capacitor.isNativePlatform()) {
     console.log("SMS reading is only available on native Android devices.");
     return [];
   }
 
-  // Ensure we have permission (or at least a plugin that can ask for it)
+  // Ensure we have permission
   const hasPermission = await checkSmsPermission();
   if (!hasPermission) {
-      // If checkSmsPermission returned false, it means no plugin was found OR permission was explicitly denied in Cordova
-      // We throw specific error to handle in UI
-      throw new Error("SMS_PERMISSION_DENIED");
+      const granted = await requestSmsPermission();
+      if (!granted) throw new Error("SMS_PERMISSION_DENIED");
   }
 
   return new Promise(async (resolve, reject) => {
@@ -106,76 +109,118 @@ export const readRecentSms = async (limit: number = 100): Promise<SmsMessage[]> 
             resolve(result && result.messages ? result.messages : []);
         } catch (err) {
             console.error("Capacitor SmsInbox Error:", err);
-            // This is where permission denial for Capacitor plugin usually lands
             reject(err);
         }
         return;
     }
 
-    // Fallback
     resolve([]);
   });
 };
 
-// Regex Patterns for Indian Banking SMS
-const PATTERNS = {
-    debit: /debited|spent|withdrawn|paid|sent|purchase/i,
-    credit: /credited|received|deposited|refund/i,
-    amount: /(?:Rs\.?|INR|₹)\s*([\d,]+\.?\d*)/i,
-    account: /[Xx]*(\d{4})/,
-    merchant: /(?:at|to|via|info:)\s+([A-Za-z0-9\s&-\.]+?)(?:\s+on|\s+from|\s+date|\.|$)/i,
-    upi: /([a-zA-Z0-9.\-_]+@[a-zA-Z]+)/
-};
+// --- Parsing Logic ---
 
-const BANK_SENDER_IDS = ['HDFC', 'ICICI', 'SBI', 'AXIS', 'KOTAK', 'PAYTM', 'BOB', 'IDFC', 'PNB'];
+const BANK_SENDER_IDS = ['HDFC', 'ICICI', 'SBI', 'AXIS', 'KOTAK', 'PAYTM', 'BOB', 'IDFC', 'PNB', 'UBI', 'CANARA', 'INDUS', 'YES', 'RBL', 'UNION', 'BOI'];
 
 const isBankSms = (sender: string) => {
-    return BANK_SENDER_IDS.some(bank => sender.toUpperCase().includes(bank));
+    const senderUpper = sender.toUpperCase();
+    return BANK_SENDER_IDS.some(bank => senderUpper.includes(bank)) || /[A-Z]{2}-[A-Z]{6}/.test(senderUpper);
+};
+
+const PATTERNS = {
+    // Amount: Rs. 1,234.50 or INR 1234 or ₹1234
+    amount: /(?:Rs\.?|INR|₹)\s*([\d,]+(?:\.\d{1,2})?)/i,
+    
+    // Debit indicators
+    debit: /(?:debited|spent|withdrawn|paid|sent|purchase|transferred\s+to|txn\s+of)/i,
+    
+    // Credit indicators
+    credit: /(?:credited|received|deposited|refund|added|returned)/i,
+    
+    // Merchant patterns
+    merchant_at: /(?:at|@)\s+([A-Za-z0-9\s&-\.]+?)(?:\s+on|\s+from|\s+date|\s+for|\.|$)/i,
+    merchant_to: /(?:to|paid)\s+([A-Za-z0-9\s&-\.]+?)(?:\s+on|\s+from|\s+date|\.|$)/i,
+    merchant_via: /(?:via|through)\s+([A-Za-z0-9\s&-\.]+?)(?:\s+on|\s+from|\s+date|\.|$)/i,
+    
+    // UPI ID
+    upi: /([a-zA-Z0-9.\-_]+@[a-zA-Z]+)/,
+    
+    // Payment Mode
+    mode_upi: /UPI/i,
+    mode_card: /card|debit\s+card|credit\s+card/i,
+    mode_atm: /atm/i,
+    mode_netbanking: /net\s?banking/i,
 };
 
 const categorizeMerchant = (merchant: string): Transaction['category'] => {
     const lower = merchant.toLowerCase();
-    if (lower.includes('swiggy') || lower.includes('zomato') || lower.includes('food') || lower.includes('restaurant') || lower.includes('cafe')) return 'Food';
-    if (lower.includes('uber') || lower.includes('ola') || lower.includes('fuel') || lower.includes('petrol') || lower.includes('metro')) return 'Transport';
-    if (lower.includes('amazon') || lower.includes('flipkart') || lower.includes('myntra') || lower.includes('retail') || lower.includes('mart')) return 'Shopping';
-    if (lower.includes('netflix') || lower.includes('spotify') || lower.includes('movie') || lower.includes('cinema')) return 'Entertainment';
-    if (lower.includes('pharmacy') || lower.includes('med') || lower.includes('hospital') || lower.includes('clinic')) return 'Health';
-    if (lower.includes('bill') || lower.includes('electricity') || lower.includes('recharge') || lower.includes('broadband')) return 'Bills';
+    if (lower.includes('swiggy') || lower.includes('zomato') || lower.includes('food') || lower.includes('restaurant') || lower.includes('cafe') || lower.includes('pizza') || lower.includes('burger')) return 'Food';
+    if (lower.includes('uber') || lower.includes('ola') || lower.includes('fuel') || lower.includes('petrol') || lower.includes('metro') || lower.includes('rail') || lower.includes('irctc')) return 'Transport';
+    if (lower.includes('amazon') || lower.includes('flipkart') || lower.includes('myntra') || lower.includes('retail') || lower.includes('mart') || lower.includes('shop') || lower.includes('store')) return 'Shopping';
+    if (lower.includes('netflix') || lower.includes('spotify') || lower.includes('movie') || lower.includes('cinema') || lower.includes('prime') || lower.includes('youtube')) return 'Entertainment';
+    if (lower.includes('pharmacy') || lower.includes('med') || lower.includes('hospital') || lower.includes('clinic') || lower.includes('doctor') || lower.includes('lab')) return 'Health';
+    if (lower.includes('bill') || lower.includes('electricity') || lower.includes('recharge') || lower.includes('broadband') || lower.includes('wifi') || lower.includes('jio') || lower.includes('airtel') || lower.includes('vodafone')) return 'Bills';
+    if (lower.includes('salary') || lower.includes('interest')) return 'Income';
+    if (lower.includes('transfer') || lower.includes('sent to')) return 'Transfer';
     return 'Other';
+};
+
+const cleanMerchantName = (raw: string): string => {
+    let cleaned = raw.replace(/^(UPI|IMPS|NEFT|RTGS|ATM|POS)-?/, '').trim();
+    // Remove common SMS suffixes like "ref", "txn", "val", dates attached to name
+    cleaned = cleaned.split(/\s+(?:on|ref|txn|val|dated)\s+/i)[0];
+    // Remove nonsense if just numbers
+    if (/^\d+$/.test(cleaned)) return "Unknown Merchant";
+    if (cleaned.length > 25) cleaned = cleaned.substring(0, 25) + '...';
+    return cleaned || "Unknown";
 };
 
 export const parseBankingSms = (message: SmsMessage): Partial<Transaction> | null => {
     const body = message.body;
-    
-    // 1. Filter non-transactional messages
-    if (!PATTERNS.debit.test(body) && !PATTERNS.credit.test(body)) return null;
-    if (!PATTERNS.amount.test(body)) return null;
+    const sender = message.address;
 
-    // 2. Extract Type
-    const type: 'credit' | 'debit' = PATTERNS.credit.test(body) ? 'credit' : 'debit';
+    // 1. Basic Filter: Must look like a bank transaction
+    if (!isBankSms(sender) && !PATTERNS.debit.test(body) && !PATTERNS.credit.test(body)) return null;
+    if (body.includes("OTP") || body.includes("verification")) return null; // Ignore OTPs
 
-    // 3. Extract Amount
+    // 2. Extract Amount (Crucial)
     const amountMatch = body.match(PATTERNS.amount);
     if (!amountMatch) return null;
-    const amount = parseFloat(amountMatch[1].replace(/,/g, ''));
+    let amount = parseFloat(amountMatch[1].replace(/,/g, ''));
     if (isNaN(amount)) return null;
+
+    // 3. Extract Type
+    const isCredit = PATTERNS.credit.test(body);
+    const isDebit = PATTERNS.debit.test(body);
+    if (!isCredit && !isDebit) return null; // Ambiguous
+    // Prefer debit if both keywords exist (e.g. "credited back if debit failed") unless structure is clear. 
+    // Usually banks are specific. Simple heuristic:
+    const type: 'credit' | 'debit' = isCredit ? 'credit' : 'debit';
 
     // 4. Extract Merchant
     let merchant = 'Unknown';
-    const merchantMatch = body.match(PATTERNS.merchant);
+    
+    // Strategy: Look for "at/to merchant", then UPI ID, then Sender Name
+    const merchantMatch = body.match(PATTERNS.merchant_at) || body.match(PATTERNS.merchant_to) || body.match(PATTERNS.merchant_via);
+    
     if (merchantMatch) {
-        merchant = merchantMatch[1].trim();
+        merchant = cleanMerchantName(merchantMatch[1]);
     } else if (PATTERNS.upi.test(body)) {
-        merchant = body.match(PATTERNS.upi)?.[1] || 'UPI Transfer';
+        const upiMatch = body.match(PATTERNS.upi);
+        if (upiMatch) merchant = upiMatch[1]; // Use UPI ID as merchant
     } else {
-        merchant = isBankSms(message.address) ? 'Bank Transaction' : 'Unknown Payment';
+        // Fallback to Bank Name from sender if vague
+        merchant = sender.replace(/[0-9-]/g, '');
     }
 
-    // Clean up merchant name
-    merchant = merchant.replace(/^(UPI|IMPS|NEFT|RTGS|ATM)-?/, '').trim();
-    if (merchant.length > 20) merchant = merchant.substring(0, 20) + '...';
+    // 5. Payment Method
+    let payment_method: any = 'Other';
+    if (PATTERNS.mode_upi.test(body)) payment_method = 'UPI';
+    else if (PATTERNS.mode_card.test(body)) payment_method = 'Card';
+    else if (PATTERNS.mode_atm.test(body)) payment_method = 'ATM';
+    else if (PATTERNS.mode_netbanking.test(body)) payment_method = 'NetBanking';
 
-    // 5. Date
+    // 6. Date
     const date = new Date(message.date);
     const dateStr = date.toISOString().split('T')[0];
 
@@ -187,7 +232,7 @@ export const parseBankingSms = (message: SmsMessage): Partial<Transaction> | nul
         category: categorizeMerchant(merchant),
         date: dateStr,
         time: date.toTimeString().slice(0, 5),
-        payment_method: body.toLowerCase().includes('upi') ? 'UPI' : 'Card',
+        payment_method,
         raw_sms: body,
         createdAt: date
     };

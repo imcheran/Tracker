@@ -14,7 +14,7 @@ import {
 import { format, startOfMonth as dfStartOfMonth, endOfMonth as dfEndOfMonth, isWithinInterval, isToday, isYesterday, parseISO, subWeeks, startOfWeek, endOfWeek, isSameDay } from 'date-fns';
 import { getFinancialInsights } from '../services/aiService';
 import { loadFromStorage, saveToStorage } from '../services/storageService';
-import { readRecentSms, parseBankingSms } from '../services/smsService';
+import { readRecentSms, parseBankingSms, checkSmsPermission } from '../services/smsService';
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from 'recharts';
 import { Capacitor } from '@capacitor/core';
 
@@ -156,6 +156,10 @@ const FinanceView: React.FC<FinanceViewProps> = ({
   const [insight, setInsight] = useState<string | null>(null);
   const [isGeneratingInsight, setIsGeneratingInsight] = useState(false);
   const [isSyncingSms, setIsSyncingSms] = useState(false);
+  const [lastSmsSync, setLastSmsSync] = useState<Date | null>(() => {
+      const stored = localStorage.getItem('last_sms_sync');
+      return stored ? new Date(stored) : null;
+  });
 
   // Manual Entry States
   const [amount, setAmount] = useState('');
@@ -172,6 +176,21 @@ const FinanceView: React.FC<FinanceViewProps> = ({
   useEffect(() => {
       saveToStorage('finance_category_budgets', categoryBudgets);
   }, [categoryBudgets]);
+
+  // Auto-Sync SMS on mount if native and permission already granted
+  useEffect(() => {
+      if (Capacitor.isNativePlatform()) {
+          checkSmsPermission().then(granted => {
+              if (granted) {
+                  const now = new Date();
+                  // Auto sync if last sync was > 1 hour ago or never
+                  if (!lastSmsSync || (now.getTime() - lastSmsSync.getTime() > 3600000)) {
+                      handleSyncSms(true);
+                  }
+              }
+          });
+      }
+  }, []);
 
   const filteredTransactions = useMemo(() => {
       const start = startOfMonth(currentMonth);
@@ -265,32 +284,26 @@ const FinanceView: React.FC<FinanceViewProps> = ({
       setInsight(null);
   };
 
-  const handleSyncSms = async () => {
+  const handleSyncSms = async (silent = false) => {
       if (!Capacitor.isNativePlatform()) {
-          alert("SMS Sync is only available on Android app.");
+          if (!silent) alert("SMS Sync is only available on Android app.");
           return;
       }
       
       setIsSyncingSms(true);
       try {
-          // This will trigger the permission request flow if needed
           const messages = await readRecentSms(100);
-          
           let addedCount = 0;
           
-          if (!messages || messages.length === 0) {
-              // It might return empty if no messages OR if permission denied earlier inside readRecentSms
-              // But readRecentSms throws if permission denied explicitly.
-              alert("No banking SMS found.");
-          } else {
+          if (messages && messages.length > 0) {
               messages.forEach(msg => {
                   const parsed = parseBankingSms(msg);
                   if (parsed) {
-                      // Duplicate Check (Simple: Same Amount, Same Date, Same Merchant)
+                      // Duplicate Check (Same Amount, Same Date, Same Merchant)
+                      // Also check existing SMS body if available
                       const exists = transactions.some(t => 
-                          t.amount === parsed.amount && 
-                          t.date === parsed.date && 
-                          t.merchant === parsed.merchant
+                          (t.raw_sms && t.raw_sms === parsed.raw_sms) ||
+                          (t.amount === parsed.amount && t.date === parsed.date && t.merchant === parsed.merchant)
                       );
                       
                       if (!exists) {
@@ -304,16 +317,26 @@ const FinanceView: React.FC<FinanceViewProps> = ({
                   }
               });
               
-              if (addedCount > 0) alert(`Synced ${addedCount} new transactions.`);
-              else alert("No new banking transactions found.");
+              const now = new Date();
+              setLastSmsSync(now);
+              localStorage.setItem('last_sms_sync', now.toISOString());
+              
+              if (!silent) {
+                  if (addedCount > 0) alert(`Synced ${addedCount} new transactions.`);
+                  else alert("No new transactions found.");
+              }
+          } else if (!silent) {
+              alert("No banking SMS found.");
           }
           
       } catch (e: any) {
           console.error("SMS Sync failed", e);
-          if (e.message === "SMS_PERMISSION_DENIED" || (e.message && e.message.includes("Permission"))) {
-              alert("Permission to read SMS was denied. Please enable it in Settings > Apps > [App Name] > Permissions.");
-          } else {
-              alert("Failed to read SMS. Please ensure the app has permission.");
+          if (!silent) {
+              if (e.message === "SMS_PERMISSION_DENIED" || (e.message && e.message.includes("Permission"))) {
+                  alert("SMS Permission needed to sync transactions. Please enable it in Settings.");
+              } else {
+                  alert("Failed to sync SMS.");
+              }
           }
       } finally {
           setIsSyncingSms(false);
@@ -349,6 +372,15 @@ const FinanceView: React.FC<FinanceViewProps> = ({
       return CATEGORIES.find(c => c.name === catName)?.color || '#94a3b8';
   }
 
+  const getTimeAgo = (date: Date) => {
+      const minutes = Math.floor((new Date().getTime() - date.getTime()) / 60000);
+      if (minutes < 1) return 'Just now';
+      if (minutes < 60) return `${minutes}m ago`;
+      const hours = Math.floor(minutes / 60);
+      if (hours < 24) return `${hours}h ago`;
+      return format(date, 'd MMM');
+  };
+
   return (
     <div className="flex-1 h-full flex flex-col bg-slate-50 dark:bg-slate-950 font-sans relative overflow-hidden">
         {/* Header */}
@@ -364,14 +396,23 @@ const FinanceView: React.FC<FinanceViewProps> = ({
                         </div>
                     </div>
                 </div>
-                <div className="flex gap-2">
+                <div className="flex gap-2 items-center">
+                    {lastSmsSync && (
+                        <div className="hidden sm:block text-[10px] text-slate-400 font-medium text-right leading-tight mr-1">
+                            <div>Last Sync</div>
+                            <div>{getTimeAgo(lastSmsSync)}</div>
+                        </div>
+                    )}
                     <button 
-                        onClick={handleSyncSms}
+                        onClick={() => handleSyncSms(false)}
                         disabled={isSyncingSms}
-                        className="p-2 text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-900/20 rounded-full hover:bg-emerald-100 dark:hover:bg-emerald-900/40 transition-colors"
+                        className={`p-2 text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-900/20 rounded-full hover:bg-emerald-100 dark:hover:bg-emerald-900/40 transition-colors relative ${isSyncingSms ? 'opacity-80' : ''}`}
                         title="Sync from SMS"
                     >
                         {isSyncingSms ? <Loader2 size={20} className="animate-spin" /> : <MessageSquare size={20} />}
+                        {!isSyncingSms && (!lastSmsSync || (new Date().getTime() - lastSmsSync.getTime() > 86400000)) && (
+                            <span className="absolute top-0 right-0 w-2.5 h-2.5 bg-red-500 rounded-full border-2 border-white dark:border-slate-900" />
+                        )}
                     </button>
                     <button 
                         onClick={handleGenerateInsight} 
@@ -419,12 +460,14 @@ const FinanceView: React.FC<FinanceViewProps> = ({
                                     {formatCurrency(stats.balance)}
                                     <Lock size={12} className="text-slate-500" />
                                 </div>
-                                <div className="text-[10px] text-slate-500 mt-1">Updated Just Now</div>
+                                <div className="text-[10px] text-slate-500 mt-1">
+                                    {lastSmsSync ? `Synced ${getTimeAgo(lastSmsSync)}` : 'Sync for updates'}
+                                </div>
                             </div>
                         </div>
                     </div>
 
-                    {/* 2. Top Spends with Map (summary_top_txns_card_view.xml) */}
+                    {/* 2. Top Spends with Map */}
                     <div className="bg-white dark:bg-slate-900 rounded-2xl p-0 shadow-sm border border-slate-100 dark:border-slate-800 overflow-hidden">
                         <div className="px-6 pt-4 pb-2 text-xs font-bold text-slate-400 uppercase tracking-wider">Top Spends</div>
                         
@@ -459,7 +502,7 @@ const FinanceView: React.FC<FinanceViewProps> = ({
                         </div>
                     </div>
 
-                    {/* 3. Last Week Summary (summary_last_week_card_view.xml) */}
+                    {/* 3. Last Week Summary */}
                     <div className="bg-white dark:bg-slate-900 rounded-2xl p-4 shadow-sm border border-slate-100 dark:border-slate-800">
                         <div className="flex items-center justify-between mb-4">
                             <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">Last Week</span>
@@ -539,7 +582,6 @@ const FinanceView: React.FC<FinanceViewProps> = ({
                 </div>
             )}
 
-            {/* Other tabs remain similar... just simplified for XML output brevity where not changed */}
             {activeTab === 'transactions' && (
                 <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-300">
                     {groupedTransactions.map(([date, txns]) => {
@@ -569,8 +611,12 @@ const FinanceView: React.FC<FinanceViewProps> = ({
                                                     <div className="font-bold text-slate-800 dark:text-white text-sm">{t.merchant}</div>
                                                     <div className="text-[11px] text-slate-400 font-medium flex items-center gap-1.5 mt-0.5">
                                                         <span>{t.category}</span>
-                                                        <span className="w-1 h-1 bg-slate-300 rounded-full"/>
-                                                        <span>{t.payment_method}</span>
+                                                        {t.payment_method && (
+                                                            <>
+                                                                <span className="w-1 h-1 bg-slate-300 rounded-full"/>
+                                                                <span>{t.payment_method}</span>
+                                                            </>
+                                                        )}
                                                     </div>
                                                 </div>
                                             </div>
@@ -585,11 +631,15 @@ const FinanceView: React.FC<FinanceViewProps> = ({
                             </div>
                         );
                     })}
+                    {groupedTransactions.length === 0 && (
+                        <div className="text-center py-20 opacity-50">
+                            <Wallet size={48} className="mx-auto mb-4 text-slate-300 dark:text-slate-600" />
+                            <p className="text-slate-400 dark:text-slate-500 font-medium">No transactions yet.</p>
+                            <p className="text-xs text-slate-400 mt-2">Tap + or Sync SMS to add.</p>
+                        </div>
+                    )}
                 </div>
             )}
-
-            {/* ... Other tabs ... */}
-            {/* Same budget and credit code from previous file content ... */}
             
             {activeTab === 'budget' && (
                 <div className="animate-in fade-in slide-in-from-bottom-4 duration-300 space-y-6">
@@ -713,8 +763,7 @@ const FinanceView: React.FC<FinanceViewProps> = ({
             </button>
         </div>
 
-        {/* Loan Details Modal & Manual Entry Modal (unchanged except for minor imports if needed) */}
-        {/* ... (Keeping existing modals for Loan Details and Add Transaction) ... */}
+        {/* Existing modals remain unchanged... */}
         {showLoanDetails && (
             <div className="fixed inset-0 z-[100] bg-black/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in" onClick={() => setShowLoanDetails(null)}>
                 <div className="bg-white dark:bg-slate-900 w-full sm:max-w-md h-[90vh] sm:h-auto overflow-y-auto rounded-t-3xl sm:rounded-3xl shadow-2xl flex flex-col animate-slide-up" onClick={e => e.stopPropagation()}>
