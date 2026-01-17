@@ -28,11 +28,38 @@ const firebaseConfig = {
 
 // --- Top-Level Initialization ---
 const app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApp();
-const auth = getAuth(app);
-const db = getFirestore(app);
 
-// Ensure persistence is set immediately
-setPersistence(auth, browserLocalPersistence).catch(console.error);
+// Initialize services with a fallback or lazy pattern
+let auth: any;
+let db: any;
+
+try {
+  // Try initializing with explicit app instance
+  auth = getAuth(app);
+} catch (e) {
+  console.warn("Error initializing auth with explicit app, falling back to default:", e);
+  try {
+    auth = getAuth();
+  } catch (e2) {
+    console.error("Critical: Failed to initialize Firebase Auth", e2);
+  }
+}
+
+try {
+  db = getFirestore(app);
+} catch (e) {
+  console.warn("Error initializing firestore, falling back to default:", e);
+  try {
+    db = getFirestore();
+  } catch (e2) {
+    console.error("Critical: Failed to initialize Firestore", e2);
+  }
+}
+
+// Ensure persistence is set immediately if auth exists
+if (auth) {
+  setPersistence(auth, browserLocalPersistence).catch(console.error);
+}
 
 let analytics;
 if (typeof window !== 'undefined') {
@@ -63,6 +90,8 @@ export const initFirebase = (): boolean => {
 };
 
 export const loginWithGoogle = async (): Promise<{ user: any; accessToken: string }> => {
+  if (!auth) throw new Error("Firebase Auth not initialized");
+  
   try {
     await setPersistence(auth, browserLocalPersistence);
 
@@ -107,6 +136,7 @@ export const loginWithGoogle = async (): Promise<{ user: any; accessToken: strin
 };
 
 export const logoutUser = async (): Promise<void> => {
+  if (!auth) return;
   try {
     localStorage.removeItem('google_access_token');
     if (Capacitor.isNativePlatform()) {
@@ -119,6 +149,10 @@ export const logoutUser = async (): Promise<void> => {
 };
 
 export const subscribeToAuthChanges = (callback: (user: any) => void) => {
+    if (!auth) {
+        callback(null);
+        return () => {};
+    }
     return onAuthStateChanged(auth, (user: User | null) => {
         if (user) {
             callback({
@@ -134,6 +168,7 @@ export const subscribeToAuthChanges = (callback: (user: any) => void) => {
 };
 
 export const saveUserDataToFirestore = async (uid: string, data: any) => {
+    if (!db) return;
     try {
         const sanitized = JSON.parse(JSON.stringify(data));
         await setDoc(doc(db, "users", uid), sanitized, { merge: true });
@@ -143,6 +178,7 @@ export const saveUserDataToFirestore = async (uid: string, data: any) => {
 };
 
 export const loadUserDataFromFirestore = async (uid: string) => {
+    if (!db) return null;
     try {
         const docRef = doc(db, "users", uid);
         const docSnap = await getDoc(docRef);
@@ -154,6 +190,7 @@ export const loadUserDataFromFirestore = async (uid: string) => {
 };
 
 export const subscribeToDataChanges = (uid: string, callback: (data: any) => void) => {
+    if (!db) return () => {};
     return onSnapshot(doc(db, "users", uid), 
         (doc) => {
             if (doc.exists()) {
