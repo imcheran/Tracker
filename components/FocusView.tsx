@@ -176,7 +176,7 @@ const FocusView: React.FC<FocusViewProps> = ({ categories, onAddCategory, active
                 </div>
             )}
 
-            <div className="relative w-72 h-72 sm:w-80 sm:h-80 flex items-center justify-center">
+            <div className={`relative w-72 h-72 sm:w-80 sm:h-80 flex items-center justify-center ${isActive ? 'animate-pulse-slow' : ''}`}>
                 {/* SVG Ring with Glow */}
                 <svg className="absolute inset-0 w-full h-full -rotate-90 drop-shadow-2xl">
                      <defs>

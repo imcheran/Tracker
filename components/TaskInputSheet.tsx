@@ -14,6 +14,7 @@ import {
 import { transcribeAudio, extractImageText } from '../services/aiService';
 import { parseSmartInput } from '../services/nlpService';
 import { WheelPicker } from './WheelPicker';
+import DrawingCanvas from './DrawingCanvas';
 
 // Helper functions for date-fns members reported as missing
 const startOfMonth = (date: Date) => new Date(date.getFullYear(), date.getMonth(), 1);
@@ -49,13 +50,14 @@ interface TaskInputSheetProps {
   initialConfig?: Partial<Task>;
   activePicker?: 'none' | 'date' | 'priority' | 'list' | 'color';
   existingTask?: Task; // If provided, we are editing
+  initialMode?: 'text' | 'list' | 'voice' | 'image' | 'drawing';
 }
 
 type PickerView = 'none' | 'date' | 'priority' | 'list' | 'color'; 
 
 const NOTE_COLORS = ['#ffffff', '#f28b82', '#fbbc04', '#fff475', '#ccff90', '#a7ffeb', '#cbf0f8', '#aecbfa', '#d7aefb', '#fdcfe8', '#e6c9a8', '#e8eaed'];
 
-const TaskInputSheet: React.FC<TaskInputSheetProps> = ({ isOpen, onClose, onAddTask, lists, initialConfig, activePicker: initialPicker = 'none', existingTask }) => {
+const TaskInputSheet: React.FC<TaskInputSheetProps> = ({ isOpen, onClose, onAddTask, lists, initialConfig, activePicker: initialPicker = 'none', existingTask, initialMode = 'text' }) => {
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [activePicker, setActivePicker] = useState<PickerView>(initialPicker);
@@ -66,8 +68,9 @@ const TaskInputSheet: React.FC<TaskInputSheetProps> = ({ isOpen, onClose, onAddT
   const [isNote, setIsNote] = useState(false);
   const [noteColor, setNoteColor] = useState('#ffffff');
   
-  // Attachments
+  // Attachments & Drawing
   const [attachments, setAttachments] = useState<Task['attachments']>([]);
+  const [showDrawing, setShowDrawing] = useState(false);
   
   // Recording
   const [isRecording, setIsRecording] = useState(false);
@@ -96,15 +99,11 @@ const TaskInputSheet: React.FC<TaskInputSheetProps> = ({ isOpen, onClose, onAddT
   const hours = Array.from({ length: 24 }, (_, i) => i.toString().padStart(2, '0'));
   const minutes = Array.from({ length: 12 }, (_, i) => (i * 5).toString().padStart(2, '0'));
 
+  // Handle Initial Mode & Reset
   useEffect(() => {
     if (isOpen) {
       if (initialPicker !== 'none') {
           setActivePicker(initialPicker);
-      }
-      
-      // If we are opening specific picker, don't auto-focus title to avoid keyboard overlap
-      if (initialPicker === 'none') {
-          setTimeout(() => titleInputRef.current?.focus(), 150);
       }
       
       const config = existingTask || initialConfig;
@@ -135,8 +134,19 @@ const TaskInputSheet: React.FC<TaskInputSheetProps> = ({ isOpen, onClose, onAddT
       } else {
           resetState();
       }
+
+      // Auto-trigger actions based on initialMode
+      if (initialMode === 'voice') {
+          setTimeout(() => startRecording(), 300);
+      } else if (initialMode === 'image') {
+          setTimeout(() => fileInputRef.current?.click(), 300);
+      } else if (initialMode === 'drawing') {
+          setTimeout(() => setShowDrawing(true), 300);
+      } else if (initialMode === 'text') {
+          setTimeout(() => titleInputRef.current?.focus(), 150);
+      }
     }
-  }, [isOpen, initialConfig, existingTask, initialPicker]);
+  }, [isOpen, initialConfig, existingTask, initialPicker, initialMode]);
 
   useEffect(() => {
       const start = parseInt(startHour) * 60 + parseInt(startMinute);
@@ -178,6 +188,7 @@ const TaskInputSheet: React.FC<TaskInputSheetProps> = ({ isOpen, onClose, onAddT
       setActivePicker('none');
       setDateTab('date');
       setCalendarMonth(new Date());
+      setShowDrawing(false);
   };
 
   const durationText = useMemo(() => {
@@ -293,17 +304,72 @@ const TaskInputSheet: React.FC<TaskInputSheetProps> = ({ isOpen, onClose, onAddT
     titleInputRef.current?.focus();
   };
 
-  // ... (Voice/Image logic remains the same) ...
-  const startRecording = async () => { /* ... existing ... */ };
-  const stopRecording = () => { /* ... existing ... */ };
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => { /* ... existing ... */ };
+  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+      const file = e.target.files?.[0];
+      if (file) {
+          const reader = new FileReader();
+          reader.onloadend = () => {
+              const base64String = reader.result as string;
+              const newAttachment = { id: Date.now().toString(), title: file.name, type: 'image' as const, url: base64String };
+              setAttachments(prev => [...prev, newAttachment]);
+          };
+          reader.readAsDataURL(file);
+      }
+  };
+
+  const handleSaveDrawing = (dataUrl: string) => {
+      const newAttachment = { id: Date.now().toString(), title: "Drawing", type: 'drawing' as const, url: dataUrl };
+      setAttachments(prev => [...prev, newAttachment]);
+      setShowDrawing(false);
+  };
+
+  // --- Voice Recording Stub ---
+  // Ideally this would use the browser MediaRecorder API
+  const startRecording = async () => {
+      if (!navigator.mediaDevices) {
+          alert("Microphone not accessible");
+          return;
+      }
+      try {
+          const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          const mediaRecorder = new MediaRecorder(stream);
+          mediaRecorderRef.current = mediaRecorder;
+          chunksRef.current = [];
+
+          mediaRecorder.ondataavailable = (e) => {
+              if (e.data.size > 0) chunksRef.current.push(e.data);
+          };
+
+          mediaRecorder.onstop = () => {
+              const blob = new Blob(chunksRef.current, { type: 'audio/webm' });
+              // Mock: In a real app, convert blob to base64 and save as 'voice' attachment
+              // For now, just a visual indicator
+              setIsProcessingVoice(false);
+              const url = URL.createObjectURL(blob);
+              // setAttachments(prev => [...prev, { id: Date.now().toString(), title: "Voice Note", type: 'voice', url }]);
+              alert("Voice recording captured (mock). AI Transcription would happen here.");
+          };
+
+          mediaRecorder.start();
+          setIsRecording(true);
+      } catch (err) {
+          console.error("Error accessing mic", err);
+      }
+  };
+
+  const stopRecording = () => {
+      if (mediaRecorderRef.current && isRecording) {
+          mediaRecorderRef.current.stop();
+          setIsRecording(false);
+          setIsProcessingVoice(true);
+      }
+  };
 
   const allLists = [{ id: 'inbox', name: 'Inbox', color: '#3b82f6' }, ...lists];
   const currentList = allLists.find(l => l.id === listId) || allLists[0];
 
   const renderTimePicker = () => (
       <div className="flex flex-col h-full bg-slate-50 dark:bg-slate-900">
-          {/* ... existing time picker render ... */}
           <div className="bg-white dark:bg-slate-950 border-b border-slate-100 dark:border-slate-800 py-3 flex items-center justify-center gap-2">
               <Clock size={16} className="text-slate-400" />
               <span className="text-xs font-bold text-slate-500 uppercase tracking-wide">Duration:</span>
@@ -346,7 +412,6 @@ const TaskInputSheet: React.FC<TaskInputSheetProps> = ({ isOpen, onClose, onAddT
   );
 
   const renderDatePicker = () => {
-    // ... existing date picker render logic (copied from original, just ensure helpers like startOfWeek are available) ...
     const today = new Date();
     const calendarDays = eachDayOfInterval({
         start: startOfWeek(startOfMonth(calendarMonth)),
@@ -371,7 +436,6 @@ const TaskInputSheet: React.FC<TaskInputSheetProps> = ({ isOpen, onClose, onAddT
 
             {dateTab === 'date' && (
                 <div className="flex-1 overflow-y-auto custom-scrollbar px-4 pb-4">
-                    {/* ... (Quick buttons: Today, Tomorrow etc) ... */}
                     <div className="grid grid-cols-4 gap-4 mb-8 mt-4">
                         <button onClick={() => setQuickDate(today)} className="flex flex-col items-center gap-2 group">
                             <div className="w-10 h-10 bg-orange-50 dark:bg-orange-900/20 rounded-lg flex flex-col items-center justify-center text-orange-500 border border-orange-100 dark:border-orange-900 group-hover:bg-orange-100 dark:group-hover:bg-orange-900/40 transition-colors">
@@ -543,6 +607,7 @@ const TaskInputSheet: React.FC<TaskInputSheetProps> = ({ isOpen, onClose, onAddT
                          {attachments.map(att => (
                              <div key={att.id} className="w-16 h-16 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex-shrink-0 overflow-hidden relative">
                                  {att.type === 'image' && <img src={att.url} alt="prev" className="w-full h-full object-cover" />}
+                                 {att.type === 'drawing' && <img src={att.url} alt="drawing" className="w-full h-full object-contain p-1 bg-white" />}
                                  {att.type === 'voice' && <div className="w-full h-full flex items-center justify-center text-blue-500"><Mic size={20}/></div>}
                                  {att.text && <div className="absolute bottom-0 right-0 bg-green-500 text-white text-[8px] px-1">OCR</div>}
                              </div>
@@ -654,6 +719,10 @@ const TaskInputSheet: React.FC<TaskInputSheetProps> = ({ isOpen, onClose, onAddT
            {activePicker === 'list' && renderListPicker()}
            {activePicker === 'color' && renderColorPicker()}
         </div>
+
+        {showDrawing && (
+            <DrawingCanvas onSave={handleSaveDrawing} onCancel={() => setShowDrawing(false)} />
+        )}
 
       </div>
     </>

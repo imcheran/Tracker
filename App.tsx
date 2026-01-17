@@ -344,8 +344,8 @@ const App: React.FC = () => {
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col h-full relative w-full overflow-hidden">
         
-        {/* Main Views */}
-        <div className="flex-1 h-full overflow-hidden pb-16 md:pb-0"> 
+        {/* Main Views with Transition Key */}
+        <div key={currentView.toString()} className="flex-1 h-full overflow-hidden pb-16 md:pb-0 animate-fade-in"> 
             {currentView === ViewType.Calendar ? (
                 <CalendarView 
                     tasks={tasks} lists={lists} habits={habits}
@@ -462,7 +462,7 @@ const App: React.FC = () => {
 
         {/* Detail View Overlay */}
         {selectedTask && (
-            <div className="fixed inset-0 z-[100] bg-white dark:bg-slate-950 animate-in slide-in-from-right duration-300">
+            <div className="fixed inset-0 z-[100] bg-white dark:bg-slate-900 animate-in slide-in-from-right duration-300">
                 <TaskDetailView 
                     task={selectedTask} 
                     tasks={tasks}
