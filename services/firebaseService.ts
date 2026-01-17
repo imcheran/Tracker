@@ -49,7 +49,7 @@ if (Capacitor.isNativePlatform()) {
         GoogleAuth.initialize({
             clientId: '965709257556-i7958klip6ut3mb5fgaffh2p55q3attn.apps.googleusercontent.com',
             scopes: ['profile', 'email', 'https://www.googleapis.com/auth/calendar.events'],
-            grantOfflineAccess: true,
+            grantOfflineAccess: false,
         });
     } catch (e) {
         console.warn("GoogleAuth plugin init warning:", e);

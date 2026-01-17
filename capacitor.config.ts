@@ -1,3 +1,4 @@
+
 import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
@@ -11,7 +12,7 @@ const config: CapacitorConfig = {
       serverClientId: '965709257556-i7958klip6ut3mb5fgaffh2p55q3attn.apps.googleusercontent.com', 
       // Android Client ID: Used for Native App Verification (SHA-1)
       androidClientId: '965709257556-vvibqmkm2kgnnn274aontvubn9spv24l.apps.googleusercontent.com',
-      forceCodeForRefreshToken: true,
+      forceCodeForRefreshToken: false,
     },
   },
   server: {

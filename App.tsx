@@ -235,8 +235,9 @@ const App: React.FC = () => {
       localStorage.setItem('google_access_token', token);
       saveToStorage(STORAGE_KEYS.TOKEN, token);
       syncWithGoogleCalendar(token);
-    } catch (error) {
-      alert("Login failed. Please try again.");
+    } catch (error: any) {
+      console.error(error);
+      alert("Login failed: " + (error.message || JSON.stringify(error)));
     }
   };
 
@@ -264,7 +265,7 @@ const App: React.FC = () => {
               return [...prev, ...newTasks];
           });
           setLastSynced(new Date());
-      } catch (error) {
+      } catch (error: any) {
           console.error("Sync failed", error);
           if (error.message === "Unauthorized") {
               // Token might be expired
