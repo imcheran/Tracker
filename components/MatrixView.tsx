@@ -2,10 +2,16 @@
 import React, { useState } from 'react';
 import { Task, Priority, List } from '../types';
 import { Plus, Menu, Flag, Circle } from 'lucide-react';
-import { isSameDay, isAfter, isBefore, addDays, startOfDay } from 'date-fns';
+import { isSameDay, isAfter, isBefore, addDays } from 'date-fns';
 import TaskInputSheet from './TaskInputSheet';
 
 // Use startOfDay(new Date()) instead of startOfToday
+const startOfDay = (date: Date) => {
+  const d = new Date(date);
+  d.setHours(0, 0, 0, 0);
+  return d;
+};
+
 const startOfToday = () => startOfDay(new Date());
 
 interface MatrixViewProps {

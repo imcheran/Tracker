@@ -1,4 +1,3 @@
-
 import React, { useState, useMemo, useEffect } from 'react';
 import { Transaction, Debtor, Debt, SavingsGoal } from '../types';
 import { 
@@ -10,9 +9,8 @@ import {
   ArrowUpCircle, ArrowDownCircle, Trash2, Edit2, Users, Pencil, CheckCircle, Target, PiggyBank, Briefcase, Car, Home
 } from 'lucide-react';
 import { 
-  format, startOfMonth as dfStartOfMonth, endOfMonth as dfEndOfMonth, 
-  isWithinInterval, isToday, parseISO, subDays, eachDayOfInterval, 
-  getDay, addMonths, subMonths, isSameDay
+  format, isWithinInterval, isToday, eachDayOfInterval, 
+  getDay, addMonths, isSameDay, addDays
 } from 'date-fns';
 import { getFinancialInsights } from '../services/aiService';
 import { loadFromStorage, saveToStorage } from '../services/storageService';
@@ -21,13 +19,12 @@ import { PieChart, Pie, Cell, ResponsiveContainer, BarChart, Bar, XAxis, Tooltip
 import { Capacitor } from '@capacitor/core';
 import { CURRENCIES, DEFAULT_CATEGORIES, DEFAULT_ACCOUNTS } from '../data/financeData';
 
-// Safe date helpers
-const startOfMonth = (date: Date) => {
-    try { return dfStartOfMonth(date); } catch (e) { return new Date(date.getFullYear(), date.getMonth(), 1); }
-};
-const endOfMonth = (date: Date) => {
-    try { return dfEndOfMonth(date); } catch (e) { return new Date(date.getFullYear(), date.getMonth() + 1, 0); }
-};
+// Safe date helpers and local polyfills
+const startOfMonth = (date: Date) => new Date(date.getFullYear(), date.getMonth(), 1);
+const endOfMonth = (date: Date) => new Date(date.getFullYear(), date.getMonth() + 1, 0);
+const parseISO = (str: string) => new Date(str);
+const subDays = (date: Date, n: number) => addDays(date, -n);
+const subMonths = (date: Date, n: number) => addMonths(date, -n);
 
 interface FinanceViewProps {
   transactions: Transaction[];
@@ -35,6 +32,7 @@ interface FinanceViewProps {
   onUpdateTransaction?: (t: Transaction) => void;
   onDeleteTransaction: (id: string) => void;
   onMenuClick?: () => void;
+  onAddTransactions?: (t: Transaction[]) => void;
   // Debt Props
   debtors?: Debtor[];
   debts?: Debt[];
@@ -87,11 +85,12 @@ const normalizeCategory = (catName: string) => {
 };
 
 const FinanceView: React.FC<FinanceViewProps> = ({ 
-    transactions, onAddTransaction, onUpdateTransaction, onDeleteTransaction, onMenuClick,
+    transactions, onAddTransaction, onUpdateTransaction, onDeleteTransaction, onMenuClick, onAddTransactions,
     debtors = [], debts = [], onAddDebtor, onDeleteDebtor, onUpdateDebtor,
     onAddDebt, onUpdateDebt, onDeleteDebt,
     goals = [], onAddGoal, onUpdateGoal, onDeleteGoal
 }) => {
+  // ... state declarations ...
   const [activeTab, setActiveTab] = useState<'overview' | 'transactions' | 'calendar' | 'budget' | 'debts' | 'goals'>('overview');
   const [showInput, setShowInput] = useState(false);
   const [currentMonth, setCurrentMonth] = useState(new Date());
@@ -332,7 +331,7 @@ const FinanceView: React.FC<FinanceViewProps> = ({
       setIsSyncingSms(true);
       try {
           const messages = await readRecentSms(100);
-          let addedCount = 0;
+          let newTxns: Transaction[] = [];
           if (messages && messages.length > 0) {
               messages.forEach(msg => {
                   const parsed = parseBankingSms(msg);
@@ -342,14 +341,23 @@ const FinanceView: React.FC<FinanceViewProps> = ({
                           (t.amount === parsed.amount && t.date === parsed.date && t.merchant === parsed.merchant)
                       );
                       if (!exists) {
-                          onAddTransaction({ ...parsed, id: `sms-${msg.id}-${Date.now()}`, createdAt: new Date() } as Transaction);
-                          addedCount++;
+                          newTxns.push({ ...parsed, id: `sms-${msg.id}-${Date.now()}`, createdAt: new Date() } as Transaction);
                       }
                   }
               });
-              if (!silent && addedCount > 0) alert(`Synced ${addedCount} new transactions.`);
-          } else if (!silent) alert("No banking SMS found.");
-      } catch (e) { console.error(e); if(!silent) alert("Sync failed. Check permissions."); }
+              
+              if (newTxns.length > 0) {
+                  if (onAddTransactions) onAddTransactions(newTxns);
+                  else newTxns.forEach(t => onAddTransaction(t));
+                  if (!silent) alert(`Synced ${newTxns.length} new transactions.`);
+              } else if (!silent) {
+                  alert("No new transactions found in recent SMS.");
+              }
+          } else if (!silent) alert("No recent SMS found.");
+      } catch (e) { 
+          console.error(e); 
+          if(!silent) alert("Sync failed. Please check app permissions."); 
+      }
       finally { setIsSyncingSms(false); }
   };
 
@@ -749,10 +757,9 @@ const FinanceView: React.FC<FinanceViewProps> = ({
       const start = startOfMonth(currentMonth);
       const end = endOfMonth(currentMonth);
       const days = eachDayOfInterval({ start, end });
-      const startDay = getDay(start); // 0 = Sunday
+      const startDay = getDay(start); 
       const padding = Array(startDay).fill(null);
 
-      // Group transactions by date
       const txnsByDate: Record<string, { income: number; expense: number }> = {};
       monthTransactions.forEach(t => {
           if (!txnsByDate[t.date]) txnsByDate[t.date] = { income: 0, expense: 0 };
@@ -1220,7 +1227,6 @@ const FinanceView: React.FC<FinanceViewProps> = ({
             </div>
         )}
 
-        {/* Existing Modals (Budget, Debtor, Debt, Input) remain same... */}
         {/* Budget Editor Modal */}
         {showBudgetEditor && (
             <div className="fixed inset-0 z-[100] bg-black/50 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in" onClick={() => setShowBudgetEditor(false)}>
@@ -1444,8 +1450,8 @@ const FinanceView: React.FC<FinanceViewProps> = ({
                             </div>
                         </div>
 
-                        <button onClick={handleManualSubmit} disabled={!amount || !merchant} className="w-full py-4 bg-slate-900 dark:bg-white text-white dark:text-slate-900 rounded-2xl font-bold hover:opacity-90 shadow-lg transition-all active:scale-95 disabled:opacity-50 mt-2">
-                            {editingTransaction ? 'Update Transaction' : 'Save Transaction'}
+                        <button onClick={handleManualSubmit} disabled={!amount || !merchant} className="w-full py-4 bg-slate-900 dark:bg-white text-white dark:text-slate-900 font-bold rounded-xl text-lg shadow-lg hover:shadow-xl transition-all active:scale-95">
+                            {editingTransaction ? 'Update Transaction' : 'Add Transaction'}
                         </button>
                     </div>
                 </div>

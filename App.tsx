@@ -441,25 +441,25 @@ const App: React.FC = () => {
             ) : currentView === ViewType.Finance ? (
                 <FinanceView 
                     transactions={transactions}
-                    onAddTransaction={(t) => setTransactions([t, ...transactions])}
-                    onUpdateTransaction={(updated) => setTransactions(transactions.map(t => t.id === updated.id ? updated : t))}
-                    onDeleteTransaction={(id) => setTransactions(transactions.filter(t => t.id !== id))}
+                    onAddTransaction={(t) => setTransactions(prev => [t, ...prev])}
+                    onUpdateTransaction={(updated) => setTransactions(prev => prev.map(t => t.id === updated.id ? updated : t))}
+                    onDeleteTransaction={(id) => setTransactions(prev => prev.filter(t => t.id !== id))}
                     onMenuClick={() => setIsSidebarOpen(true)}
                     debtors={debtors}
                     debts={debts}
-                    onAddDebtor={(d) => setDebtors([...debtors, d])}
+                    onAddDebtor={(d) => setDebtors(prev => [...prev, d])}
                     onDeleteDebtor={(id) => {
-                        setDebtors(debtors.filter(d => d.id !== id));
-                        setDebts(debts.filter(d => d.debtorId !== id)); // Cascade delete
+                        setDebtors(prev => prev.filter(d => d.id !== id));
+                        setDebts(prev => prev.filter(d => d.debtorId !== id)); // Cascade delete
                     }}
-                    onUpdateDebtor={(d) => setDebtors(debtors.map(existing => existing.id === d.id ? d : existing))}
-                    onAddDebt={(d) => setDebts([...debts, d])}
-                    onUpdateDebt={(d) => setDebts(debts.map(existing => existing.id === d.id ? d : existing))}
-                    onDeleteDebt={(id) => setDebts(debts.filter(d => d.id !== id))}
+                    onUpdateDebtor={(d) => setDebtors(prev => prev.map(existing => existing.id === d.id ? d : existing))}
+                    onAddDebt={(d) => setDebts(prev => [...prev, d])}
+                    onUpdateDebt={(d) => setDebts(prev => prev.map(existing => existing.id === d.id ? d : existing))}
+                    onDeleteDebt={(id) => setDebts(prev => prev.filter(d => d.id !== id))}
                     goals={goals}
-                    onAddGoal={(g) => setGoals([...goals, g])}
-                    onUpdateGoal={(g) => setGoals(goals.map(existing => existing.id === g.id ? g : existing))}
-                    onDeleteGoal={(id) => setGoals(goals.filter(g => g.id !== id))}
+                    onAddGoal={(g) => setGoals(prev => [...prev, g])}
+                    onUpdateGoal={(g) => setGoals(prev => prev.map(existing => existing.id === g.id ? g : existing))}
+                    onDeleteGoal={(id) => setGoals(prev => prev.filter(g => g.id !== id))}
                 />
             ) : (
                 <TaskView 

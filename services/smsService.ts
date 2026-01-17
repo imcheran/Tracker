@@ -33,7 +33,6 @@ export const checkSmsPermission = async (): Promise<boolean> => {
             if (hasPermission) {
                 resolve(true);
             } else {
-                // Do not request automatically here, just return status
                 resolve(false);
             }
         }, (err: any) => {
@@ -43,8 +42,7 @@ export const checkSmsPermission = async (): Promise<boolean> => {
       });
   }
 
-  // 2. Check for Capacitor Plugin (SmsInbox)
-  // Capacitor plugins handle permissions internally usually upon request
+  // 2. Check for Capacitor Plugin (SmsInbox) - Fallback
   const capacitorSms = (window as any).Capacitor?.Plugins?.SmsInbox;
   if (capacitorSms) {
       return true; // Assume available, will prompt on use
@@ -118,18 +116,23 @@ export const readRecentSms = async (limit: number = 200): Promise<SmsMessage[]> 
   });
 };
 
-// --- Parsing Logic ---
+// --- Parsing Logic based on ExpensesRepository.kt ---
 
-const BANK_SENDER_IDS = ['HDFC', 'ICICI', 'SBI', 'AXIS', 'KOTAK', 'PAYTM', 'BOB', 'IDFC', 'PNB', 'UBI', 'CANARA', 'INDUS', 'YES', 'RBL', 'UNION', 'BOI'];
+// Banks commonly used
+const BANK_SENDER_IDS = ['QNB', 'QIB', 'CBQ', 'Doha Bank', 'HDFC', 'ICICI', 'SBI', 'AXIS', 'KOTAK', 'PAYTM', 'BOB', 'IDFC', 'PNB', 'UBI', 'CANARA', 'INDUS', 'YES', 'RBL', 'UNION', 'BOI'];
+// Keywords identifying transactions
+const KEYWORDS = ["purchase", "transaction", "spent", "debited", "charged", "paid", "sent", "withdrawal"];
+// Ignore words (OTP, Login, etc)
+const IGNORE_WORDS = ["OTP", "login", "bonus", "refund", "verification", "requested", "failed", "declined"];
 
 const isBankSms = (sender: string) => {
     const senderUpper = sender.toUpperCase();
-    return BANK_SENDER_IDS.some(bank => senderUpper.includes(bank)) || /[A-Z]{2}-[A-Z]{6}/.test(senderUpper);
+    return BANK_SENDER_IDS.some(bank => senderUpper.includes(bank.toUpperCase())) || /[A-Z]{2}-[A-Z]{6}/.test(senderUpper);
 };
 
 const PATTERNS = {
-    // Amount: Rs. 1,234.50 or INR 1234 or ₹1234
-    amount: /(?:Rs\.?|INR|₹)\s*([\d,]+(?:\.\d{1,2})?)/i,
+    // Amount: Rs. 1,234.50 or INR 1234 or QAR 123 or USD 123. Matches commas and decimals.
+    amount: /(?:Rs\.?|INR|₹|QAR|USD|EUR|GBP)\s*([\d,]+(?:\.\d{1,2})?)/i,
     
     // Debit indicators
     debit: /(?:debited|spent|withdrawn|paid|sent|purchase|transferred\s+to|txn\s+of)/i,
@@ -137,12 +140,12 @@ const PATTERNS = {
     // Credit indicators
     credit: /(?:credited|received|deposited|refund|added|returned)/i,
     
-    // Merchant patterns
+    // Merchant patterns - look for "at/to/via [Merchant]"
     merchant_at: /(?:at|@)\s+([A-Za-z0-9\s&-\.]+?)(?:\s+on|\s+from|\s+date|\s+for|\.|$)/i,
     merchant_to: /(?:to|paid)\s+([A-Za-z0-9\s&-\.]+?)(?:\s+on|\s+from|\s+date|\.|$)/i,
     merchant_via: /(?:via|through)\s+([A-Za-z0-9\s&-\.]+?)(?:\s+on|\s+from|\s+date|\.|$)/i,
     
-    // UPI ID
+    // UPI ID Pattern
     upi: /([a-zA-Z0-9.\-_]+@[a-zA-Z]+)/,
     
     // Payment Mode
@@ -154,14 +157,14 @@ const PATTERNS = {
 
 const categorizeMerchant = (merchant: string): Transaction['category'] => {
     const lower = merchant.toLowerCase();
-    if (lower.includes('swiggy') || lower.includes('zomato') || lower.includes('food') || lower.includes('restaurant') || lower.includes('cafe') || lower.includes('pizza') || lower.includes('burger')) return 'Food';
-    if (lower.includes('uber') || lower.includes('ola') || lower.includes('fuel') || lower.includes('petrol') || lower.includes('metro') || lower.includes('rail') || lower.includes('irctc')) return 'Transport';
-    if (lower.includes('amazon') || lower.includes('flipkart') || lower.includes('myntra') || lower.includes('retail') || lower.includes('mart') || lower.includes('shop') || lower.includes('store')) return 'Shopping';
+    if (lower.includes('swiggy') || lower.includes('zomato') || lower.includes('food') || lower.includes('restaurant') || lower.includes('cafe') || lower.includes('pizza') || lower.includes('burger') || lower.includes('talabat') || lower.includes('deliveroo')) return 'Food';
+    if (lower.includes('uber') || lower.includes('ola') || lower.includes('fuel') || lower.includes('petrol') || lower.includes('metro') || lower.includes('rail') || lower.includes('karwa') || lower.includes('taxi')) return 'Transportation';
+    if (lower.includes('amazon') || lower.includes('flipkart') || lower.includes('myntra') || lower.includes('retail') || lower.includes('mart') || lower.includes('shop') || lower.includes('store') || lower.includes('lulu') || lower.includes('carrefour')) return 'Shopping';
     if (lower.includes('netflix') || lower.includes('spotify') || lower.includes('movie') || lower.includes('cinema') || lower.includes('prime') || lower.includes('youtube')) return 'Entertainment';
-    if (lower.includes('pharmacy') || lower.includes('med') || lower.includes('hospital') || lower.includes('clinic') || lower.includes('doctor') || lower.includes('lab')) return 'Health';
-    if (lower.includes('bill') || lower.includes('electricity') || lower.includes('recharge') || lower.includes('broadband') || lower.includes('wifi') || lower.includes('jio') || lower.includes('airtel') || lower.includes('vodafone')) return 'Bills';
-    if (lower.includes('salary') || lower.includes('interest')) return 'Income';
-    if (lower.includes('transfer') || lower.includes('sent to')) return 'Transfer';
+    if (lower.includes('pharmacy') || lower.includes('med') || lower.includes('hospital') || lower.includes('clinic') || lower.includes('doctor') || lower.includes('lab')) return 'Healthcare';
+    if (lower.includes('bill') || lower.includes('electricity') || lower.includes('recharge') || lower.includes('broadband') || lower.includes('wifi') || lower.includes('jio') || lower.includes('airtel') || lower.includes('ooredoo') || lower.includes('vodafone')) return 'Utilities';
+    if (lower.includes('salary') || lower.includes('interest')) return 'Other';
+    if (lower.includes('transfer') || lower.includes('sent to')) return 'Other';
     return 'Other';
 };
 
@@ -180,21 +183,25 @@ export const parseBankingSms = (message: SmsMessage): Partial<Transaction> | nul
     const sender = message.address;
 
     // 1. Basic Filter: Must look like a bank transaction
-    if (!isBankSms(sender) && !PATTERNS.debit.test(body) && !PATTERNS.credit.test(body)) return null;
-    if (body.includes("OTP") || body.includes("verification")) return null; // Ignore OTPs
+    const isBankSender = isBankSms(sender);
+    const hasKeyword = KEYWORDS.some(k => body.toLowerCase().includes(k));
+    const hasIgnoreWord = IGNORE_WORDS.some(w => body.toLowerCase().includes(w.toLowerCase()));
+
+    if (hasIgnoreWord) return null;
+    if (!isBankSender && !hasKeyword) return null;
 
     // 2. Extract Amount (Crucial)
     const amountMatch = body.match(PATTERNS.amount);
     if (!amountMatch) return null;
+    
+    // Remove commas from amount string before parsing
     let amount = parseFloat(amountMatch[1].replace(/,/g, ''));
     if (isNaN(amount)) return null;
 
     // 3. Extract Type
     const isCredit = PATTERNS.credit.test(body);
-    const isDebit = PATTERNS.debit.test(body);
-    if (!isCredit && !isDebit) return null; // Ambiguous
-    // Prefer debit if both keywords exist (e.g. "credited back if debit failed") unless structure is clear. 
-    // Usually banks are specific. Simple heuristic:
+    // If it says "spent" or "purchase" or "debited", it's debit
+    // Default to debit for safety if ambiguous in a spending context
     const type: 'credit' | 'debit' = isCredit ? 'credit' : 'debit';
 
     // 4. Extract Merchant
@@ -215,10 +222,10 @@ export const parseBankingSms = (message: SmsMessage): Partial<Transaction> | nul
 
     // 5. Payment Method
     let payment_method: any = 'Other';
-    if (PATTERNS.mode_upi.test(body)) payment_method = 'UPI';
-    else if (PATTERNS.mode_card.test(body)) payment_method = 'Card';
-    else if (PATTERNS.mode_atm.test(body)) payment_method = 'ATM';
-    else if (PATTERNS.mode_netbanking.test(body)) payment_method = 'NetBanking';
+    if (PATTERNS.mode_upi.test(body)) payment_method = 'Person'; // Mapping to Account type
+    else if (PATTERNS.mode_card.test(body)) payment_method = 'Credit Card';
+    else if (PATTERNS.mode_atm.test(body)) payment_method = 'Cash';
+    else if (PATTERNS.mode_netbanking.test(body)) payment_method = 'Bank';
 
     // 6. Date
     const date = new Date(message.date);

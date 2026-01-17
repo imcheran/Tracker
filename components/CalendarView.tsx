@@ -4,9 +4,8 @@ import { Task, List, Habit, Priority } from '../types';
 import { 
   format, eachDayOfInterval, 
   isSameMonth, isSameDay, addMonths, getDay, isBefore, 
-  isAfter, addDays, endOfWeek, subMonths, startOfMonth, endOfMonth, startOfWeek,
-  addWeeks, subWeeks, subDays, startOfDay, getHours, getMinutes, differenceInMinutes,
-  setHours, setMinutes
+  isAfter, addDays, endOfWeek, endOfMonth,
+  addWeeks
 } from 'date-fns';
 import { 
   Menu, ChevronLeft, ChevronRight, RefreshCw, CheckCircle2, Circle, 
@@ -34,6 +33,35 @@ type CalendarMode = 'month' | 'week' | 'day';
 
 const PIXELS_PER_HOUR = 60;
 const PIXELS_PER_MINUTE = PIXELS_PER_HOUR / 60;
+
+// Local helpers for missing date-fns functions
+const subMonths = (date: Date, n: number) => addMonths(date, -n);
+const subWeeks = (date: Date, n: number) => addWeeks(date, -n);
+const subDays = (date: Date, n: number) => addDays(date, -n);
+const startOfMonth = (date: Date) => new Date(date.getFullYear(), date.getMonth(), 1);
+const startOfDay = (date: Date) => {
+  const d = new Date(date);
+  d.setHours(0, 0, 0, 0);
+  return d;
+};
+const startOfWeek = (date: Date, options?: { weekStartsOn?: number }) => {
+  const day = date.getDay();
+  const diff = (day < (options?.weekStartsOn || 0) ? 7 : 0) + day - (options?.weekStartsOn || 0);
+  const d = new Date(date);
+  d.setDate(d.getDate() - diff);
+  d.setHours(0, 0, 0, 0);
+  return d;
+};
+const setHours = (date: Date, hours: number) => {
+  const d = new Date(date);
+  d.setHours(hours);
+  return d;
+};
+const setMinutes = (date: Date, minutes: number) => {
+  const d = new Date(date);
+  d.setMinutes(minutes);
+  return d;
+};
 
 const CalendarView: React.FC<CalendarViewProps> = ({
   tasks,

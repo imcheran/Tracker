@@ -1,5 +1,6 @@
 
 
+
 import { GoogleGenAI, Type } from "@google/genai";
 import { Priority, Transaction } from "../types";
 
@@ -158,8 +159,52 @@ export const extractImageText = async (base64Data: string, mimeType: string): Pr
 };
 
 export const parseFinancialSMS = async (smsText: string): Promise<Transaction | null> => {
-  console.log("Finance AI parsing disabled via SMS");
-  return null;
+  const ai = getAiClient();
+  if (!ai) return null;
+
+  try {
+    const response = await ai.models.generateContent({
+      model: 'gemini-3-flash-preview',
+      contents: `Parse this SMS into a financial transaction. If it's not a transaction, return null. 
+      SMS: "${smsText}"`,
+      config: {
+        responseMimeType: "application/json",
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            is_transaction: { type: Type.BOOLEAN },
+            amount: { type: Type.NUMBER },
+            type: { type: Type.STRING, enum: ["debit", "credit"] },
+            merchant: { type: Type.STRING },
+            category: { type: Type.STRING },
+            payment_method: { type: Type.STRING }
+          },
+          required: ['is_transaction', 'amount', 'type', 'merchant']
+        }
+      }
+    });
+
+    const parsed = JSON.parse(response.text || "{}");
+    if (!parsed.is_transaction) return null;
+
+    const date = new Date();
+    return {
+        id: Date.now().toString(),
+        is_transaction: true,
+        amount: parsed.amount,
+        type: parsed.type as 'debit' | 'credit',
+        merchant: parsed.merchant,
+        category: parsed.category || "Other",
+        payment_method: parsed.payment_method || "Other",
+        date: date.toISOString().split('T')[0],
+        time: date.toTimeString().slice(0, 5),
+        raw_sms: smsText,
+        createdAt: date
+    };
+  } catch (error) {
+    console.error("Finance AI parsing failed:", error);
+    return null;
+  }
 };
 
 export const getFinancialInsights = async (transactions: Transaction[]): Promise<string> => {
