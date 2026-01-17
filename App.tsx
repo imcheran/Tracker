@@ -493,6 +493,9 @@ const App: React.FC = () => {
                     setShowSettings(false);
                     setCurrentView(ViewType.Completed);
                 }}
+                user={user}
+                onLogin={handleLogin}
+                onLogout={handleLogout}
             />
         )}
 
@@ -501,7 +504,8 @@ const App: React.FC = () => {
             <ProfileMenu 
                 user={user}
                 onClose={() => setShowProfileMenu(false)}
-                onLogout={handleLogout}
+                onLogout={() => { handleLogout(); setShowProfileMenu(false); }}
+                onLogin={() => { handleLogin(); setShowProfileMenu(false); }}
                 onSettings={() => { setShowProfileMenu(false); setShowSettings(true); }}
             />
         )}

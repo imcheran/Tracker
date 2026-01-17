@@ -2,7 +2,8 @@
 import React from 'react';
 import { 
   ArrowLeft, Moon, Sun, Monitor, Bell, Globe, 
-  ChevronRight, Check, MoveDown, LayoutList, Share2, Sparkles, CheckCircle2
+  ChevronRight, Check, MoveDown, LayoutList, Share2, Sparkles, CheckCircle2,
+  Cloud, LogOut, LogIn
 } from 'lucide-react';
 import { AppSettings } from '../types';
 
@@ -13,10 +14,13 @@ interface SettingsViewProps {
   theme: 'light' | 'dark';
   onThemeToggle: () => void;
   onOpenCompletedTasks?: () => void;
+  user?: any;
+  onLogin: () => void;
+  onLogout: () => void;
 }
 
 const SettingsView: React.FC<SettingsViewProps> = ({ 
-    onClose, settings, onUpdateSettings, theme, onThemeToggle, onOpenCompletedTasks
+    onClose, settings, onUpdateSettings, theme, onThemeToggle, onOpenCompletedTasks, user, onLogin, onLogout
 }) => {
   // Fixed SectionHeader to correctly handle React children
   const SectionHeader: React.FC<{ children: React.ReactNode }> = ({ children }) => (
@@ -39,7 +43,7 @@ const SettingsView: React.FC<SettingsViewProps> = ({
         </div>
         <div className="flex-1 min-w-0">
             <div className="text-base font-medium text-slate-800 dark:text-slate-100">{label}</div>
-            {description && <div className="text-xs text-slate-500 dark:text-slate-400">{description}</div>}
+            {description && <div className="text-xs text-slate-500 dark:text-slate-400 truncate">{description}</div>}
         </div>
         {value !== undefined && <div>{value}</div>}
     </div>
@@ -56,7 +60,7 @@ const SettingsView: React.FC<SettingsViewProps> = ({
 
   return (
     <div className="fixed inset-0 z-[100] bg-white dark:bg-slate-900 flex flex-col animate-in slide-in-from-bottom duration-300">
-        {/* Header - inspired by settings_fragment_container.xml */}
+        {/* Header */}
         <div className="h-16 pt-safe flex items-center px-4 border-b border-slate-100 dark:border-slate-800 shrink-0">
             <button onClick={onClose} className="p-2 -ml-2 text-slate-500 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-full transition-colors">
                 <ArrowLeft size={24} />
@@ -66,6 +70,36 @@ const SettingsView: React.FC<SettingsViewProps> = ({
 
         <div className="flex-1 overflow-y-auto pb-safe custom-scrollbar">
             <div className="max-w-2xl mx-auto">
+                {/* Account Section - NEW */}
+                <SectionHeader>Account</SectionHeader>
+                <SettingRow 
+                    icon={Cloud} 
+                    label="Google Sync" 
+                    description={user ? `Connected as ${user.email}` : "Sync tasks across devices"}
+                    onClick={user ? undefined : onLogin}
+                    value={
+                        <button 
+                            onClick={(e) => {
+                                e.stopPropagation();
+                                user ? onLogout() : onLogin();
+                            }}
+                            className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-colors flex items-center gap-2 ${user ? 'bg-red-50 text-red-600 hover:bg-red-100 dark:bg-red-900/20 dark:text-red-400' : 'bg-blue-600 text-white hover:bg-blue-700'}`}
+                        >
+                            {user ? (
+                                <>
+                                    <LogOut size={12} /> Disconnect
+                                </>
+                            ) : (
+                                <>
+                                    <LogIn size={12} /> Connect
+                                </>
+                            )}
+                        </button>
+                    }
+                />
+
+                <div className="h-px bg-slate-100 dark:bg-slate-800 mx-6 my-2" />
+
                 {/* Lists & Data Section */}
                 <SectionHeader>Smart Lists</SectionHeader>
                 <SettingRow 
@@ -78,7 +112,7 @@ const SettingsView: React.FC<SettingsViewProps> = ({
 
                 <div className="h-px bg-slate-100 dark:bg-slate-800 mx-6 my-2" />
 
-                {/* Display Options Section - inspired by settings_fragment.xml */}
+                {/* Display Options Section */}
                 <SectionHeader>Display options</SectionHeader>
                 <SettingRow 
                     icon={MoveDown} 
@@ -91,11 +125,6 @@ const SettingsView: React.FC<SettingsViewProps> = ({
                     value={<Switch checked={true} onChange={() => {}} />} 
                 />
                 <SettingRow 
-                    icon={Globe} 
-                    label="Enable rich link previews" 
-                    value={<Switch checked={true} onChange={() => {}} />} 
-                />
-                <SettingRow 
                     icon={theme === 'dark' ? Moon : Sun} 
                     label="Theme" 
                     description={theme.charAt(0).toUpperCase() + theme.slice(1)}
@@ -105,18 +134,12 @@ const SettingsView: React.FC<SettingsViewProps> = ({
 
                 <div className="h-px bg-slate-100 dark:bg-slate-800 mx-6 my-2" />
 
-                {/* Reminder Settings Section - inspired by settings_fragment.xml */}
+                {/* Reminder Settings Section */}
                 <SectionHeader>Reminders</SectionHeader>
                 <SettingRow 
                     icon={Bell} 
                     label="Morning" 
                     description="08:00 AM"
-                    value={<ChevronRight size={18} className="text-slate-400" />}
-                />
-                <SettingRow 
-                    icon={Bell} 
-                    label="Afternoon" 
-                    description="01:00 PM"
                     value={<ChevronRight size={18} className="text-slate-400" />}
                 />
                 <SettingRow 
@@ -128,18 +151,7 @@ const SettingsView: React.FC<SettingsViewProps> = ({
 
                 <div className="h-px bg-slate-100 dark:bg-slate-800 mx-6 my-2" />
 
-                {/* Sharing Section - inspired by settings_fragment.xml */}
-                <SectionHeader>Sharing</SectionHeader>
-                <SettingRow 
-                    icon={Share2} 
-                    label="Enable sharing" 
-                    description="Allow others to collaborate on notes"
-                    value={<Switch checked={true} onChange={() => {}} />} 
-                />
-
-                <div className="h-px bg-slate-100 dark:bg-slate-800 mx-6 my-2" />
-
-                {/* Labs / AI Section - inspired by settings_opt_out_of_labs.xml */}
+                {/* Labs / AI Section */}
                 <SectionHeader>Labs</SectionHeader>
                 <SettingRow 
                     icon={Sparkles} 
@@ -149,7 +161,7 @@ const SettingsView: React.FC<SettingsViewProps> = ({
                 />
 
                 <div className="py-12 text-center text-slate-400 dark:text-slate-600 text-xs font-bold uppercase tracking-widest">
-                    Version 1.4.3 (Keep Clone)
+                    Version 1.4.3 (Tracker)
                 </div>
             </div>
         </div>
