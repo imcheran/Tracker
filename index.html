@@ -4,7 +4,16 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=0" />
-    <title>TickTick Clone</title>
+    <title>Tracker</title>
+    
+    <!-- Preload Critical Dependencies to prevent Waterfall Loading -->
+    <link rel="modulepreload" href="https://esm.sh/react@^19.2.3">
+    <link rel="modulepreload" href="https://esm.sh/react-dom@^19.2.3">
+    <link rel="modulepreload" href="https://esm.sh/react-dom@^19.2.3/client">
+    <link rel="modulepreload" href="https://esm.sh/lucide-react@^0.562.0">
+    <link rel="modulepreload" href="https://esm.sh/firebase@10.8.0/app">
+    <link rel="modulepreload" href="https://esm.sh/firebase@10.8.0/auth?deps=firebase@10.8.0">
+
     <script src="https://cdn.tailwindcss.com"></script>
     <script>
       tailwind.config = {
@@ -86,6 +95,7 @@
         -moz-osx-font-smoothing: grayscale;
         overscroll-behavior-y: none;
         touch-action: manipulation;
+        margin: 0;
       }
       
       html.dark body {
@@ -93,41 +103,55 @@
         color: #F8FAFC;
       }
 
-      /* Refined Scrollbar */
-      ::-webkit-scrollbar {
-        width: 4px;
-        height: 4px;
+      /* Loading Screen Styles */
+      #initial-loader {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        background-color: #F8FAFC;
+        z-index: 9999;
+        transition: opacity 0.3s ease-out;
       }
-      ::-webkit-scrollbar-track {
-        background: transparent;
+      html.dark #initial-loader {
+        background-color: #020617;
       }
-      ::-webkit-scrollbar-thumb {
-        background: #cbd5e1;
-        border-radius: 99px;
+      .loader-spinner {
+        width: 48px;
+        height: 48px;
+        border: 4px solid rgba(59, 130, 246, 0.2);
+        border-top-color: #3b82f6;
+        border-radius: 50%;
+        animation: spin 1s linear infinite;
+        margin-bottom: 16px;
       }
-      ::-webkit-scrollbar-thumb:hover {
-        background: #94a3b8;
+      .loader-text {
+        font-weight: 600;
+        color: #0F172A;
+        font-size: 1.125rem;
+        opacity: 0;
+        animation: fadeIn 0.5s ease-out 0.3s forwards;
       }
-      
-      html.dark ::-webkit-scrollbar-thumb {
-        background: #334155;
+      html.dark .loader-text {
+        color: #F8FAFC;
       }
-      html.dark ::-webkit-scrollbar-thumb:hover {
-        background: #475569;
-      }
+      @keyframes spin { to { transform: rotate(360deg); } }
+      @keyframes fadeIn { to { opacity: 1; } }
 
-      .no-scrollbar::-webkit-scrollbar {
-        display: none;
-      }
-      .no-scrollbar {
-        -ms-overflow-style: none;
-        scrollbar-width: none;
-      }
+      /* Refined Scrollbar */
+      ::-webkit-scrollbar { width: 4px; height: 4px; }
+      ::-webkit-scrollbar-track { background: transparent; }
+      ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 99px; }
+      ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+      html.dark ::-webkit-scrollbar-thumb { background: #334155; }
+      html.dark ::-webkit-scrollbar-thumb:hover { background: #475569; }
+
+      .no-scrollbar::-webkit-scrollbar { display: none; }
+      .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
       
-      /* Custom Scrollbar Utility Class */
-      .custom-scrollbar::-webkit-scrollbar {
-        width: 6px;
-      }
+      .custom-scrollbar::-webkit-scrollbar { width: 6px; }
       .custom-scrollbar::-webkit-scrollbar-thumb {
         background-color: rgba(156, 163, 175, 0.5); 
         border-radius: 20px; 
@@ -138,11 +162,9 @@
         background-color: rgba(75, 85, 99, 0.5);
       }
 
-      /* Utilities */
       .pt-safe { padding-top: env(safe-area-inset-top); }
       .pb-safe { padding-bottom: env(safe-area-inset-bottom); }
       
-      /* Glass effect utility */
       .glass {
         background: rgba(255, 255, 255, 0.7);
         backdrop-filter: blur(12px);
@@ -159,6 +181,7 @@
     "react": "https://esm.sh/react@^19.2.3",
     "lucide-react": "https://esm.sh/lucide-react@^0.562.0",
     "react-dom/": "https://esm.sh/react-dom@^19.2.3/",
+    "react-dom/client": "https://esm.sh/react-dom@^19.2.3/client",
     "date-fns": "https://esm.sh/date-fns@^4.1.0",
     "recharts": "https://esm.sh/recharts@^3.6.0?deps=react@19.2.3,react-dom@19.2.3",
     "@google/genai": "https://esm.sh/@google/genai@^1.34.0",
@@ -177,7 +200,22 @@
 </script>
 </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+        <!-- Initial Loader: Shown instantly while JS downloads -->
+        <div id="initial-loader">
+            <div class="loader-spinner"></div>
+            <div class="loader-text">Tracker</div>
+        </div>
+        <script>
+            // Apply Dark Mode to loader immediately if preference exists
+            try {
+                const stored = localStorage.getItem('ticktick_clone_theme');
+                if (stored === '"dark"' || (!stored && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+                    document.documentElement.classList.add('dark');
+                }
+            } catch(e) {}
+        </script>
+    </div>
     <script type="module" src="./index.tsx"></script>
   </body>
 </html>
