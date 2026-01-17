@@ -6,6 +6,9 @@ export const STORAGE_KEYS = {
   FOCUS: 'ticktick_clone_focus_categories',
   FOCUS_SESSIONS: 'ticktick_clone_focus_sessions',
   TRANSACTIONS: 'ticktick_clone_transactions',
+  DEBTORS: 'ticktick_clone_debtors',
+  DEBTS: 'ticktick_clone_debts',
+  GOALS: 'ticktick_clone_goals',
   SETTINGS: 'ticktick_clone_settings',
   TOKEN: 'ticktick_clone_token',
   USER: 'ticktick_clone_user'

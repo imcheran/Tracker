@@ -13,7 +13,7 @@ import FinanceView from './components/FinanceView';
 import SettingsView from './components/SettingsView';
 import ProfileMenu from './components/ProfileMenu';
 import { MobileNavigation } from './components/MobileNavigation';
-import { Task, Priority, ViewType, Habit, FocusCategory, List, AppSettings, FocusSession, Transaction } from './types';
+import { Task, Priority, ViewType, Habit, FocusCategory, List, AppSettings, FocusSession, Transaction, Debt, Debtor, SavingsGoal } from './types';
 import { loadFromStorage, saveToStorage, STORAGE_KEYS } from './services/storageService';
 import { loginWithGoogle, logoutUser, subscribeToAuthChanges, saveUserDataToFirestore, subscribeToDataChanges, loadUserDataFromFirestore } from './services/firebaseService';
 import { createCalendarEvent, updateCalendarEvent, fetchCalendarEvents, deleteCalendarEvent } from './services/googleCalendarService';
@@ -86,6 +86,9 @@ const App: React.FC = () => {
   const [focusCategories, setFocusCategories] = useState<FocusCategory[]>(() => loadFromStorage(STORAGE_KEYS.FOCUS, []));
   const [focusSessions, setFocusSessions] = useState<FocusSession[]>(() => loadFromStorage(STORAGE_KEYS.FOCUS_SESSIONS, []));
   const [transactions, setTransactions] = useState<Transaction[]>(() => loadFromStorage(STORAGE_KEYS.TRANSACTIONS, []));
+  const [debtors, setDebtors] = useState<Debtor[]>(() => loadFromStorage(STORAGE_KEYS.DEBTORS, []));
+  const [debts, setDebts] = useState<Debt[]>(() => loadFromStorage(STORAGE_KEYS.DEBTS, []));
+  const [goals, setGoals] = useState<SavingsGoal[]>(() => loadFromStorage(STORAGE_KEYS.GOALS, []));
 
   const [isOnline, setIsOnline] = useState(navigator.onLine);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
@@ -194,6 +197,9 @@ const App: React.FC = () => {
       saveToStorage(STORAGE_KEYS.FOCUS, focusCategories);
       saveToStorage(STORAGE_KEYS.FOCUS_SESSIONS, focusSessions);
       saveToStorage(STORAGE_KEYS.TRANSACTIONS, transactions);
+      saveToStorage(STORAGE_KEYS.DEBTORS, debtors);
+      saveToStorage(STORAGE_KEYS.DEBTS, debts);
+      saveToStorage(STORAGE_KEYS.GOALS, goals);
       saveToStorage(STORAGE_KEYS.SETTINGS, settings);
       saveToStorage('ticktick_clone_theme', theme);
 
@@ -208,13 +214,16 @@ const App: React.FC = () => {
                   focusCategories,
                   focusSessions: JSON.parse(JSON.stringify(focusSessions)),
                   transactions,
+                  debtors,
+                  debts,
+                  goals,
                   settings,
                   updatedAt: new Date().toISOString()
               });
               setLastSynced(new Date());
           }, 2000);
       }
-  }, [tasks, lists, habits, focusCategories, focusSessions, transactions, settings, user, theme, isAuthReady]);
+  }, [tasks, lists, habits, focusCategories, focusSessions, transactions, debtors, debts, goals, settings, user, theme, isAuthReady]);
 
   const processIncomingData = (data: any) => {
       if (!data) return;
@@ -224,6 +233,9 @@ const App: React.FC = () => {
       if (data.focusCategories) setFocusCategories(data.focusCategories);
       if (data.focusSessions) setFocusSessions(data.focusSessions);
       if (data.transactions) setTransactions(data.transactions);
+      if (data.debtors) setDebtors(data.debtors);
+      if (data.debts) setDebts(data.debts);
+      if (data.goals) setGoals(data.goals);
       if (data.settings) setSettings(data.settings);
   };
 
@@ -430,8 +442,24 @@ const App: React.FC = () => {
                 <FinanceView 
                     transactions={transactions}
                     onAddTransaction={(t) => setTransactions([t, ...transactions])}
+                    onUpdateTransaction={(updated) => setTransactions(transactions.map(t => t.id === updated.id ? updated : t))}
                     onDeleteTransaction={(id) => setTransactions(transactions.filter(t => t.id !== id))}
                     onMenuClick={() => setIsSidebarOpen(true)}
+                    debtors={debtors}
+                    debts={debts}
+                    onAddDebtor={(d) => setDebtors([...debtors, d])}
+                    onDeleteDebtor={(id) => {
+                        setDebtors(debtors.filter(d => d.id !== id));
+                        setDebts(debts.filter(d => d.debtorId !== id)); // Cascade delete
+                    }}
+                    onUpdateDebtor={(d) => setDebtors(debtors.map(existing => existing.id === d.id ? d : existing))}
+                    onAddDebt={(d) => setDebts([...debts, d])}
+                    onUpdateDebt={(d) => setDebts(debts.map(existing => existing.id === d.id ? d : existing))}
+                    onDeleteDebt={(id) => setDebts(debts.filter(d => d.id !== id))}
+                    goals={goals}
+                    onAddGoal={(g) => setGoals([...goals, g])}
+                    onUpdateGoal={(g) => setGoals(goals.map(existing => existing.id === g.id ? g : existing))}
+                    onDeleteGoal={(id) => setGoals(goals.filter(g => g.id !== id))}
                 />
             ) : (
                 <TaskView 

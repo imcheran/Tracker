@@ -139,9 +139,9 @@ export interface Transaction {
   merchant: string;
   date: string; // YYYY-MM-DD
   time?: string; // HH:MM
-  payment_method: 'UPI' | 'Card' | 'ATM' | 'NEFT' | 'IMPS' | 'RTGS' | 'Other';
+  payment_method: string;
   bank?: string;
-  category: 'Food' | 'Transport' | 'Shopping' | 'Health' | 'Entertainment' | 'Bills' | 'Transfer' | 'Income' | 'Other';
+  category: string;
   transaction_type?: string;
   exclude_from_budget?: boolean;
   account_balance?: number;
@@ -150,6 +150,36 @@ export interface Transaction {
   account_last_4?: string;
   notes?: string;
   raw_sms: string;
+  createdAt: Date;
+}
+
+export interface Debtor {
+  id: string;
+  name: string;
+  type: string; // 'Person', 'Credit Card', 'Loan', etc.
+  icon?: string;
+  color?: string;
+  createdAt: Date;
+}
+
+export interface Debt {
+  id: string;
+  debtorId: string;
+  amount: number;
+  description: string;
+  date: string; // YYYY-MM-DD
+  type: 'Borrow' | 'Lend';
+  createdAt: Date;
+}
+
+export interface SavingsGoal {
+  id: string;
+  name: string;
+  targetAmount: number;
+  currentAmount: number;
+  color: string;
+  icon: string;
+  deadline?: string; // YYYY-MM-DD
   createdAt: Date;
 }
 
