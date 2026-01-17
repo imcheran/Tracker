@@ -276,6 +276,14 @@ const App: React.FC = () => {
       }
   };
 
+  const handleSync = () => {
+      if (accessToken) {
+          syncWithGoogleCalendar(accessToken);
+      } else {
+          handleLogin();
+      }
+  };
+
   const handleAddTask = async (newTask: Task) => {
       // 1. Add locally
       setTasks(prev => [newTask, ...prev]);
@@ -347,6 +355,7 @@ const App: React.FC = () => {
                     onUpdateTask={handleUpdateTask}
                     onMenuClick={() => setIsSidebarOpen(true)}
                     onConnectGCal={handleLogin}
+                    onSync={handleSync}
                     onTokenExpired={() => setAccessToken(null)}
                     isSyncing={isSyncingCalendar}
                     user={user}

@@ -1,7 +1,7 @@
 
 import React, { useState } from 'react';
 import { Task, Priority, List } from '../types';
-import { Plus, Menu, Flag } from 'lucide-react';
+import { Plus, Menu, Flag, Circle } from 'lucide-react';
 import { isSameDay, isAfter, isBefore, addDays, startOfDay } from 'date-fns';
 import TaskInputSheet from './TaskInputSheet';
 
@@ -118,9 +118,12 @@ const MatrixView: React.FC<MatrixViewProps> = ({ tasks, lists, onMenuClick, onUp
                     className="bg-white p-3 rounded-lg shadow-sm border border-slate-100 hover:shadow-md transition-shadow cursor-grab active:cursor-grabbing group"
                   >
                       <div className="flex items-start gap-2">
-                          <div className={`mt-0.5 ${getPriorityColor(task.priority)}`}>
-                              <Flag size={14} fill={task.priority !== Priority.None ? "currentColor" : "none"} />
-                          </div>
+                          <button 
+                              onClick={(e) => { e.stopPropagation(); if(onUpdateTask) onUpdateTask({...task, isCompleted: !task.isCompleted}); }}
+                              className={`mt-0.5 shrink-0 ${getPriorityColor(task.priority)}`}
+                          >
+                              <Circle size={16} />
+                          </button>
                           <div className="flex-1 min-w-0">
                               <div className="text-sm font-medium text-slate-800 line-clamp-2 leading-tight">{task.title}</div>
                               {task.dueDate && (

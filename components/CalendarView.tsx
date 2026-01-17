@@ -37,6 +37,7 @@ interface CalendarViewProps {
   onUpdateTask: (task: Task) => void;
   onMenuClick: () => void;
   onConnectGCal: () => void;
+  onSync: () => void; // New prop for syncing
   onTokenExpired: () => void;
   isSyncing?: boolean;
   user?: any;
@@ -52,6 +53,7 @@ const CalendarView: React.FC<CalendarViewProps> = ({
   onUpdateTask,
   onMenuClick,
   onConnectGCal,
+  onSync,
   isSyncing,
   user
 }) => {
@@ -102,7 +104,8 @@ const CalendarView: React.FC<CalendarViewProps> = ({
   };
 
   const getTasksForDay = (date: Date) => {
-      return tasks.filter(t => t.dueDate && isSameDay(new Date(t.dueDate), date) && !t.isDeleted);
+      // Filter out deleted AND completed tasks to ensure they are removed from view
+      return tasks.filter(t => t.dueDate && isSameDay(new Date(t.dueDate), date) && !t.isDeleted && !t.isCompleted);
   };
 
   const selectedDayTasks = getTasksForDay(selectedDate);
@@ -137,12 +140,12 @@ const CalendarView: React.FC<CalendarViewProps> = ({
              
              {user ? (
                  <button 
-                    onClick={onConnectGCal} 
+                    onClick={() => accessToken ? onSync() : onConnectGCal()} 
                     disabled={isSyncing}
                     className="text-xs flex items-center gap-1 bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 px-3 py-1.5 rounded-lg font-bold hover:bg-blue-100 dark:hover:bg-blue-900/50 transition-colors disabled:opacity-50"
                  >
                      {isSyncing ? <Loader2 size={12} className="animate-spin" /> : <RefreshCw size={12}/>} 
-                     Sync
+                     {accessToken ? 'Sync' : 'Connect'}
                  </button>
              ) : (
                 <button onClick={onConnectGCal} className="text-xs flex items-center gap-1 bg-slate-100 dark:bg-slate-800 text-slate-600 px-3 py-1.5 rounded-lg font-bold hover:bg-slate-200 transition-colors">
@@ -198,9 +201,7 @@ const CalendarView: React.FC<CalendarViewProps> = ({
                                         text-[8px] px-1 rounded-sm truncate leading-tight
                                         ${isEvent 
                                             ? 'bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-300 border-l-2 border-purple-500' 
-                                            : t.isCompleted 
-                                                ? 'text-slate-400 dark:text-slate-500 line-through bg-slate-100 dark:bg-slate-800' 
-                                                : 'text-slate-700 dark:text-slate-300 bg-blue-50/50 dark:bg-blue-900/30 border-l-2 border-blue-400 dark:border-blue-500'
+                                            : 'text-slate-700 dark:text-slate-300 bg-blue-50/50 dark:bg-blue-900/30 border-l-2 border-blue-400 dark:border-blue-500'
                                         } pl-1
                                     `}
                                   >
@@ -286,10 +287,10 @@ const CalendarView: React.FC<CalendarViewProps> = ({
                                   onClick={(e) => { e.stopPropagation(); onToggleTask(task.id); }}
                                   className={`mt-0.5 ${getPriorityColor(task.priority)}`}
                               >
-                                  {task.isCompleted ? <CheckCircle2 size={16} className="text-slate-300 dark:text-slate-600" /> : <Circle size={16} />}
+                                  <Circle size={16} />
                               </button>
                               <div className="flex-1 min-w-0">
-                                  <div className={`text-xs font-medium ${task.isCompleted ? 'text-slate-400 dark:text-slate-500 line-through' : 'text-slate-800 dark:text-slate-200'}`}>
+                                  <div className="text-xs font-medium text-slate-800 dark:text-slate-200">
                                       {task.title}
                                   </div>
                                   <div className="flex items-center gap-2 mt-1">
