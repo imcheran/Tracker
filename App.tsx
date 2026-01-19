@@ -451,16 +451,22 @@ const App: React.FC = () => {
                     categories={focusCategories}
                     onAddCategory={(cat) => setFocusCategories([...focusCategories, cat])}
                     activeTask={tasks.find(t => t.id === focusTaskId)}
-                    onFocusComplete={(duration, taskId, categoryId) => {
-                        setFocusSessions(prev => [...prev, { id: Date.now().toString(), duration, timestamp: new Date(), taskId, categoryId }]);
-                        // Save stats to user profile? (Already handled by App useEffect)
+                    onFocusComplete={(session) => {
+                        setFocusSessions(prev => [...prev, session]);
+                        // Update stats in settings for simple persistence logic if needed
                         const settingsUpdate = { ...settings };
                         if (!settingsUpdate.stats) settingsUpdate.stats = {};
-                        settingsUpdate.stats.totalFocusMinutes = (settingsUpdate.stats.totalFocusMinutes || 0) + duration;
+                        settingsUpdate.stats.totalFocusMinutes = (settingsUpdate.stats.totalFocusMinutes || 0) + session.duration;
                         setSettings(settingsUpdate);
                     }}
                     onMenuClick={() => setIsSidebarOpen(true)}
                     focusSessions={focusSessions}
+                    unlockedTrees={settings.focus?.unlockedTrees}
+                    onUnlockTree={(treeId) => {
+                        const newUnlocked = [...(settings.focus?.unlockedTrees || ['sprout', 'pine']), treeId];
+                        const newFocusSettings = { ...settings.focus, unlockedTrees: newUnlocked };
+                        setSettings({ ...settings, focus: newFocusSettings });
+                    }}
                 />
             ) : currentView === ViewType.Tags ? (
                 <TagsView 

@@ -129,6 +129,9 @@ export interface FocusSession {
   taskId?: string;
   taskTitle?: string;
   categoryId?: string;
+  status?: 'completed' | 'failed' | 'interrupted';
+  treeId?: string;
+  coinsEarned?: number;
 }
 
 export interface Transaction {
@@ -192,5 +195,9 @@ export interface AppSettings {
       totalFocusMinutes?: number;
       level?: number;
       completedTaskCount?: number;
+  };
+  focus?: {
+      unlockedTrees?: string[];
+      totalCoins?: number; // Cache calculated coins if needed, but we can compute from sessions + unlocks
   }
 }
