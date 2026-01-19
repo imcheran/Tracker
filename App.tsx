@@ -264,6 +264,20 @@ const App: React.FC = () => {
   const syncWithGoogleCalendar = async (token: string) => {
       setIsSyncingCalendar(true);
       try {
+          // 1. Push local non-synced tasks to Google
+          const tasksToUpload = tasks.filter(t => !t.isNote && !t.externalId && !t.isDeleted);
+          const uploadedMap = new Map<string, string>(); // localId -> externalId
+
+          for (const task of tasksToUpload) {
+              try {
+                  const gcalEvent = await createCalendarEvent(token, task);
+                  uploadedMap.set(task.id, gcalEvent.id);
+              } catch (e) {
+                  console.error("Sync push failed", e);
+              }
+          }
+
+          // 2. Fetch remote events
           const now = new Date();
           const start = new Date(now.getFullYear(), now.getMonth() - 1, 1);
           const end = new Date(now.getFullYear(), now.getMonth() + 3, 0); // Fetch 3 months ahead
@@ -271,10 +285,19 @@ const App: React.FC = () => {
           const events = await fetchCalendarEvents(token, start, end);
           
           setTasks(prev => {
-              const existingIds = new Set(prev.map(t => t.externalId).filter(Boolean));
+              // Apply uploads mapping first
+              const nextTasks = prev.map(t => {
+                  if (uploadedMap.has(t.id)) {
+                      return { ...t, externalId: uploadedMap.get(t.id) };
+                  }
+                  return t;
+              });
+
+              // Merge remote events
+              const existingIds = new Set(nextTasks.map(t => t.externalId).filter(Boolean));
               const newTasks = events.filter(e => !existingIds.has(e.externalId));
-              // Merge updates for existing events could be done here too
-              return [...prev, ...newTasks];
+              
+              return [...nextTasks, ...newTasks];
           });
           setLastSynced(new Date());
       } catch (error: any) {
@@ -316,9 +339,18 @@ const App: React.FC = () => {
   const handleUpdateTask = async (updatedTask: Task) => {
       setTasks(prev => prev.map(t => t.id === updatedTask.id ? updatedTask : t));
       
-      if (accessToken && updatedTask.externalId) {
-          // Debounce this in a real app, or fire and forget
-          updateCalendarEvent(accessToken, updatedTask).catch(console.error);
+      if (accessToken && !updatedTask.isNote) {
+          if (updatedTask.externalId) {
+              updateCalendarEvent(accessToken, updatedTask).catch(console.error);
+          } else {
+              // If it lacks externalId but should be on calendar, try creating it
+              try {
+                  const gcalEvent = await createCalendarEvent(accessToken, updatedTask);
+                  setTasks(prev => prev.map(t => t.id === updatedTask.id ? { ...t, externalId: gcalEvent.id } : t));
+              } catch (e) {
+                  console.error("Failed to push update to GCal", e);
+              }
+          }
       }
   };
 
