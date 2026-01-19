@@ -461,7 +461,7 @@ const App: React.FC = () => {
                     }}
                     onMenuClick={() => setIsSidebarOpen(true)}
                     focusSessions={focusSessions}
-                    unlockedTrees={settings.focus?.unlockedTrees}
+                    unlockedTrees={settings.focus?.unlockedTrees || ['sprout', 'pine']}
                     onUnlockTree={(treeId) => {
                         const newUnlocked = [...(settings.focus?.unlockedTrees || ['sprout', 'pine']), treeId];
                         const newFocusSettings = { ...settings.focus, unlockedTrees: newUnlocked };
