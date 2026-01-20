@@ -3,7 +3,7 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { 
   Play, Pause, RotateCcw, Menu, TrendingUp, Clock, 
   Target, Volume2, CloudRain, Wind, Waves, Trees, Flame, 
-  Sprout, Flower2, TreePine, TreeDeciduous, PalmTree, Umbrella, Ghost, Lock, Store, LayoutGrid, CheckCircle2, AlertTriangle, Coffee, Leaf
+  Sprout, Flower2, TreePine, TreeDeciduous, Umbrella, Ghost, Lock, Store, LayoutGrid, CheckCircle2, AlertTriangle, Coffee, Leaf
 } from 'lucide-react';
 import { FocusCategory, Task, FocusSession } from '../types';
 import { getProductivityTips } from '../services/geminiService';
@@ -26,7 +26,7 @@ const TREES = [
   { id: 'sprout', name: 'Sprout', price: 0, icon: Sprout, color: '#4ade80' },
   { id: 'pine', name: 'Pine', price: 0, icon: TreePine, color: '#059669' },
   { id: 'deciduous', name: 'Oak', price: 200, icon: TreeDeciduous, color: '#16a34a' },
-  { id: 'palm', name: 'Palm', price: 400, icon: PalmTree, color: '#0d9488' },
+  { id: 'palm', name: 'Jungle', price: 400, icon: Trees, color: '#0d9488' }, // Replaced PalmTree with Trees
   { id: 'flower', name: 'Flower', price: 600, icon: Flower2, color: '#db2777' },
   { id: 'willow', name: 'Willow', price: 800, icon: Umbrella, color: '#0891b2' },
   { id: 'money', name: 'Money Tree', price: 1000, icon: Leaf, color: '#eab308' },
