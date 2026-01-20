@@ -124,7 +124,7 @@ export const readRecentSms = async (limit: number = 200): Promise<SmsMessage[]> 
   });
 };
 
-// --- Parsing Logic (Based on ExpensesRepository.kt) ---
+// --- Parsing Logic (Ported from ExpensesRepository.kt) ---
 
 const BANK_SENDER_IDS = [
     "QNB", "QIB", "CBQ", "Doha Bank", "HDFC", "ICICI", "SBI", "AXIS", "KOTAK", "PAYTM",
@@ -148,7 +148,7 @@ const PATTERNS = {
     debit: /(debited|spent|withdrawn|paid|sent|purchase|transferred\s+to|txn\s+of)/i,
     // Credit indicators
     credit: /(credited|received|deposited|refund|added|returned)/i,
-    // Merchant patterns
+    // Merchant patterns - look for "at/to/via [Merchant]"
     merchantAt: /(?:at|@)\s+([A-Za-z0-9\s&-\.]+?)(?:\s+(?:on|from|date|for)|\.|$)/i,
     merchantTo: /(?:to|paid)\s+([A-Za-z0-9\s&-\.]+?)(?:\s+(?:on|from|date)|\.|$)/i,
     merchantVia: /(?:via|through)\s+([A-Za-z0-9\s&-\.]+?)(?:\s+(?:on|from|date)|\.|$)/i,
@@ -159,8 +159,6 @@ const PATTERNS = {
     modeCard: /(?:credit|debit)?\s?card/i,
     modeAtm: /atm/i,
     modeNetbanking: /(?:net\s?banking|imps|neft|rtgs)/i,
-    // Specific TMB Regex based on PDF analysis
-    tmbSpecific: /Your\s+A\/c\s+No\.([xX]*\d{4})\s+is\s+(credited|debited)\s+with\s+(?:Rs\.?|INR)\s*([\d,]+\.?\d*)/i
 };
 
 // Helper: check if string contains any of the keywords
@@ -171,7 +169,7 @@ const containsAny = (str: string, keywords: string[]): boolean => {
 const isBankSms = (sender: string): boolean => {
     const senderUpper = sender.toUpperCase();
     return BANK_SENDER_IDS.some(id => senderUpper.includes(id)) ||
-           /^[A-Z]{2}-?[A-Z0-9]{6}$/.test(senderUpper); // Matches standard Indian bank sender format
+           /^[A-Z]{2}-?[A-Z0-9]{6}$/.test(senderUpper); // Matches standard Indian bank sender format (e.g. JM-ICICIB)
 };
 
 const categorizeMerchant = (merchant: string): Transaction['category'] => {
@@ -183,7 +181,7 @@ const categorizeMerchant = (merchant: string): Transaction['category'] => {
     
     if (containsAny(lower, ["amazon", "flipkart", "myntra", "retail", "mart", "shop", "store", "lulu", "carrefour", "mall", "fashion", "clothing", "apparel", "nike", "adidas", "zara", "h&m", "trends", "pantaloons"])) return 'Shopping';
     
-    if (containsAny(lower, ["grocery", "supermarket", "market", "fresh", "basket", "bigbasket", "blinkit", "zepto", "instamart"])) return 'Shopping'; // Mapped to shopping or create new
+    if (containsAny(lower, ["grocery", "supermarket", "market", "fresh", "basket", "bigbasket", "blinkit", "zepto", "instamart"])) return 'Shopping'; // or Grocery
     
     if (containsAny(lower, ["netflix", "spotify", "movie", "cinema", "prime", "youtube", "hotstar", "bookmyshow", "pvr", "inox", "entertainment", "game", "playstation", "steam"])) return 'Entertainment';
     
@@ -191,7 +189,7 @@ const categorizeMerchant = (merchant: string): Transaction['category'] => {
     
     if (containsAny(lower, ["bill", "electricity", "recharge", "broadband", "wifi", "jio", "airtel", "vi", "vodafone", "bsnl", "ooredoo", "power", "water", "gas", "bescom", "insurance", "lic"])) return 'Utilities';
     
-    if (containsAny(lower, ["salary", "interest", "dividend", "cash deposit", "neft in"])) return 'Other'; // Income category usually
+    if (containsAny(lower, ["salary", "interest", "dividend", "cash deposit", "neft in"])) return 'Other'; // Income typically
     
     if (containsAny(lower, ["transfer", "sent to", "upi"])) return 'Other';
     
@@ -211,7 +209,7 @@ const cleanMerchantName = (raw: string): string => {
     // Truncate
     if (cleaned.length > 20) cleaned = cleaned.substring(0, 20).trim() + "...";
     
-    return cleaned || "Unknown";
+    return cleaned || "Unknown Merchant";
 };
 
 const cleanSenderId = (sender: string): string => {
@@ -225,15 +223,16 @@ export const parseBankingSms = (message: SmsMessage): Partial<Transaction> | nul
     const body = message.body;
     const sender = message.address;
 
-    // 1. Filter
+    // 1. Filter: Must look like a bank transaction
     const isBank = isBankSms(sender);
     const hasKeyword = containsAny(body, KEYWORDS);
     const hasIgnore = containsAny(body, IGNORE_WORDS);
 
     if (hasIgnore) return null;
+    // Stricter check: If not a known bank sender, must have strong transaction keywords
     if (!isBank && !hasKeyword) return null;
 
-    // 2. Extract Amount
+    // 2. Extract Amount (Crucial)
     const amountMatch = body.match(PATTERNS.amount);
     if (!amountMatch) return null;
     
@@ -243,19 +242,12 @@ export const parseBankingSms = (message: SmsMessage): Partial<Transaction> | nul
     // 3. Extract Type
     const isCredit = PATTERNS.credit.test(body);
     const isDebit = PATTERNS.debit.test(body);
-    // TMB specific check
-    const tmbMatch = body.match(PATTERNS.tmbSpecific);
-    let type: 'credit' | 'debit' = 'debit';
-
-    if (tmbMatch) {
-        type = tmbMatch[2].toLowerCase() === 'credited' ? 'credit' : 'debit';
-    } else {
-        type = (isCredit && !isDebit) ? 'credit' : 'debit';
-    }
+    const type: 'credit' | 'debit' = (isCredit && !isDebit) ? 'credit' : 'debit';
 
     // 4. Extract Merchant
     let merchant = "Unknown";
     
+    // Strategy: Look for "at/to merchant", then UPI ID, then Sender Name
     const merchantMatch = body.match(PATTERNS.merchantAt) 
                        || body.match(PATTERNS.merchantTo)
                        || body.match(PATTERNS.merchantVia);
@@ -267,6 +259,7 @@ export const parseBankingSms = (message: SmsMessage): Partial<Transaction> | nul
         if (upiMatch) {
             merchant = upiMatch[1];
         } else {
+            // Fallback to Bank Name from sender if vague
             merchant = cleanSenderId(sender);
         }
     }

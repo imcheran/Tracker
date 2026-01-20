@@ -1,3 +1,4 @@
+
 import React, { useState, useEffect, useRef } from 'react';
 import Sidebar from './components/Sidebar';
 import TaskView from './components/TaskView';
@@ -64,20 +65,23 @@ const App: React.FC = () => {
   // --- Data States ---
   const [settings, setSettings] = useState<AppSettings>(() => {
       const saved = loadFromStorage<AppSettings>(STORAGE_KEYS.SETTINGS, {});
-      // Default features if not set
-      if (!saved.features) {
-          saved.features = {
-              matrix: true,
-              kanban: true,
-              calendar: true,
-              habits: true,
-              focus: true,
-              notes: true,
-              finance: true
-          };
-      }
-      return saved;
+      
+      const defaultFeatures = {
+          matrix: true,
+          kanban: true,
+          calendar: true,
+          habits: true,
+          focus: true,
+          notes: true,
+          finance: true
+      };
+
+      // Ensure features object is fully populated with defaults if keys are missing
+      const mergedFeatures = { ...defaultFeatures, ...(saved.features || {}) };
+      
+      return { ...saved, features: mergedFeatures };
   });
+
   const [lists, setLists] = useState<List[]>(() => {
       const loaded = loadFromStorage(STORAGE_KEYS.LISTS, []);
       return Array.isArray(loaded) ? loaded : [
@@ -285,7 +289,12 @@ const App: React.FC = () => {
       if (data.debtors) setDebtors(data.debtors);
       if (data.debts) setDebts(data.debts);
       if (data.goals) setGoals(data.goals);
-      if (data.settings) setSettings(data.settings);
+      if (data.settings) {
+          // Merge remote settings with defaults to ensure safety
+          const defaultFeatures = { matrix: true, kanban: true, calendar: true, habits: true, focus: true, notes: true, finance: true };
+          const mergedFeatures = { ...defaultFeatures, ...(data.settings.features || {}) };
+          setSettings({ ...data.settings, features: mergedFeatures });
+      }
   };
 
   const handleLogin = async () => {
@@ -419,7 +428,11 @@ const App: React.FC = () => {
   const selectedTask = tasks.find(t => t.id === selectedTaskId);
 
   // Compute enabled features for Sidebar
-  const enabledFeatures = Object.keys(settings.features || {}).filter(k => settings.features?.[k as keyof typeof settings.features]) || ['tasks', 'calendar', 'matrix', 'kanban', 'habits', 'focus', 'notes', 'finance'];
+  // Always include 'tasks' as it is the core module
+  const enabledFeatures = [
+      'tasks', 
+      ...Object.keys(settings.features || {}).filter(k => settings.features?.[k as keyof typeof settings.features])
+  ];
 
   return (
     <div className="flex h-screen w-full bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-sans overflow-hidden">
