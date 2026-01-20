@@ -3,7 +3,7 @@ import React from 'react';
 import { 
   ArrowLeft, Moon, Sun, Monitor, Bell, Globe, 
   ChevronRight, Check, MoveDown, LayoutList, Share2, Sparkles, CheckCircle2,
-  Cloud, LogOut, LogIn
+  Cloud, LogOut, LogIn, LayoutGrid, KanbanSquare, Calendar, Target, Clock, Notebook, Wallet
 } from 'lucide-react';
 import { AppSettings } from '../types';
 
@@ -58,6 +58,16 @@ const SettingsView: React.FC<SettingsViewProps> = ({
       </button>
   );
 
+  const updateFeature = (feature: string, enabled: boolean) => {
+      onUpdateSettings({
+          ...settings,
+          features: {
+              ...settings.features,
+              [feature]: enabled
+          }
+      });
+  };
+
   return (
     <div className="fixed inset-0 z-[100] bg-white dark:bg-slate-900 flex flex-col animate-in slide-in-from-bottom duration-300">
         {/* Header */}
@@ -96,6 +106,53 @@ const SettingsView: React.FC<SettingsViewProps> = ({
                             )}
                         </button>
                     }
+                />
+
+                <div className="h-px bg-slate-100 dark:bg-slate-800 mx-6 my-2" />
+
+                {/* Modules/Features Section */}
+                <SectionHeader>Modules</SectionHeader>
+                <SettingRow 
+                    icon={LayoutGrid} 
+                    label="Eisenhower Matrix" 
+                    description="Prioritize tasks by urgency and importance"
+                    value={<Switch checked={settings.features?.matrix ?? true} onChange={(v) => updateFeature('matrix', v)} />} 
+                />
+                <SettingRow 
+                    icon={KanbanSquare} 
+                    label="Kanban Board" 
+                    description="Visualize workflow with columns"
+                    value={<Switch checked={settings.features?.kanban ?? true} onChange={(v) => updateFeature('kanban', v)} />} 
+                />
+                <SettingRow 
+                    icon={Calendar} 
+                    label="Calendar" 
+                    description="Schedule tasks and events"
+                    value={<Switch checked={settings.features?.calendar ?? true} onChange={(v) => updateFeature('calendar', v)} />} 
+                />
+                <SettingRow 
+                    icon={Target} 
+                    label="Habits" 
+                    description="Track daily routines and streaks"
+                    value={<Switch checked={settings.features?.habits ?? true} onChange={(v) => updateFeature('habits', v)} />} 
+                />
+                <SettingRow 
+                    icon={Clock} 
+                    label="Focus Timer" 
+                    description="Pomodoro timer and forest planting"
+                    value={<Switch checked={settings.features?.focus ?? true} onChange={(v) => updateFeature('focus', v)} />} 
+                />
+                <SettingRow 
+                    icon={Notebook} 
+                    label="Notes" 
+                    description="Capture ideas and lists"
+                    value={<Switch checked={settings.features?.notes ?? true} onChange={(v) => updateFeature('notes', v)} />} 
+                />
+                <SettingRow 
+                    icon={Wallet} 
+                    label="Finance" 
+                    description="Expense tracking and budgeting"
+                    value={<Switch checked={settings.features?.finance ?? true} onChange={(v) => updateFeature('finance', v)} />} 
                 />
 
                 <div className="h-px bg-slate-100 dark:bg-slate-800 mx-6 my-2" />

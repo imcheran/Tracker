@@ -67,6 +67,7 @@ const TaskInputSheet: React.FC<TaskInputSheetProps> = ({ isOpen, onClose, onAddT
   const [dueDate, setDueDate] = useState<Date | undefined>(undefined);
   const [isNote, setIsNote] = useState(false);
   const [noteColor, setNoteColor] = useState('#ffffff');
+  const [parentId, setParentId] = useState<string | undefined>(undefined);
   
   // Attachments & Drawing
   const [attachments, setAttachments] = useState<Task['attachments']>([]);
@@ -117,6 +118,7 @@ const TaskInputSheet: React.FC<TaskInputSheetProps> = ({ isOpen, onClose, onAddT
           if (config.color) setNoteColor(config.color);
           if (config.tags) setSelectedTags(config.tags);
           if (config.attachments) setAttachments(config.attachments);
+          if (config.parentId) setParentId(config.parentId);
           
           if (config.dueDate) {
               setDueDate(new Date(config.dueDate));
@@ -170,6 +172,7 @@ const TaskInputSheet: React.FC<TaskInputSheetProps> = ({ isOpen, onClose, onAddT
       setIsNote(false);
       setNoteColor('#ffffff');
       setAttachments([]);
+      setParentId(undefined);
       
       const now = new Date();
       now.setMinutes(0);
@@ -256,6 +259,7 @@ const TaskInputSheet: React.FC<TaskInputSheetProps> = ({ isOpen, onClose, onAddT
 
       const taskToSave: Task = {
           id: existingTask ? existingTask.id : Date.now().toString(),
+          parentId: parentId, // Use parentId if present
           title: parsedTitle || "Untitled",
           description: description.trim(),
           isCompleted: existingTask ? existingTask.isCompleted : false,
@@ -579,6 +583,11 @@ const TaskInputSheet: React.FC<TaskInputSheetProps> = ({ isOpen, onClose, onAddT
         
         {/* Input Area */}
         <div className="p-4 flex flex-col gap-3">
+          {parentId && (
+              <div className="text-xs font-bold text-blue-500 flex items-center gap-1">
+                  <span className="bg-blue-50 dark:bg-blue-900/30 px-2 py-0.5 rounded">Subtask Mode</span>
+              </div>
+          )}
           <div className="flex gap-3">
              <button className="mt-1 flex-shrink-0 text-slate-300 dark:text-slate-600">
                  <Flag size={20} className={priority !== Priority.None ? 'text-blue-500' : ''} fill={priority !== Priority.None ? "currentColor" : "none"} />
@@ -588,7 +597,7 @@ const TaskInputSheet: React.FC<TaskInputSheetProps> = ({ isOpen, onClose, onAddT
                      ref={titleInputRef}
                      value={title}
                      onChange={(e) => setTitle(e.target.value)}
-                     placeholder={isNote ? "Title" : "What would you like to do?"}
+                     placeholder={isNote ? "Title" : (parentId ? "Subtask title" : "What would you like to do?")}
                      className="w-full text-lg font-medium outline-none placeholder:text-slate-400 bg-transparent text-slate-900 dark:text-white"
                      onKeyDown={(e) => {
                          if (e.key === 'Enter') handleAddTaskFn();

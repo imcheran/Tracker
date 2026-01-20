@@ -44,6 +44,7 @@ export interface TaskLocation {
 
 export interface Task {
   id: string;
+  parentId?: string; // New: Links this task to a parent task
   title: string;
   description?: string;
   isCompleted: boolean;
@@ -189,6 +190,15 @@ export interface SavingsGoal {
 export interface AppSettings {
   security?: {
       pin?: string;
+  };
+  features?: {
+      matrix?: boolean;
+      kanban?: boolean;
+      calendar?: boolean;
+      habits?: boolean;
+      focus?: boolean;
+      notes?: boolean;
+      finance?: boolean;
   };
   stats?: {
       karmaScore?: number;

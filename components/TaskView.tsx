@@ -5,7 +5,7 @@ import {
   CheckCircle2, Plus, Inbox, Search, Layers, Archive, Sun, CalendarDays, Trash2, Menu,
   MoreVertical, Check, X, Notebook, Pin, Image as ImageIcon, ChevronDown,
   Palette, Clock, ListTodo, Hash, Lock, PenTool, Mic, Type, MousePointer2, Sparkles, Loader2, Users, LayoutGrid, List as ListIcon,
-  Calendar, FolderInput, ArrowRight, Eye, EyeOff, Circle, Grid, LayoutList, CheckSquare
+  Calendar, FolderInput, ArrowRight, Eye, EyeOff, Circle, Grid, LayoutList, CheckSquare, Brush
 } from 'lucide-react';
 import { format, isSameDay, addDays, isBefore, isPast, isToday, isTomorrow } from 'date-fns';
 import TaskInputSheet from './TaskInputSheet';
@@ -215,8 +215,8 @@ const NoteItem: React.FC<NoteItemProps> = ({ note, onClick, onLongPress, isSelec
             onMouseUp={handleTouchEnd}
             className={`
                 break-inside-avoid mb-3 rounded-xl overflow-hidden cursor-pointer flex flex-col group relative transition-all duration-200
-                ${isSelected ? 'ring-4 ring-blue-500/50 shadow-lg transform scale-[0.98]' : 'hover:shadow-md'}
-                ${!hasCustomBg ? 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm' : 'border border-transparent'}
+                ${isSelected ? 'ring-4 ring-slate-800/20 dark:ring-white/20' : ''}
+                ${!hasCustomBg ? 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800' : 'border border-black/5'}
             `}
             style={{ 
                 backgroundColor: note.color !== '#ffffff' ? note.color : undefined 
@@ -224,8 +224,8 @@ const NoteItem: React.FC<NoteItemProps> = ({ note, onClick, onLongPress, isSelec
         >
             {/* Selection Checkmark */}
             {isSelected && (
-                <div className="absolute top-2 left-2 z-30 bg-blue-500 text-white rounded-full p-1 animate-scale-in">
-                    <Check size={14} strokeWidth={3} />
+                <div className="absolute top-2 left-2 z-30 bg-slate-900 dark:bg-white text-white dark:text-slate-900 rounded-full p-1 animate-scale-in">
+                    <Check size={12} strokeWidth={3} />
                 </div>
             )}
 
@@ -271,13 +271,13 @@ const NoteItem: React.FC<NoteItemProps> = ({ note, onClick, onLongPress, isSelec
                 {(note.tags.length > 0 || note.isPinned) && (
                     <div className="flex flex-wrap gap-1.5 mt-2">
                         {note.tags.map(tag => (
-                            <span key={tag} className="px-2 py-0.5 bg-black/5 dark:bg-white/10 rounded-full text-[10px] font-bold text-slate-600 dark:text-slate-300">
+                            <span key={tag} className="px-2 py-0.5 bg-black/5 dark:bg-white/10 rounded-md text-[10px] font-bold text-slate-600 dark:text-slate-300">
                                 {tag}
                             </span>
                         ))}
                         {note.isPinned && (
-                            <div className="absolute top-3 right-3 p-1 bg-white/50 dark:bg-black/20 rounded-full backdrop-blur-sm">
-                                <Pin size={12} fill="currentColor" className="text-slate-700 dark:text-slate-200" />
+                            <div className="absolute top-3 right-3 p-1.5 bg-black/5 dark:bg-white/10 rounded-full backdrop-blur-sm">
+                                <Pin size={10} fill="currentColor" className="text-slate-700 dark:text-slate-200" />
                             </div>
                         )}
                     </div>
@@ -323,9 +323,38 @@ const TaskView: React.FC<TaskViewProps> = ({
       }
   };
 
-  const handleQuickAction = (mode: 'text' | 'list' | 'voice' | 'image' | 'drawing') => {
-      setInputInitialMode(mode);
-      setShowInputSheet(true);
+  const createBlankNote = (mode: 'text' | 'list' | 'voice' | 'image' | 'drawing' = 'text') => {
+      // Create a temporary ID. The actual ID will be finalized when saving in DetailView if needed, 
+      // but usually we want to pass a fresh object to DetailView which calls onAddTask.
+      // However, `onSelectTask` expects an ID that exists in `tasks`? 
+      // If we want "Instant Open" feel, we can just open TaskDetailView with a "new" task object but no ID in list yet.
+      // But `onSelectTask` logic in App.tsx sets `selectedTaskId`. This implies the task must be in the list.
+      // SO: We create a blank task, add it, then select it.
+      
+      const newId = Date.now().toString();
+      const newTask: Task = {
+          id: newId,
+          title: '',
+          description: '',
+          isCompleted: false,
+          priority: Priority.None,
+          listId: 'notes', // Default for notes view
+          tags: [],
+          subtasks: [],
+          attachments: [],
+          isNote: true,
+          color: '#ffffff',
+          createdAt: new Date(),
+          updatedAt: new Date()
+      };
+      
+      // If mode is list, maybe add an empty subtask?
+      if (mode === 'list') {
+          // Logic handled in Detail View usually
+      }
+
+      onAddTask(newTask);
+      onSelectTask(newId);
   };
 
   const handleBulkUpdate = (updates: Partial<Task>) => {
@@ -412,8 +441,8 @@ const TaskView: React.FC<TaskViewProps> = ({
                     >
                         {isGridView ? <LayoutList size={20} /> : <Grid size={20} />}
                     </button>
-                    <div className="w-8 h-8 bg-blue-500 rounded-full flex items-center justify-center text-white text-xs font-bold ml-1">
-                        A
+                    <div className="w-8 h-8 bg-purple-600 rounded-full flex items-center justify-center text-white text-xs font-bold ml-1">
+                        C
                     </div>
                 </div>
             </div>
@@ -475,7 +504,7 @@ const TaskView: React.FC<TaskViewProps> = ({
                         {/* Pinned Notes Section */}
                         {pinnedNotes.length > 0 && (
                             <div className="space-y-2">
-                                <div className="text-xs font-bold text-slate-400 uppercase tracking-wider px-1">Pinned</div>
+                                <div className="text-xs font-bold text-slate-400 uppercase tracking-wider px-2">Pinned</div>
                                 <div className={`${isGridView ? 'columns-2 md:columns-3 lg:columns-4 gap-3 space-y-3' : 'flex flex-col space-y-3'}`}>
                                     {pinnedNotes.map(note => (
                                         <NoteItem 
@@ -493,7 +522,7 @@ const TaskView: React.FC<TaskViewProps> = ({
                         {/* Other Notes Section */}
                         {otherNotes.length > 0 && (
                             <div className="space-y-2">
-                                {pinnedNotes.length > 0 && <div className="text-xs font-bold text-slate-400 uppercase tracking-wider px-1">Others</div>}
+                                {pinnedNotes.length > 0 && <div className="text-xs font-bold text-slate-400 uppercase tracking-wider px-2">Others</div>}
                                 <div className={`${isGridView ? 'columns-2 md:columns-3 lg:columns-4 gap-3 space-y-3' : 'flex flex-col space-y-3'}`}>
                                     {otherNotes.map(note => (
                                         <NoteItem 
@@ -528,24 +557,32 @@ const TaskView: React.FC<TaskViewProps> = ({
             )}
         </div>
 
-        {/* Floating Add Button OR Bottom Action Bar */}
+        {/* Bottom Bar: Keep Style for Notes, FAB for Tasks */}
         {isNotesView ? (
-            <div className={`absolute bottom-0 left-0 right-0 p-4 bg-gradient-to-t from-slate-50 via-slate-50/90 to-transparent dark:from-slate-950 dark:via-slate-950/90 z-30 pb-safe pointer-events-none flex justify-center transition-transform duration-300 ${isSelectionMode ? 'translate-y-[100%]' : 'translate-y-0'}`}>
-                <div className="w-full max-w-2xl pointer-events-auto">
-                    <div className="bg-white dark:bg-slate-900 rounded-xl shadow-[0_4px_20px_rgba(0,0,0,0.08)] border border-slate-200 dark:border-slate-800 p-2 pl-4 flex items-center gap-2 cursor-pointer transition-transform active:scale-[0.99] hover:shadow-lg">
-                        <span 
-                            className="flex-1 text-slate-500 font-medium text-base h-10 flex items-center"
-                            onClick={() => handleQuickAction('text')}
-                        >
-                            Take a note...
-                        </span>
-                        <div className="flex items-center gap-1">
-                            <button onClick={() => handleQuickAction('list')} className="p-3 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full text-slate-500 transition-colors"><CheckSquare size={20}/></button>
-                            <button onClick={() => handleQuickAction('drawing')} className="p-3 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full text-slate-500 transition-colors"><PenTool size={20}/></button>
-                            <button onClick={() => handleQuickAction('voice')} className="p-3 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full text-slate-500 transition-colors"><Mic size={20}/></button>
-                            <button onClick={() => handleQuickAction('image')} className="p-3 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full text-slate-500 transition-colors"><ImageIcon size={20}/></button>
-                        </div>
-                    </div>
+            <div className={`fixed bottom-0 left-0 right-0 h-20 pointer-events-none z-30 flex items-end justify-between px-4 pb-4 transition-transform duration-300 ${isSelectionMode ? 'translate-y-[100%]' : 'translate-y-0'}`}>
+                {/* Bottom Bar Background */}
+                <div className="absolute inset-x-0 bottom-0 h-14 bg-slate-50/95 dark:bg-slate-900/95 border-t border-slate-200 dark:border-slate-800 pointer-events-auto flex items-center px-4 gap-4 backdrop-blur-md">
+                    <button onClick={() => createBlankNote('list')} className="p-2 text-slate-600 dark:text-slate-400 hover:bg-black/5 rounded-full transition-colors"><CheckSquare size={20} /></button>
+                    <button onClick={() => createBlankNote('drawing')} className="p-2 text-slate-600 dark:text-slate-400 hover:bg-black/5 rounded-full transition-colors"><Brush size={20} /></button>
+                    <button onClick={() => createBlankNote('voice')} className="p-2 text-slate-600 dark:text-slate-400 hover:bg-black/5 rounded-full transition-colors"><Mic size={20} /></button>
+                    <button onClick={() => createBlankNote('image')} className="p-2 text-slate-600 dark:text-slate-400 hover:bg-black/5 rounded-full transition-colors"><ImageIcon size={20} /></button>
+                </div>
+                
+                {/* FAB */}
+                <div className="pointer-events-auto relative z-40 mb-3 mr-1">
+                    <button 
+                        onClick={() => createBlankNote('text')}
+                        className="w-14 h-14 bg-white dark:bg-slate-800 rounded-[18px] shadow-[0_4px_12px_rgba(0,0,0,0.15)] flex items-center justify-center border border-slate-100 dark:border-slate-700 transition-transform active:scale-95"
+                    >
+                         {/* Multi-colored Plus approximation using SVG */}
+                         <svg width="24" height="24" viewBox="0 0 24 24" className="drop-shadow-sm">
+                            <path d="M11 11V5h2v6h6v2h-6v6h-2v-6H5v-2h6z" fill="#D93025" className="dark:fill-white" /> 
+                            <path d="M11 5h2v6h-2z" fill="#EA4335" className="dark:fill-white"/>
+                            <path d="M13 11h6v2h-6z" fill="#FBBC04" className="dark:fill-white"/>
+                            <path d="M11 13h2v6h-2z" fill="#34A853" className="dark:fill-white"/>
+                            <path d="M5 11h6v2H5z" fill="#4285F4" className="dark:fill-white"/>
+                         </svg>
+                    </button>
                 </div>
             </div>
         ) : (
@@ -559,14 +596,13 @@ const TaskView: React.FC<TaskViewProps> = ({
             </div>
         )}
 
-        {/* Task/Note Input Sheet */}
+        {/* Task/Note Input Sheet (Legacy for Tasks, bypassed for Notes) */}
         <TaskInputSheet 
             isOpen={showInputSheet}
             onClose={() => setShowInputSheet(false)}
             onAddTask={onAddTask}
             lists={lists}
             initialMode={inputInitialMode}
-            // If in Notes view, force 'isNote' to true. Otherwise smart detect or list default.
             initialConfig={{ 
                 listId: (!isNotesView && viewType !== ViewType.Inbox && viewType !== ViewType.Today && viewType !== ViewType.Next7Days && viewType !== ViewType.Completed) ? viewType : 'inbox',
                 isNote: isNotesView 

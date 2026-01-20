@@ -1,4 +1,3 @@
-
 import React, { useState, useEffect, useRef } from 'react';
 import Sidebar from './components/Sidebar';
 import TaskView from './components/TaskView';
@@ -63,7 +62,22 @@ const App: React.FC = () => {
   });
   
   // --- Data States ---
-  const [settings, setSettings] = useState<AppSettings>(() => loadFromStorage(STORAGE_KEYS.SETTINGS, {}));
+  const [settings, setSettings] = useState<AppSettings>(() => {
+      const saved = loadFromStorage<AppSettings>(STORAGE_KEYS.SETTINGS, {});
+      // Default features if not set
+      if (!saved.features) {
+          saved.features = {
+              matrix: true,
+              kanban: true,
+              calendar: true,
+              habits: true,
+              focus: true,
+              notes: true,
+              finance: true
+          };
+      }
+      return saved;
+  });
   const [lists, setLists] = useState<List[]>(() => {
       const loaded = loadFromStorage(STORAGE_KEYS.LISTS, []);
       return Array.isArray(loaded) ? loaded : [
@@ -97,36 +111,71 @@ const App: React.FC = () => {
   const saveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const dataSubscriptionRef = useRef<(() => void) | null>(null);
   const isRemoteUpdate = useRef(false);
+  
+  // State Ref for Event Listeners (Fixes stale closures in back button handler)
+  const stateRef = useRef({ 
+      selectedTaskId, showSettings, showProfileMenu, isSidebarOpen, currentView 
+  });
+
+  useEffect(() => {
+      stateRef.current = { selectedTaskId, showSettings, showProfileMenu, isSidebarOpen, currentView };
+  }, [selectedTaskId, showSettings, showProfileMenu, isSidebarOpen, currentView]);
 
   // --- Effects ---
   
-  // Handle Android Hardware Back Button
+  // Handle Back Navigation (Hybrid: Browser History + Native Hardware Button)
   useEffect(() => {
-      let backListener: any;
-
+      // 1. Native Hardware Back Button (Android)
       if (Capacitor.isNativePlatform()) {
-          backListener = CapacitorApp.addListener('backButton', ({ canGoBack }) => {
-              if (selectedTaskId) {
+          CapacitorApp.removeAllListeners(); // Clean up existing to prevent duplicates
+          CapacitorApp.addListener('backButton', ({ canGoBack }) => {
+              const state = stateRef.current;
+              
+              if (state.selectedTaskId) {
                   setSelectedTaskId(null);
-              } else if (showSettings) {
+                  // Also pop history to keep in sync if we pushed it
+                  if (window.history.state?.taskId === state.selectedTaskId) {
+                      window.history.back();
+                  }
+              } else if (state.showSettings) {
                   setShowSettings(false);
-              } else if (showProfileMenu) {
+              } else if (state.showProfileMenu) {
                   setShowProfileMenu(false);
-              } else if (isSidebarOpen) {
+              } else if (state.isSidebarOpen) {
                   setIsSidebarOpen(false);
-              } else if (currentView !== ViewType.Inbox) {
+              } else if (state.currentView !== ViewType.Inbox) {
                   setCurrentView(ViewType.Inbox);
               } else {
+                  // If nothing to close, exit app
                   CapacitorApp.exitApp();
               }
           });
       }
-      return () => {
-          if (backListener) {
-              backListener.remove();
+
+      // 2. Browser History API (For Swipe Back on Mobile Web / PWA)
+      const handlePopState = (event: PopStateEvent) => {
+          // If we popped a state that had a task ID, it means we are going BACK to null
+          // But actually, popstate fires when we navigate. 
+          // If we are currently viewing a task (selectedTaskId is set), and user swipes back:
+          // The URL/History changes. We should close the modal.
+          if (stateRef.current.selectedTaskId) {
+              setSelectedTaskId(null);
+          }
+      };
+
+      window.addEventListener('popstate', handlePopState);
+      return () => window.removeEventListener('popstate', handlePopState);
+  }, []); // Run once on mount
+
+  // Sync selection with History Stack
+  useEffect(() => {
+      if (selectedTaskId) {
+          // Push new state only if we aren't already there (avoids loops)
+          if (window.history.state?.taskId !== selectedTaskId) {
+              window.history.pushState({ taskId: selectedTaskId }, '');
           }
       }
-  }, [selectedTaskId, showSettings, showProfileMenu, isSidebarOpen, currentView]);
+  }, [selectedTaskId]);
 
   useEffect(() => {
       if (Capacitor.isNativePlatform()) {
@@ -369,6 +418,9 @@ const App: React.FC = () => {
   // --- Render Helpers ---
   const selectedTask = tasks.find(t => t.id === selectedTaskId);
 
+  // Compute enabled features for Sidebar
+  const enabledFeatures = Object.keys(settings.features || {}).filter(k => settings.features?.[k as keyof typeof settings.features]) || ['tasks', 'calendar', 'matrix', 'kanban', 'habits', 'focus', 'notes', 'finance'];
+
   return (
     <div className="flex h-screen w-full bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-sans overflow-hidden">
       {/* Sidebar - Hidden on mobile unless toggled */}
@@ -384,6 +436,7 @@ const App: React.FC = () => {
         onDeleteList={(id) => setLists(lists.filter(l => l.id !== id))}
         onSearch={setSearchQuery}
         user={user}
+        enabledFeatures={enabledFeatures}
       />
 
       {/* Main Content Area */}
@@ -411,6 +464,7 @@ const App: React.FC = () => {
                     onMenuClick={() => setIsSidebarOpen(true)}
                     onUpdateTask={handleUpdateTask}
                     onAddTask={handleAddTask}
+                    onSelectTask={setSelectedTaskId}
                 />
             ) : currentView === ViewType.Kanban ? (
                 <KanbanView 
@@ -536,6 +590,7 @@ const App: React.FC = () => {
                     lists={lists}
                     onClose={() => setSelectedTaskId(null)}
                     onUpdateTask={handleUpdateTask}
+                    onAddTask={handleAddTask}
                     onDeleteTask={handleDeleteTask}
                     onStartFocus={(id) => {
                         setFocusTaskId(id);

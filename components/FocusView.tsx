@@ -8,6 +8,7 @@ import {
 import { FocusCategory, Task, FocusSession } from '../types';
 import { getProductivityTips } from '../services/geminiService';
 import { format } from 'date-fns';
+import { loadFromStorage, saveToStorage } from '../services/storageService';
 
 interface FocusViewProps {
   categories: FocusCategory[];
@@ -26,7 +27,7 @@ const TREES = [
   { id: 'sprout', name: 'Sprout', price: 0, icon: Sprout, color: '#4ade80' },
   { id: 'pine', name: 'Pine', price: 0, icon: TreePine, color: '#059669' },
   { id: 'deciduous', name: 'Oak', price: 200, icon: TreeDeciduous, color: '#16a34a' },
-  { id: 'palm', name: 'Jungle', price: 400, icon: Trees, color: '#0d9488' }, // Replaced PalmTree with Trees
+  { id: 'palm', name: 'Jungle', price: 400, icon: Trees, color: '#0d9488' }, 
   { id: 'flower', name: 'Flower', price: 600, icon: Flower2, color: '#db2777' },
   { id: 'willow', name: 'Willow', price: 800, icon: Umbrella, color: '#0891b2' },
   { id: 'money', name: 'Money Tree', price: 1000, icon: Leaf, color: '#eab308' },
@@ -50,9 +51,11 @@ const FocusView: React.FC<FocusViewProps> = ({
   const [selectedTreeId, setSelectedTreeId] = useState('pine');
   
   // Timer State
-  const [initialTime, setInitialTime] = useState(25 * 60); // Default 25m
+  const [initialTime, setInitialTime] = useState(25 * 60); 
   const [timeLeft, setTimeLeft] = useState(25 * 60);
+  const [endTime, setEndTime] = useState<number | null>(null);
   const [isActive, setIsActive] = useState(false);
+  
   const [isDeepFocus, setIsDeepFocus] = useState(false);
   const [isWithered, setIsWithered] = useState(false);
   const [giveUpMode, setGiveUpMode] = useState(false);
@@ -66,6 +69,25 @@ const FocusView: React.FC<FocusViewProps> = ({
   
   // Deep Focus Refs
   const deepFocusTimeout = useRef<any>(null);
+
+  // Restore active session on mount
+  useEffect(() => {
+      const savedSession = loadFromStorage('focus_active_session', null);
+      if (savedSession && savedSession.endTime) {
+          const remaining = Math.floor((savedSession.endTime - Date.now()) / 1000);
+          if (remaining > 0) {
+              setInitialTime(savedSession.initialTime);
+              setEndTime(savedSession.endTime);
+              setTimeLeft(remaining);
+              setIsActive(true);
+              setIsDeepFocus(savedSession.isDeepFocus);
+              setSelectedTreeId(savedSession.treeId);
+          } else {
+              // Session expired while away, cleanup
+              localStorage.removeItem('focus_active_session');
+          }
+      }
+  }, []);
 
   // Computed Coins
   const totalCoinsEarned = useMemo(() => 
@@ -91,7 +113,6 @@ const FocusView: React.FC<FocusViewProps> = ({
           if (!isActive || !isDeepFocus || isWithered) return;
 
           if (document.hidden) {
-              // User left the app
               if (Notification.permission === 'granted') {
                   new Notification("Return to Forest!", { body: "Your tree is withering!", icon: "/favicon.ico" });
               }
@@ -100,7 +121,6 @@ const FocusView: React.FC<FocusViewProps> = ({
                   failSession("Left app");
               }, 10000); 
           } else {
-              // User returned
               if (deepFocusTimeout.current) {
                   clearTimeout(deepFocusTimeout.current);
                   deepFocusTimeout.current = null;
@@ -115,36 +135,52 @@ const FocusView: React.FC<FocusViewProps> = ({
       };
   }, [isActive, isDeepFocus, isWithered]);
 
-  // Timer Logic
+  // Real-time Timer Logic
   useEffect(() => {
     let interval: any = null;
-    if (isActive && !isWithered) {
+    if (isActive && !isWithered && endTime) {
       interval = setInterval(() => {
-        setTimeLeft((prev) => {
-            if (prev <= 1) {
-                completeSession();
-                return 0;
-            }
-            return prev - 1;
-        });
-      }, 1000);
+        const now = Date.now();
+        const diff = Math.ceil((endTime - now) / 1000);
+        
+        if (diff <= 0) {
+            setTimeLeft(0);
+            completeSession();
+        } else {
+            setTimeLeft(diff);
+        }
+      }, 500); // Check more frequently to prevent stutter
     }
     return () => clearInterval(interval);
-  }, [isActive, isWithered]);
+  }, [isActive, isWithered, endTime]);
 
-  // Fetch Tip on Start
-  useEffect(() => {
-    if (isActive) {
-        getProductivityTips(Math.floor(initialTime / 60), 5).then(setTip);
-    }
-  }, [isActive]);
+  // Start Session
+  const startSession = () => {
+      const end = Date.now() + initialTime * 1000;
+      setEndTime(end);
+      setIsActive(true);
+      setIsWithered(false);
+      
+      // Persist state
+      saveToStorage('focus_active_session', {
+          initialTime,
+          endTime: end,
+          isDeepFocus,
+          treeId: selectedTreeId,
+          startTime: Date.now()
+      });
+      
+      getProductivityTips(Math.floor(initialTime / 60), 5).then(setTip);
+  };
 
   const completeSession = () => {
       setIsActive(false);
       setIsWithered(false);
+      setEndTime(null);
+      localStorage.removeItem('focus_active_session');
       
       const durationMins = Math.floor(initialTime / 60);
-      const earned = durationMins; // 1 coin per minute
+      const earned = durationMins; 
       
       const session: FocusSession = {
           id: Date.now().toString(),
@@ -158,13 +194,14 @@ const FocusView: React.FC<FocusViewProps> = ({
       };
       
       onFocusComplete(session);
-      // alert(`Tree Planted! You earned ${earned} coins.`);
       setTimeLeft(initialTime);
   };
 
   const failSession = (reason: string) => {
       setIsActive(false);
       setIsWithered(true);
+      setEndTime(null);
+      localStorage.removeItem('focus_active_session');
       
       const session: FocusSession = {
           id: Date.now().toString(),
@@ -339,7 +376,7 @@ const FocusView: React.FC<FocusViewProps> = ({
 
                       {/* Plant Button */}
                       <button 
-                          onClick={() => { setIsActive(true); setIsWithered(false); }}
+                          onClick={startSession}
                           className="w-full py-4 bg-emerald-500 text-white rounded-2xl font-bold text-lg shadow-lg shadow-emerald-500/30 hover:bg-emerald-600 hover:scale-[1.02] active:scale-[0.98] transition-all flex items-center justify-center gap-2"
                       >
                           Plant

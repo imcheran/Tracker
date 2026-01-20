@@ -20,6 +20,7 @@ interface MatrixViewProps {
   onMenuClick?: () => void;
   onUpdateTask?: (task: Task) => void;
   onAddTask: (task: Task) => void;
+  onSelectTask?: (taskId: string) => void;
 }
 
 interface QuadrantConfig {
@@ -28,7 +29,7 @@ interface QuadrantConfig {
     title: string;
 }
 
-const MatrixView: React.FC<MatrixViewProps> = ({ tasks, lists, onMenuClick, onUpdateTask, onAddTask }) => {
+const MatrixView: React.FC<MatrixViewProps> = ({ tasks, lists, onMenuClick, onUpdateTask, onAddTask, onSelectTask }) => {
   const today = startOfToday();
   const [activeQuadrant, setActiveQuadrant] = useState<QuadrantConfig | null>(null);
 
@@ -111,29 +112,30 @@ const MatrixView: React.FC<MatrixViewProps> = ({ tasks, lists, onMenuClick, onUp
         onDragOver={handleDragOver}
         onDrop={(e) => handleDrop(e, id)}
       >
-          <div className={`px-4 py-3 border-b ${border} flex justify-between items-center`}>
-              <h3 className={`font-bold ${color} text-sm uppercase tracking-wide`}>{title}</h3>
-              <span className={`text-xs font-bold px-2 py-0.5 rounded-full bg-white/50 ${color}`}>{items.length}</span>
+          <div className={`px-2 py-1.5 border-b ${border} flex justify-between items-center`}>
+              <h3 className={`font-bold ${color} text-[10px] uppercase tracking-wide truncate mr-1`}>{title}</h3>
+              <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-white/50 ${color}`}>{items.length}</span>
           </div>
-          <div className="flex-1 overflow-y-auto p-2 space-y-2 custom-scrollbar">
+          <div className="flex-1 overflow-y-auto p-1.5 space-y-1.5 custom-scrollbar">
               {items.map((task: Task) => (
                   <div 
                     key={task.id} 
                     draggable
                     onDragStart={(e) => handleDragStart(e, task.id)}
-                    className="bg-white p-3 rounded-lg shadow-sm border border-slate-100 hover:shadow-md transition-shadow cursor-grab active:cursor-grabbing group"
+                    onClick={() => onSelectTask && onSelectTask(task.id)}
+                    className="bg-white p-2 rounded-lg shadow-sm border border-slate-100 hover:shadow-md transition-shadow cursor-grab active:cursor-grabbing group hover:border-blue-200"
                   >
-                      <div className="flex items-start gap-2">
+                      <div className="flex items-start gap-1.5">
                           <button 
                               onClick={(e) => { e.stopPropagation(); if(onUpdateTask) onUpdateTask({...task, isCompleted: !task.isCompleted}); }}
                               className={`mt-0.5 shrink-0 ${getPriorityColor(task.priority)}`}
                           >
-                              <Circle size={16} />
+                              <Circle size={14} />
                           </button>
                           <div className="flex-1 min-w-0">
-                              <div className="text-sm font-medium text-slate-800 line-clamp-2 leading-tight">{task.title}</div>
+                              <div className="text-xs font-medium text-slate-800 line-clamp-2 leading-tight">{task.title}</div>
                               {task.dueDate && (
-                                  <div className="text-[10px] text-slate-400 mt-1">
+                                  <div className="text-[9px] text-slate-400 mt-0.5">
                                       {new Date(task.dueDate).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
                                   </div>
                               )}
@@ -143,30 +145,29 @@ const MatrixView: React.FC<MatrixViewProps> = ({ tasks, lists, onMenuClick, onUp
               ))}
               <button 
                 onClick={() => handleAddTaskClick(id)}
-                className="w-full py-2 text-xs text-slate-400 font-medium hover:bg-white/50 rounded-lg flex items-center justify-center gap-1 transition-colors"
+                className="w-full py-1.5 text-[10px] text-slate-400 font-medium hover:bg-white/50 rounded-lg flex items-center justify-center gap-1 transition-colors"
               >
-                  <Plus size={14} /> Add Task
+                  <Plus size={12} /> Add Task
               </button>
           </div>
       </div>
   );
 
   return (
-    <div className="flex-1 h-full p-4 bg-slate-50 overflow-hidden flex flex-col">
-       <div className="min-h-14 pt-safe flex items-center justify-between mb-2 px-2">
-         <div className="flex items-center gap-3">
+    <div className="flex-1 h-full p-2 bg-slate-50 overflow-hidden flex flex-col">
+       <div className="min-h-12 pt-safe flex items-center justify-between mb-2 px-2 shrink-0">
+         <div className="flex items-center gap-2">
              <button onClick={onMenuClick} className="p-1 -ml-1 text-slate-500 hover:bg-slate-100 rounded-md transition-colors">
-                 <Menu size={24} />
+                 <Menu size={20} />
              </button>
-             <h1 className="text-2xl font-bold text-slate-800">Eisenhower Matrix</h1>
+             <h1 className="text-lg font-bold text-slate-800">Eisenhower Matrix</h1>
          </div>
        </div>
        
-       <div className="flex-1 grid grid-cols-2 grid-rows-2 gap-4 min-h-0">
+       <div className="flex-1 grid grid-cols-2 grid-rows-2 gap-2 min-h-0">
           <Quadrant id="Q1" title="Urgent & Important" items={q1} color="text-red-600" bg="bg-red-50" border="border-red-100" />
           <Quadrant id="Q2" title="Not Urgent & Important" items={q2} color="text-yellow-600" bg="bg-yellow-50" border="border-yellow-100" />
           <Quadrant id="Q3" title="Urgent & Unimportant" items={q3} color="text-blue-600" bg="bg-blue-50" border="border-blue-100" />
-          {/* Changed Q4 to Slate/Gray to match Priority.None */}
           <Quadrant id="Q4" title="Not Urgent & Unimportant" items={q4} color="text-slate-500" bg="bg-slate-100" border="border-slate-200" />
        </div>
 
