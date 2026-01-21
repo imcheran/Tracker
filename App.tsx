@@ -53,7 +53,7 @@ const App: React.FC = () => {
   const [isLoading, setIsLoading] = useState(false);
   const [isSyncingCalendar, setIsSyncingCalendar] = useState(false);
   const [lastSynced, setLastSynced] = useState<Date | null>(null);
-  const [isAuthReady, setIsAuthReady] = useState(false); // New: prevents flash of logged out content
+  const [isAuthReady, setIsAuthReady] = useState(false); 
 
   // --- Auth State ---
   const [user, setUser] = useState<any>(null);
@@ -76,9 +76,8 @@ const App: React.FC = () => {
           finance: true
       };
 
-      // Ensure features object is fully populated with defaults if keys are missing
+      // Ensure features object is fully populated with defaults to prevent UI disappearance
       const mergedFeatures = { ...defaultFeatures, ...(saved.features || {}) };
-      
       return { ...saved, features: mergedFeatures };
   });
 
@@ -111,12 +110,10 @@ const App: React.FC = () => {
   const [isOnline, setIsOnline] = useState(navigator.onLine);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
 
-  // --- Refs ---
   const saveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const dataSubscriptionRef = useRef<(() => void) | null>(null);
   const isRemoteUpdate = useRef(false);
   
-  // State Ref for Event Listeners (Fixes stale closures in back button handler)
   const stateRef = useRef({ 
       selectedTaskId, showSettings, showProfileMenu, isSidebarOpen, currentView 
   });
@@ -125,22 +122,14 @@ const App: React.FC = () => {
       stateRef.current = { selectedTaskId, showSettings, showProfileMenu, isSidebarOpen, currentView };
   }, [selectedTaskId, showSettings, showProfileMenu, isSidebarOpen, currentView]);
 
-  // --- Effects ---
-  
-  // Handle Back Navigation (Hybrid: Browser History + Native Hardware Button)
   useEffect(() => {
-      // 1. Native Hardware Back Button (Android)
       if (Capacitor.isNativePlatform()) {
-          CapacitorApp.removeAllListeners(); // Clean up existing to prevent duplicates
+          CapacitorApp.removeAllListeners(); 
           CapacitorApp.addListener('backButton', ({ canGoBack }) => {
               const state = stateRef.current;
-              
               if (state.selectedTaskId) {
                   setSelectedTaskId(null);
-                  // Also pop history to keep in sync if we pushed it
-                  if (window.history.state?.taskId === state.selectedTaskId) {
-                      window.history.back();
-                  }
+                  if (window.history.state?.taskId === state.selectedTaskId) window.history.back();
               } else if (state.showSettings) {
                   setShowSettings(false);
               } else if (state.showProfileMenu) {
@@ -150,31 +139,21 @@ const App: React.FC = () => {
               } else if (state.currentView !== ViewType.Inbox) {
                   setCurrentView(ViewType.Inbox);
               } else {
-                  // If nothing to close, exit app
                   CapacitorApp.exitApp();
               }
           });
       }
 
-      // 2. Browser History API (For Swipe Back on Mobile Web / PWA)
       const handlePopState = (event: PopStateEvent) => {
-          // If we popped a state that had a task ID, it means we are going BACK to null
-          // But actually, popstate fires when we navigate. 
-          // If we are currently viewing a task (selectedTaskId is set), and user swipes back:
-          // The URL/History changes. We should close the modal.
-          if (stateRef.current.selectedTaskId) {
-              setSelectedTaskId(null);
-          }
+          if (stateRef.current.selectedTaskId) setSelectedTaskId(null);
       };
 
       window.addEventListener('popstate', handlePopState);
       return () => window.removeEventListener('popstate', handlePopState);
-  }, []); // Run once on mount
+  }, []);
 
-  // Sync selection with History Stack
   useEffect(() => {
       if (selectedTaskId) {
-          // Push new state only if we aren't already there (avoids loops)
           if (window.history.state?.taskId !== selectedTaskId) {
               window.history.pushState({ taskId: selectedTaskId }, '');
           }
@@ -198,13 +177,10 @@ const App: React.FC = () => {
       };
   }, []);
 
-  // Listen for auth state changes on mount to persist login
   useEffect(() => {
     const unsubscribe = subscribeToAuthChanges(async (u) => {
       setUser(u);
-      
       if (u) {
-        // User logged in, try to load data from Firestore
         const remoteData = await loadUserDataFromFirestore(u.uid);
         if (remoteData) {
           isRemoteUpdate.current = true;
@@ -212,10 +188,8 @@ const App: React.FC = () => {
           setLastSynced(new Date());
           setTimeout(() => { isRemoteUpdate.current = false; }, 1000);
         }
-
-        // Setup real-time listener
         const unsubData = subscribeToDataChanges(u.uid, (data) => {
-            if (!isRemoteUpdate.current) { // prevent loop if we just saved
+            if (!isRemoteUpdate.current) {
                 isRemoteUpdate.current = true;
                 processIncomingData(data);
                 setLastSynced(new Date());
@@ -223,13 +197,8 @@ const App: React.FC = () => {
             }
         });
         dataSubscriptionRef.current = unsubData;
-        
-        // Refresh calendar if token exists
-        if (accessToken) {
-            syncWithGoogleCalendar(accessToken);
-        }
+        if (accessToken) syncWithGoogleCalendar(accessToken);
       } else {
-        // User logged out
         if (dataSubscriptionRef.current) {
             dataSubscriptionRef.current();
             dataSubscriptionRef.current = null;
@@ -237,12 +206,11 @@ const App: React.FC = () => {
       }
       setIsAuthReady(true);
     });
-    
     return () => unsubscribe();
-  }, []); // Run once
+  }, []);
 
   useEffect(() => {
-      if (!isAuthReady) return; // Don't overwrite storage until auth check completes
+      if (!isAuthReady) return; 
 
       saveToStorage(STORAGE_KEYS.TASKS, tasks);
       saveToStorage(STORAGE_KEYS.LISTS, lists);
@@ -254,14 +222,12 @@ const App: React.FC = () => {
       saveToStorage(STORAGE_KEYS.DEBTS, debts);
       saveToStorage(STORAGE_KEYS.GOALS, goals);
       saveToStorage(STORAGE_KEYS.SETTINGS, settings);
-      saveToStorage('ticktick_clone_theme', theme);
 
-      // Debounce Firestore Save
       if (user && !isRemoteUpdate.current) {
           if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
           saveTimeoutRef.current = setTimeout(() => {
               saveUserDataToFirestore(user.uid, {
-                  tasks: JSON.parse(JSON.stringify(tasks)), // Clean undefined
+                  tasks: JSON.parse(JSON.stringify(tasks)),
                   lists,
                   habits,
                   focusCategories,
@@ -290,7 +256,6 @@ const App: React.FC = () => {
       if (data.debts) setDebts(data.debts);
       if (data.goals) setGoals(data.goals);
       if (data.settings) {
-          // Merge remote settings with defaults to ensure safety
           const defaultFeatures = { matrix: true, kanban: true, calendar: true, habits: true, focus: true, notes: true, finance: true };
           const mergedFeatures = { ...defaultFeatures, ...(data.settings.features || {}) };
           setSettings({ ...data.settings, features: mergedFeatures });
@@ -322,92 +287,56 @@ const App: React.FC = () => {
   const syncWithGoogleCalendar = async (token: string) => {
       setIsSyncingCalendar(true);
       try {
-          // 1. Push local non-synced tasks to Google
           const tasksToUpload = tasks.filter(t => !t.isNote && !t.externalId && !t.isDeleted);
-          const uploadedMap = new Map<string, string>(); // localId -> externalId
-
+          const uploadedMap = new Map<string, string>(); 
           for (const task of tasksToUpload) {
               try {
                   const gcalEvent = await createCalendarEvent(token, task);
                   uploadedMap.set(task.id, gcalEvent.id);
-              } catch (e) {
-                  console.error("Sync push failed", e);
-              }
+              } catch (e) { console.error("Sync push failed", e); }
           }
-
-          // 2. Fetch remote events
           const now = new Date();
           const start = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-          const end = new Date(now.getFullYear(), now.getMonth() + 3, 0); // Fetch 3 months ahead
-          
+          const end = new Date(now.getFullYear(), now.getMonth() + 3, 0); 
           const events = await fetchCalendarEvents(token, start, end);
-          
           setTasks(prev => {
-              // Apply uploads mapping first
-              const nextTasks = prev.map(t => {
-                  if (uploadedMap.has(t.id)) {
-                      return { ...t, externalId: uploadedMap.get(t.id) };
-                  }
-                  return t;
-              });
-
-              // Merge remote events
+              const nextTasks = prev.map(t => uploadedMap.has(t.id) ? { ...t, externalId: uploadedMap.get(t.id) } : t);
               const existingIds = new Set(nextTasks.map(t => t.externalId).filter(Boolean));
               const newTasks = events.filter(e => !existingIds.has(e.externalId));
-              
               return [...nextTasks, ...newTasks];
           });
           setLastSynced(new Date());
       } catch (error: any) {
           console.error("Sync failed", error);
           if (error.message === "Unauthorized") {
-              // Token might be expired
               setAccessToken(null);
               saveToStorage(STORAGE_KEYS.TOKEN, null);
           }
-      } finally {
-          setIsSyncingCalendar(false);
-      }
+      } finally { setIsSyncingCalendar(false); }
   };
 
-  const handleSync = () => {
-      if (accessToken) {
-          syncWithGoogleCalendar(accessToken);
-      } else {
-          handleLogin();
-      }
-  };
+  const handleSync = () => accessToken ? syncWithGoogleCalendar(accessToken) : handleLogin();
 
   const handleAddTask = async (newTask: Task) => {
-      // 1. Add locally
       setTasks(prev => [newTask, ...prev]);
-
-      // 2. Sync to Google Calendar if it's not a note
       if (accessToken && !newTask.isNote) {
           try {
               const gcalEvent = await createCalendarEvent(accessToken, newTask);
-              // Update local task with externalId
               setTasks(prev => prev.map(t => t.id === newTask.id ? { ...t, externalId: gcalEvent.id } : t));
-          } catch (e) {
-              console.error("Failed to create GCal event", e);
-          }
+          } catch (e) { console.error("Failed to create GCal event", e); }
       }
   };
 
   const handleUpdateTask = async (updatedTask: Task) => {
       setTasks(prev => prev.map(t => t.id === updatedTask.id ? updatedTask : t));
-      
       if (accessToken && !updatedTask.isNote) {
           if (updatedTask.externalId) {
               updateCalendarEvent(accessToken, updatedTask).catch(console.error);
           } else {
-              // If it lacks externalId but should be on calendar, try creating it
               try {
                   const gcalEvent = await createCalendarEvent(accessToken, updatedTask);
                   setTasks(prev => prev.map(t => t.id === updatedTask.id ? { ...t, externalId: gcalEvent.id } : t));
-              } catch (e) {
-                  console.error("Failed to push update to GCal", e);
-              }
+              } catch (e) { console.error("Failed to push update to GCal", e); }
           }
       }
   };
@@ -415,28 +344,21 @@ const App: React.FC = () => {
   const handleDeleteTask = async (taskId: string) => {
       const task = tasks.find(t => t.id === taskId);
       setTasks(prev => prev.filter(t => t.id !== taskId));
-      
-      if (task?.externalId && accessToken) {
-          deleteCalendarEvent(accessToken, task.externalId).catch(console.error);
-      }
-      
-      // If closing detail view
+      if (task?.externalId && accessToken) deleteCalendarEvent(accessToken, task.externalId).catch(console.error);
       if (selectedTaskId === taskId) setSelectedTaskId(null);
   };
 
-  // --- Render Helpers ---
   const selectedTask = tasks.find(t => t.id === selectedTaskId);
 
   // Compute enabled features for Sidebar
-  // Always include 'tasks' as it is the core module
+  // Explicitly ensuring 'tasks' is present to show Inbox/Today/Next7
   const enabledFeatures = [
       'tasks', 
-      ...Object.keys(settings.features || {}).filter(k => settings.features?.[k as keyof typeof settings.features])
+      ...Object.keys(settings.features || {}).filter(k => !!settings.features?.[k as keyof typeof settings.features])
   ];
 
   return (
     <div className="flex h-screen w-full bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-sans overflow-hidden">
-      {/* Sidebar - Hidden on mobile unless toggled */}
       <Sidebar 
         currentView={currentView}
         onChangeView={(view) => { setCurrentView(view); setIsSidebarOpen(false); }}
@@ -452,10 +374,7 @@ const App: React.FC = () => {
         enabledFeatures={enabledFeatures}
       />
 
-      {/* Main Content Area */}
       <div className="flex-1 flex flex-col h-full relative w-full overflow-hidden">
-        
-        {/* Main Views with Transition Key */}
         <div key={currentView.toString()} className="flex-1 h-full overflow-hidden pb-16 md:pb-0 animate-fade-in"> 
             {currentView === ViewType.Calendar ? (
                 <CalendarView 
@@ -494,11 +413,8 @@ const App: React.FC = () => {
                         const habit = habits.find(h => h.id === id);
                         if (habit) {
                             const newHistory = { ...habit.history };
-                            if (newHistory[date]?.completed) {
-                                delete newHistory[date];
-                            } else {
-                                newHistory[date] = { completed: true, timestamp: Date.now() };
-                            }
+                            if (newHistory[date]?.completed) delete newHistory[date];
+                            else newHistory[date] = { completed: true, timestamp: Date.now() };
                             setHabits(habits.map(h => h.id === id ? { ...h, history: newHistory } : h));
                         }
                     }}
@@ -509,10 +425,7 @@ const App: React.FC = () => {
                     onOpenStats={() => setCurrentView(ViewType.HabitStats)}
                 />
             ) : currentView === ViewType.HabitStats ? (
-                <HabitStatsView 
-                    habits={habits}
-                    onClose={() => setCurrentView(ViewType.Habits)}
-                />
+                <HabitStatsView habits={habits} onClose={() => setCurrentView(ViewType.Habits)} />
             ) : currentView === ViewType.Focus ? (
                 <FocusView 
                     categories={focusCategories}
@@ -520,7 +433,6 @@ const App: React.FC = () => {
                     activeTask={tasks.find(t => t.id === focusTaskId)}
                     onFocusComplete={(session) => {
                         setFocusSessions(prev => [...prev, session]);
-                        // Update stats in settings for simple persistence logic if needed
                         const settingsUpdate = { ...settings };
                         if (!settingsUpdate.stats) settingsUpdate.stats = {};
                         settingsUpdate.stats.totalFocusMinutes = (settingsUpdate.stats.totalFocusMinutes || 0) + session.duration;
@@ -555,7 +467,7 @@ const App: React.FC = () => {
                     onAddDebtor={(d) => setDebtors(prev => [...prev, d])}
                     onDeleteDebtor={(id) => {
                         setDebtors(prev => prev.filter(d => d.id !== id));
-                        setDebts(prev => prev.filter(d => d.debtorId !== id)); // Cascade delete
+                        setDebts(prev => prev.filter(d => d.debtorId !== id)); 
                     }}
                     onUpdateDebtor={(d) => setDebtors(prev => prev.map(existing => existing.id === d.id ? d : existing))}
                     onAddDebt={(d) => setDebts(prev => [...prev, d])}
@@ -568,16 +480,10 @@ const App: React.FC = () => {
                 />
             ) : (
                 <TaskView 
-                    tasks={tasks} 
-                    lists={lists} 
-                    viewType={currentView}
-                    searchQuery={searchQuery}
+                    tasks={tasks} lists={lists} viewType={currentView} searchQuery={searchQuery}
                     onToggleTask={(id) => handleUpdateTask({ ...tasks.find(t => t.id === id)!, isCompleted: !tasks.find(t => t.id === id)!.isCompleted })}
-                    onAddTask={handleAddTask}
-                    onUpdateTask={handleUpdateTask}
-                    onSelectTask={setSelectedTaskId}
+                    onAddTask={handleAddTask} onUpdateTask={handleUpdateTask} onSelectTask={setSelectedTaskId}
                     onDeleteTask={(id) => {
-                        // Move to trash
                         const t = tasks.find(task => task.id === id);
                         if (t) handleUpdateTask({ ...t, isDeleted: true });
                     }}
@@ -587,24 +493,13 @@ const App: React.FC = () => {
             )}
         </div>
 
-        {/* Mobile Navigation Bar */}
-        <MobileNavigation 
-            currentView={currentView} 
-            onChangeView={setCurrentView}
-            onMenuClick={() => setShowProfileMenu(true)}
-        />
+        <MobileNavigation currentView={currentView} onChangeView={setCurrentView} onMenuClick={() => setShowProfileMenu(true)} />
 
-        {/* Detail View Overlay */}
         {selectedTask && (
             <div className="fixed inset-0 z-[100] bg-white dark:bg-slate-900 animate-in slide-in-from-right duration-300">
                 <TaskDetailView 
-                    task={selectedTask} 
-                    tasks={tasks}
-                    lists={lists}
-                    onClose={() => setSelectedTaskId(null)}
-                    onUpdateTask={handleUpdateTask}
-                    onAddTask={handleAddTask}
-                    onDeleteTask={handleDeleteTask}
+                    task={selectedTask} tasks={tasks} lists={lists} onClose={() => setSelectedTaskId(null)}
+                    onUpdateTask={handleUpdateTask} onAddTask={handleAddTask} onDeleteTask={handleDeleteTask}
                     onStartFocus={(id) => {
                         setFocusTaskId(id);
                         setCurrentView(ViewType.Focus);
@@ -615,35 +510,22 @@ const App: React.FC = () => {
             </div>
         )}
 
-        {/* Settings Overlay */}
         {showSettings && (
             <SettingsView 
-                onClose={() => setShowSettings(false)}
-                settings={settings}
-                onUpdateSettings={setSettings}
-                theme={theme}
-                onThemeToggle={() => setTheme(prev => prev === 'light' ? 'dark' : 'light')}
-                onOpenCompletedTasks={() => {
-                    setShowSettings(false);
-                    setCurrentView(ViewType.Completed);
-                }}
-                user={user}
-                onLogin={handleLogin}
-                onLogout={handleLogout}
+                onClose={() => setShowSettings(false)} settings={settings} onUpdateSettings={setSettings}
+                theme={theme} onThemeToggle={() => setTheme(prev => prev === 'light' ? 'dark' : 'light')}
+                onOpenCompletedTasks={() => { setShowSettings(false); setCurrentView(ViewType.Completed); }}
+                user={user} onLogin={handleLogin} onLogout={handleLogout}
             />
         )}
 
-        {/* Profile Menu Overlay */}
         {showProfileMenu && (
             <ProfileMenu 
-                user={user}
-                onClose={() => setShowProfileMenu(false)}
-                onLogout={() => { handleLogout(); setShowProfileMenu(false); }}
+                user={user} onClose={() => setShowProfileMenu(false)} onLogout={() => { handleLogout(); setShowProfileMenu(false); }}
                 onLogin={() => { handleLogin(); setShowProfileMenu(false); }}
                 onSettings={() => { setShowProfileMenu(false); setShowSettings(true); }}
             />
         )}
-
       </div>
     </div>
   );
