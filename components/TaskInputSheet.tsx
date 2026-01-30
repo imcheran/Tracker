@@ -428,7 +428,7 @@ const TaskInputSheet: React.FC<TaskInputSheetProps> = ({ isOpen, onClose, onAddT
     };
 
     return (
-        <div className="flex-1 bg-white dark:bg-slate-950 flex flex-col animate-in slide-in-from-bottom duration-300 overflow-hidden h-[400px]">
+        <div className="flex-1 bg-white dark:bg-slate-900 flex flex-col animate-in slide-in-from-bottom duration-300 overflow-hidden h-[400px]">
             <div className="flex items-center justify-between px-4 pt-4 pb-2 shrink-0 border-b border-slate-50 dark:border-slate-800">
                  <button onClick={() => togglePicker('none')} className="p-2 -ml-2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"><X size={24}/></button>
                  <div className="flex gap-6 font-bold text-sm">
@@ -640,25 +640,25 @@ const TaskInputSheet: React.FC<TaskInputSheetProps> = ({ isOpen, onClose, onAddT
 
           {/* Quick Toolbar */}
           <div className="flex items-center justify-between mt-2 pl-1">
-              <div className="flex items-center gap-1">
+              <div className="flex items-center gap-1 overflow-x-auto no-scrollbar max-w-[calc(100%-60px)]">
                   {/* Note Toggle */}
                   {isNote && (
                       <>
                         <button 
                             onClick={() => togglePicker('color')}
-                            className="p-2 rounded-lg text-slate-500 hover:bg-black/5 dark:hover:bg-slate-800"
+                            className="p-2 rounded-lg text-slate-500 hover:bg-black/5 dark:hover:bg-slate-800 flex-shrink-0"
                         >
                             <Palette size={20} />
                         </button>
                         <button 
                             onClick={isRecording ? stopRecording : startRecording}
-                            className={`p-2 rounded-lg transition-colors ${isRecording ? 'text-red-500 animate-pulse bg-red-50 dark:bg-red-900/30' : 'text-slate-500 hover:bg-black/5 dark:hover:bg-slate-800'}`}
+                            className={`p-2 rounded-lg transition-colors flex-shrink-0 ${isRecording ? 'text-red-500 animate-pulse bg-red-50 dark:bg-red-900/30' : 'text-slate-500 hover:bg-black/5 dark:hover:bg-slate-800'}`}
                         >
                             {isRecording ? <StopCircle size={20} /> : <Mic size={20} />}
                         </button>
                         <button 
                             onClick={() => fileInputRef.current?.click()}
-                            className="p-2 rounded-lg text-slate-500 hover:bg-black/5 dark:hover:bg-slate-800"
+                            className="p-2 rounded-lg text-slate-500 hover:bg-black/5 dark:hover:bg-slate-800 flex-shrink-0"
                         >
                             <ImageIcon size={20} />
                             <input 
@@ -675,7 +675,7 @@ const TaskInputSheet: React.FC<TaskInputSheetProps> = ({ isOpen, onClose, onAddT
                   {!isNote && (
                       <button 
                          onClick={() => togglePicker('date')} 
-                         className={`p-2 rounded-lg transition-colors ${activePicker === 'date' || dueDate ? 'text-orange-500 bg-orange-50 dark:bg-orange-900/20' : 'text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800'}`}
+                         className={`p-2 rounded-lg transition-colors flex-shrink-0 flex items-center ${activePicker === 'date' || dueDate ? 'text-orange-500 bg-orange-50 dark:bg-orange-900/20' : 'text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800'}`}
                       >
                           <Calendar size={20} />
                           {dueDate && <span className="text-xs font-bold ml-1">{format(dueDate, 'MMM d')}</span>}
@@ -684,7 +684,7 @@ const TaskInputSheet: React.FC<TaskInputSheetProps> = ({ isOpen, onClose, onAddT
                   
                   <button 
                      onClick={() => togglePicker('priority')} 
-                     className={`p-2 rounded-lg transition-colors ${activePicker === 'priority' || priority !== Priority.None ? 'bg-slate-100 dark:bg-slate-800' : 'text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800'}`}
+                     className={`p-2 rounded-lg transition-colors flex-shrink-0 ${activePicker === 'priority' || priority !== Priority.None ? 'bg-slate-100 dark:bg-slate-800' : 'text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800'}`}
                   >
                       <Flag 
                           size={20} 
@@ -695,7 +695,7 @@ const TaskInputSheet: React.FC<TaskInputSheetProps> = ({ isOpen, onClose, onAddT
                   
                   <button 
                      onClick={insertHash}
-                     className="p-2 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                     className="p-2 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors flex-shrink-0"
                   >
                       <Hash size={20} />
                   </button>
@@ -703,9 +703,9 @@ const TaskInputSheet: React.FC<TaskInputSheetProps> = ({ isOpen, onClose, onAddT
                   {!isNote && (
                       <button 
                          onClick={() => togglePicker('list')} 
-                         className={`p-2 rounded-lg transition-colors flex items-center gap-1 ${activePicker === 'list' ? 'bg-slate-100 dark:bg-slate-800' : 'text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800'}`}
+                         className={`p-2 rounded-lg transition-colors flex items-center gap-1 flex-shrink-0 ${activePicker === 'list' ? 'bg-slate-100 dark:bg-slate-800' : 'text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800'}`}
                       >
-                          <div className="w-3 h-3 rounded-full" style={{ backgroundColor: currentList.color }} />
+                          <div className="w-3 h-3 rounded-full flex-shrink-0" style={{ backgroundColor: currentList.color }} />
                           <span className="text-xs font-bold text-slate-600 dark:text-slate-400 max-w-[80px] truncate">{currentList.name}</span>
                       </button>
                   )}
@@ -714,7 +714,7 @@ const TaskInputSheet: React.FC<TaskInputSheetProps> = ({ isOpen, onClose, onAddT
               <button 
                   onClick={handleAddTaskFn}
                   disabled={!title && attachments.length === 0}
-                  className={`p-2.5 rounded-full text-white shadow-md transition-all active:scale-95 flex items-center justify-center ${existingTask ? 'bg-green-600' : 'bg-blue-600 disabled:bg-slate-200 dark:disabled:bg-slate-800'}`}
+                  className={`p-2.5 rounded-full text-white shadow-md transition-all active:scale-95 flex items-center justify-center flex-shrink-0 ${existingTask ? 'bg-green-600' : 'bg-blue-600 disabled:bg-slate-200 dark:disabled:bg-slate-800'}`}
               >
                   {existingTask ? <Check size={20} strokeWidth={3} /> : <ArrowUp size={20} strokeWidth={3} />}
               </button>

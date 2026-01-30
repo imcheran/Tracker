@@ -38,7 +38,8 @@ const firebaseConfig = {
 };
 
 // --- Top-Level Initialization ---
-let app: FirebaseApp;
+// Using a singleton pattern to ensure only one instance of the app is created.
+let app: FirebaseApp | undefined;
 let auth: Auth | undefined;
 let db: Firestore | undefined;
 
@@ -50,23 +51,18 @@ try {
     }
 } catch (error) {
     console.error("Critical: Failed to get/init Firebase App", error);
-    // Attempt to re-init with a unique name if default failed (rare edge case)
-    try {
-        app = initializeApp(firebaseConfig, "fallback-app");
-    } catch (e2) {
-        console.error("Critical: Fallback app init failed", e2);
-        throw e2; // Cannot proceed without app
-    }
 }
 
 // Initialize Auth
 if (app) {
     try {
         auth = getAuth(app);
-        // Set persistence immediately
-        setPersistence(auth, browserLocalPersistence).catch(err => 
-            console.warn("Auth persistence warning:", err)
-        );
+        // Set persistence immediately if auth is available
+        if (auth) {
+            setPersistence(auth, browserLocalPersistence).catch(err => 
+                console.warn("Auth persistence warning:", err)
+            );
+        }
     } catch (e) {
         console.error("Critical: Failed to initialize Firebase Auth", e);
     }
@@ -75,14 +71,14 @@ if (app) {
 // Initialize Firestore
 if (app) {
     try {
-        // Try enabling persistence first
+        // Attempt to initialize with persistence first
         db = initializeFirestore(app, {
             localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() })
         });
     } catch (e) {
-        console.warn("Firestore persistence init failed, falling back to default.", e);
+        // Fallback if persistence fails or if Firestore was already initialized elsewhere
+        // This is common in hot-reload environments
         try {
-            // Fallback to standard instance
             db = getFirestore(app);
         } catch (e2) {
             console.error("Critical: Failed to initialize Firestore", e2);
@@ -119,7 +115,7 @@ export const initFirebase = (): boolean => {
 };
 
 export const loginWithGoogle = async (): Promise<{ user: any; accessToken: string }> => {
-  if (!auth) throw new Error("Firebase Auth not initialized");
+  if (!auth) throw new Error("Firebase Auth not initialized - check console for errors");
   
   try {
     if (Capacitor.isNativePlatform()) {
