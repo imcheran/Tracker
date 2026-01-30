@@ -1,25 +1,11 @@
 
-
-
 import { GoogleGenAI, Type } from "@google/genai";
 import { Priority, Transaction } from "../types";
 
-// Safe environment variable accessor to prevent runtime crashes if context is missing
-const getApiKey = () => {
-  if (typeof import.meta !== 'undefined' && (import.meta as any).env && (import.meta as any).env.VITE_API_KEY) {
-      return (import.meta as any).env.VITE_API_KEY;
-  }
-  if (typeof process !== 'undefined' && process.env && process.env.API_KEY) {
-    return process.env.API_KEY;
-  }
-  return undefined;
-};
-
-// Lazy initialization helper as per best practices
+// Fix: obtain API key exclusively from process.env.API_KEY and use named parameter
+// Use a fresh instance for each request to ensure the most up-to-date configuration
 const getAiClient = () => {
-  const key = getApiKey();
-  if (!key) return null;
-  return new GoogleGenAI({ apiKey: key });
+  return new GoogleGenAI({ apiKey: process.env.API_KEY });
 };
 
 export const parseSmartTask = async (input: string): Promise<{
@@ -28,8 +14,8 @@ export const parseSmartTask = async (input: string): Promise<{
   dueDate?: string;
   tags: string[];
 }> => {
+  // Fix: initialize GoogleGenAI as per guidelines
   const ai = getAiClient();
-  if (!ai) return { title: input, priority: Priority.None, tags: [] };
   
   try {
     const response = await ai.models.generateContent({
@@ -50,6 +36,7 @@ export const parseSmartTask = async (input: string): Promise<{
       }
     });
 
+    // Fix: Access .text property directly (not as a method)
     const text = response.text;
     if (!text) return { title: input, priority: Priority.None, tags: [] };
     return JSON.parse(text);
@@ -61,7 +48,6 @@ export const parseSmartTask = async (input: string): Promise<{
 
 export const generateSubtasks = async (taskTitle: string): Promise<string[]> => {
   const ai = getAiClient();
-  if (!ai) return [];
   try {
     const response = await ai.models.generateContent({
       model: 'gemini-3-flash-preview',
@@ -74,6 +60,7 @@ export const generateSubtasks = async (taskTitle: string): Promise<string[]> => 
         }
       }
     });
+    // Fix: Access .text property directly
     return JSON.parse(response.text || "[]");
   } catch (error) {
     return [];
@@ -82,7 +69,6 @@ export const generateSubtasks = async (taskTitle: string): Promise<string[]> => 
 
 export const generateMagicList = async (prompt: string): Promise<{ title: string, items: string[] }> => {
   const ai = getAiClient();
-  if (!ai) return { title: prompt, items: [] };
   try {
     const response = await ai.models.generateContent({
       model: 'gemini-3-flash-preview',
@@ -99,6 +85,7 @@ export const generateMagicList = async (prompt: string): Promise<{ title: string
         }
       }
     });
+    // Fix: Access .text property directly
     return JSON.parse(response.text || `{"title": "${prompt}", "items": []}`);
   } catch (error) {
     console.error("Magic List generation failed:", error);
@@ -112,7 +99,6 @@ export const parseImageTask = async (base64Data: string, mimeType: string): Prom
   tags: string[];
 }> => {
   const ai = getAiClient();
-  if (!ai) return { title: "New Task from Image", description: "", tags: [] };
   try {
     const response = await ai.models.generateContent({
       model: 'gemini-3-flash-preview',
@@ -124,6 +110,7 @@ export const parseImageTask = async (base64Data: string, mimeType: string): Prom
       },
       config: { responseMimeType: "application/json" }
     });
+    // Fix: Access .text property directly
     return JSON.parse(response.text || "{}");
   } catch (error) {
     return { title: "Image Task", description: "Error", tags: [] };
@@ -132,12 +119,12 @@ export const parseImageTask = async (base64Data: string, mimeType: string): Prom
 
 export const transcribeAudio = async (base64Data: string, mimeType: string): Promise<string> => {
   const ai = getAiClient();
-  if (!ai) return "";
   try {
     const response = await ai.models.generateContent({
       model: 'gemini-2.5-flash-native-audio-preview-12-2025',
       contents: { parts: [{ inlineData: { data: base64Data, mimeType } }, { text: "Transcribe this." }] }
     });
+    // Fix: Access .text property directly
     return response.text || "";
   } catch (error) {
     return "";
@@ -146,12 +133,12 @@ export const transcribeAudio = async (base64Data: string, mimeType: string): Pro
 
 export const extractImageText = async (base64Data: string, mimeType: string): Promise<string> => {
   const ai = getAiClient();
-  if (!ai) return "";
   try {
     const response = await ai.models.generateContent({
       model: 'gemini-3-flash-preview',
       contents: { parts: [{ inlineData: { data: base64Data, mimeType } }, { text: "Extract text." }] }
     });
+    // Fix: Access .text property directly
     return response.text || "";
   } catch (error) {
     return "";
@@ -160,7 +147,6 @@ export const extractImageText = async (base64Data: string, mimeType: string): Pr
 
 export const parseFinancialSMS = async (smsText: string): Promise<Transaction | null> => {
   const ai = getAiClient();
-  if (!ai) return null;
 
   try {
     const response = await ai.models.generateContent({
@@ -184,6 +170,7 @@ export const parseFinancialSMS = async (smsText: string): Promise<Transaction | 
       }
     });
 
+    // Fix: Access .text property directly
     const parsed = JSON.parse(response.text || "{}");
     if (!parsed.is_transaction) return null;
 
@@ -209,7 +196,6 @@ export const parseFinancialSMS = async (smsText: string): Promise<Transaction | 
 
 export const getFinancialInsights = async (transactions: Transaction[]): Promise<string> => {
   const ai = getAiClient();
-  if (!ai) return "AI configuration missing.";
   
   if (transactions.length === 0) return "No transactions to analyze for this period.";
 
@@ -229,6 +215,7 @@ export const getFinancialInsights = async (transactions: Transaction[]): Promise
       ${summary}`,
     });
     
+    // Fix: Access .text property directly
     return response.text || "No insights found.";
   } catch (error) {
     console.error("Finance AI error:", error);

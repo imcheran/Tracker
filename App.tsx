@@ -1,4 +1,3 @@
-
 import React, { useState, useEffect, useRef, Suspense, lazy, useCallback } from 'react';
 import Sidebar from './components/Sidebar';
 import TaskView from './components/TaskView';
