@@ -37,105 +37,86 @@ const firebaseConfig = {
   measurementId: "G-131FE9F98E"
 };
 
-// --- Singleton State ---
-let appInstance: FirebaseApp | null = null;
-let authInstance: Auth | null = null;
-let dbInstance: Firestore | null = null;
-let analyticsInstance: any | null = null;
+// --- Singleton Instances ---
+let app: FirebaseApp | undefined;
+let auth: Auth | undefined;
+let db: Firestore | undefined;
+let analytics: any | undefined;
 
-// --- Internal Helper: Get or Initialize App ---
-const getFirebaseApp = (): FirebaseApp => {
-    if (appInstance) return appInstance;
-    
-    try {
-        if (getApps().length > 0) {
-            appInstance = getApp();
-        } else {
-            appInstance = initializeApp(firebaseConfig);
-        }
-    } catch (error) {
-        console.error("Firebase App Init Error:", error);
-        // Fallback: try to get default app even if check failed
-        appInstance = getApp(); 
+// --- Safe Initialization Logic ---
+const initializeFirebase = (): boolean => {
+  try {
+    // 1. Initialize App (Idempotent)
+    if (!getApps().length) {
+      app = initializeApp(firebaseConfig);
+    } else {
+      app = getApp();
     }
-    return appInstance!;
-};
 
-// --- Internal Helper: Get or Initialize Auth ---
-const getFirebaseAuth = (): Auth => {
-    if (authInstance) return authInstance;
-
-    try {
-        const app = getFirebaseApp();
-        authInstance = getAuth(app);
-        
-        // Optimistically set persistence, don't await
-        setPersistence(authInstance, browserLocalPersistence).catch(e => 
-            console.warn("Auth Persistence Warning:", e)
-        );
-    } catch (error) {
-        console.error("Firebase Auth Init Error:", error);
-        throw new Error("Failed to initialize authentication service.");
+    // 2. Initialize Auth
+    if (!auth && app) {
+      auth = getAuth(app);
+      // Non-blocking persistence setting
+      setPersistence(auth, browserLocalPersistence).catch(e =>
+        console.warn("Auth Persistence Warning:", e)
+      );
     }
-    return authInstance!;
-};
 
-// --- Internal Helper: Get or Initialize Firestore ---
-const getFirebaseDb = (): Firestore => {
-    if (dbInstance) return dbInstance;
-
-    try {
-        const app = getFirebaseApp();
+    // 3. Initialize Firestore
+    if (!db && app) {
+      try {
+        db = initializeFirestore(app, {
+          localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() })
+        });
+      } catch (e) {
+        console.warn("Firestore advanced persistence failed, falling back to default:", e);
         try {
-            dbInstance = initializeFirestore(app, {
-                localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() })
-            });
-        } catch (e) {
-            console.warn("Advanced Firestore persistence failed, using default:", e);
-            dbInstance = getFirestore(app);
+          db = getFirestore(app);
+        } catch (e2) {
+          console.error("Critical: Firestore Init Failed:", e2);
         }
-    } catch (error) {
-        console.error("Firestore Init Error:", error);
-        // Retry basic init
-        const app = getFirebaseApp();
-        dbInstance = getFirestore(app);
+      }
     }
-    return dbInstance!;
+
+    // 4. Initialize Analytics (Client-side only)
+    if (!analytics && app && typeof window !== 'undefined') {
+      try {
+        analytics = getAnalytics(app);
+      } catch (e) {
+        // Common failure due to adblockers, ignore
+      }
+    }
+
+    // 5. Initialize Capacitor Google Auth (Native Only)
+    if (Capacitor.isNativePlatform()) {
+      GoogleAuth.initialize({
+        clientId: '965709257556-i7958klip6ut3mb5fgaffh2p55q3attn.apps.googleusercontent.com',
+        scopes: ['profile', 'email', 'https://www.googleapis.com/auth/calendar.events'],
+        grantOfflineAccess: false,
+      }).catch(e => console.warn("GoogleAuth Plugin Warning:", e));
+    }
+
+    return !!app && !!auth;
+  } catch (error) {
+    console.error("CRITICAL: Firebase Initialization Error", error);
+    return false;
+  }
 };
 
-// --- Initialization Export (Optional Explicit Call) ---
+// --- Initialization Export ---
 export const initFirebase = (): boolean => {
-    try {
-        getFirebaseApp();
-        getFirebaseAuth();
-        getFirebaseDb();
-        
-        if (typeof window !== 'undefined' && !analyticsInstance) {
-            try {
-                analyticsInstance = getAnalytics(getFirebaseApp());
-            } catch (e) { /* ignore adblockers */ }
-        }
-
-        if (Capacitor.isNativePlatform()) {
-            GoogleAuth.initialize({
-                clientId: '965709257556-i7958klip6ut3mb5fgaffh2p55q3attn.apps.googleusercontent.com',
-                scopes: ['profile', 'email', 'https://www.googleapis.com/auth/calendar.events'],
-                grantOfflineAccess: false,
-            }).catch(e => console.warn("GoogleAuth Plugin Init:", e));
-        }
-        
-        return true;
-    } catch (e) {
-        console.error("Firebase Complete Init Failed:", e);
-        return false;
-    }
+  return initializeFirebase();
 };
 
 // --- Public API ---
 
 export const loginWithGoogle = async (): Promise<{ user: any; accessToken: string }> => {
-  const auth = getFirebaseAuth();
+  if (!initializeFirebase()) {
+      throw new Error("Failed to initialize authentication service.");
+  }
   
+  if (!auth) throw new Error("Authentication service not available");
+
   try {
     if (Capacitor.isNativePlatform()) {
       const googleUser = await GoogleAuth.signIn();
@@ -185,7 +166,7 @@ export const loginWithGoogle = async (): Promise<{ user: any; accessToken: strin
 };
 
 export const logoutUser = async (): Promise<void> => {
-  const auth = getFirebaseAuth();
+  if (!initializeFirebase() || !auth) return;
   try {
     localStorage.removeItem('google_access_token');
     if (Capacitor.isNativePlatform()) {
@@ -198,30 +179,27 @@ export const logoutUser = async (): Promise<void> => {
 };
 
 export const subscribeToAuthChanges = (callback: (user: any) => void) => {
-    try {
-        const auth = getFirebaseAuth();
-        return onAuthStateChanged(auth, (user: User | null) => {
-            if (user) {
-                callback({
-                    uid: user.uid,
-                    displayName: user.displayName,
-                    email: user.email,
-                    photoURL: user.photoURL
-                });
-            } else {
-                callback(null);
-            }
-        });
-    } catch (e) {
-        console.error("Auth Subscription Failed:", e);
+    if (!initializeFirebase() || !auth) {
         callback(null);
         return () => {};
     }
+    return onAuthStateChanged(auth, (user: User | null) => {
+        if (user) {
+            callback({
+                uid: user.uid,
+                displayName: user.displayName,
+                email: user.email,
+                photoURL: user.photoURL
+            });
+        } else {
+            callback(null);
+        }
+    });
 };
 
 export const saveUserDataToFirestore = async (uid: string, data: any) => {
+    if (!initializeFirebase() || !db) return;
     try {
-        const db = getFirebaseDb();
         const sanitized = JSON.parse(JSON.stringify(data));
         await setDoc(doc(db, "users", uid), sanitized, { merge: true });
     } catch (e) {
@@ -230,8 +208,8 @@ export const saveUserDataToFirestore = async (uid: string, data: any) => {
 };
 
 export const loadUserDataFromFirestore = async (uid: string) => {
+    if (!initializeFirebase() || !db) return null;
     try {
-        const db = getFirebaseDb();
         const docRef = doc(db, "users", uid);
         const docSnap = await getDoc(docRef);
         return docSnap.exists() ? docSnap.data() : null;
@@ -242,20 +220,15 @@ export const loadUserDataFromFirestore = async (uid: string) => {
 };
 
 export const subscribeToDataChanges = (uid: string, callback: (data: any) => void) => {
-    try {
-        const db = getFirebaseDb();
-        return onSnapshot(doc(db, "users", uid), 
-            (doc) => {
-                if (doc.exists()) {
-                    callback(doc.data());
-                }
-            }, 
-            (error) => {
-                console.error("Snapshot listener error:", error);
+    if (!initializeFirebase() || !db) return () => {};
+    return onSnapshot(doc(db, "users", uid), 
+        (doc) => {
+            if (doc.exists()) {
+                callback(doc.data());
             }
-        );
-    } catch (e) {
-        console.error("Data Subscription Failed:", e);
-        return () => {};
-    }
+        }, 
+        (error) => {
+            console.error("Snapshot listener error:", error);
+        }
+    );
 };
