@@ -108,7 +108,7 @@ const MatrixView: React.FC<MatrixViewProps> = ({ tasks, lists, onMenuClick, onUp
 
   const Quadrant = ({ id, title, color, bg, border, items }: any) => (
       <div 
-        className={`flex-1 flex flex-col rounded-xl border ${border} ${bg} overflow-hidden shadow-sm transition-colors`}
+        className={`flex-1 flex flex-col rounded-xl border ${border} ${bg} overflow-hidden shadow-sm transition-colors min-h-[200px]`}
         onDragOver={handleDragOver}
         onDrop={(e) => handleDrop(e, id)}
       >
@@ -154,7 +154,7 @@ const MatrixView: React.FC<MatrixViewProps> = ({ tasks, lists, onMenuClick, onUp
   );
 
   return (
-    <div className="flex-1 h-full p-2 bg-slate-50 overflow-hidden flex flex-col">
+    <div className="flex-1 h-full p-2 bg-slate-50 overflow-y-auto overflow-x-hidden flex flex-col">
        <div className="min-h-12 pt-safe flex items-center justify-between mb-2 px-2 shrink-0">
          <div className="flex items-center gap-2">
              <button onClick={onMenuClick} className="p-1 -ml-1 text-slate-500 hover:bg-slate-100 rounded-md transition-colors">
@@ -164,7 +164,7 @@ const MatrixView: React.FC<MatrixViewProps> = ({ tasks, lists, onMenuClick, onUp
          </div>
        </div>
        
-       <div className="flex-1 grid grid-cols-2 grid-rows-2 gap-2 min-h-0">
+       <div className="flex-1 grid grid-cols-1 md:grid-cols-2 grid-rows-2 md:grid-rows-2 gap-2 min-h-0 pb-safe">
           <Quadrant id="Q1" title="Urgent & Important" items={q1} color="text-red-600" bg="bg-red-50" border="border-red-100" />
           <Quadrant id="Q2" title="Not Urgent & Important" items={q2} color="text-yellow-600" bg="bg-yellow-50" border="border-yellow-100" />
           <Quadrant id="Q3" title="Urgent & Unimportant" items={q3} color="text-blue-600" bg="bg-blue-50" border="border-blue-100" />

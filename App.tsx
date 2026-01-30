@@ -1,3 +1,4 @@
+
 import React, { useState, useEffect, useRef, Suspense, lazy, useCallback } from 'react';
 import Sidebar from './components/Sidebar';
 import TaskView from './components/TaskView';
@@ -410,8 +411,7 @@ const App: React.FC = () => {
                         onMenuClick={() => setIsSidebarOpen(true)}
                         onChangeView={setCurrentView}
                         settings={settings}
-                        habits={habits}
-                        onUpdateHabit={(h) => setHabits(prev => prev.map(old => old.id === h.id ? h : old))}
+                        user={user}
                     />
                 )}
                 {currentView === ViewType.Calendar && (
