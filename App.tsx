@@ -96,6 +96,7 @@ const App: React.FC = () => {
       const saved = loadFromStorage<AppSettings>(STORAGE_KEYS.SETTINGS, {});
       
       const defaultFeatures = {
+          tasks: true, // IMPORTANT: Tasks must be enabled by default
           matrix: true,
           kanban: true,
           calendar: true,
@@ -225,7 +226,16 @@ const App: React.FC = () => {
       if (data.focusSessions) setFocusSessions(prev => mergeArrays(prev, data.focusSessions));
       
       if (data.settings) {
-          const defaultFeatures = { matrix: true, kanban: true, calendar: true, habits: true, focus: true, notes: true, finance: true };
+          const defaultFeatures = { 
+              tasks: true, // Ensure tasks enabled in incoming sync
+              matrix: true, 
+              kanban: true, 
+              calendar: true, 
+              habits: true, 
+              focus: true, 
+              notes: true, 
+              finance: true 
+          };
           const mergedFeatures = { ...defaultFeatures, ...(data.settings.features || {}) };
           setSettings({ ...data.settings, features: mergedFeatures });
       }
@@ -363,6 +373,18 @@ const App: React.FC = () => {
       }
   };
 
+  const handleGoogleLogin = async () => {
+      try {
+          const { user: u, accessToken: token } = await loginWithGoogle();
+          setUser(u);
+          setAccessToken(token);
+          localStorage.setItem('google_access_token', token);
+      } catch (e) { 
+          console.error("Login failed", e);
+          alert("Login failed"); 
+      }
+  };
+
   const renderContent = () => {
       if (selectedTaskId) {
           const task = tasks.find(t => t.id === selectedTaskId);
@@ -382,7 +404,24 @@ const App: React.FC = () => {
 
       switch (currentView) {
           case ViewType.Calendar:
-              return <CalendarView tasks={tasks} lists={lists} habits={habits} accessToken={accessToken} onToggleTask={handleToggleTask} onSelectTask={setSelectedTaskId} onUpdateTask={handleUpdateTask} onMenuClick={() => setIsSidebarOpen(true)} onConnectGCal={loginWithGoogle} onSync={() => accessToken && syncWithGoogleCalendar(accessToken)} isSyncing={isSyncingCalendar} user={user} />;
+              return <CalendarView 
+                  tasks={tasks} 
+                  lists={lists} 
+                  habits={habits} 
+                  accessToken={accessToken} 
+                  onToggleTask={handleToggleTask} 
+                  onSelectTask={setSelectedTaskId} 
+                  onUpdateTask={handleUpdateTask} 
+                  onMenuClick={() => setIsSidebarOpen(true)} 
+                  onConnectGCal={handleGoogleLogin} 
+                  onSync={() => accessToken && syncWithGoogleCalendar(accessToken)} 
+                  isSyncing={isSyncingCalendar} 
+                  user={user} 
+                  onTokenExpired={() => {
+                      setAccessToken(null);
+                      localStorage.removeItem('google_access_token');
+                  }}
+              />;
           case ViewType.Matrix:
               return <MatrixView tasks={tasks} lists={lists} onMenuClick={() => setIsSidebarOpen(true)} onUpdateTask={handleUpdateTask} onAddTask={handleAddTask} onSelectTask={setSelectedTaskId} />;
           case ViewType.Kanban:
@@ -438,14 +477,7 @@ const App: React.FC = () => {
                 theme={theme}
                 onThemeToggle={() => setTheme(theme === 'light' ? 'dark' : 'light')}
                 user={user}
-                onLogin={async () => {
-                    try {
-                        const { user: u, accessToken: token } = await loginWithGoogle();
-                        setUser(u);
-                        setAccessToken(token);
-                        localStorage.setItem('google_access_token', token);
-                    } catch (e) { alert("Login failed"); }
-                }}
+                onLogin={handleGoogleLogin}
                 onLogout={async () => {
                     await logoutUser();
                     setUser(null);
@@ -460,13 +492,8 @@ const App: React.FC = () => {
                 onClose={() => setShowProfileMenu(false)}
                 onLogout={async () => { await logoutUser(); setUser(null); setShowProfileMenu(false); }}
                 onLogin={async () => {
-                    try {
-                        const { user: u, accessToken: token } = await loginWithGoogle();
-                        setUser(u);
-                        setAccessToken(token);
-                        localStorage.setItem('google_access_token', token);
-                        setShowProfileMenu(false);
-                    } catch (e) { alert("Login failed"); }
+                    await handleGoogleLogin();
+                    setShowProfileMenu(false);
                 }}
                 onSettings={() => { setShowProfileMenu(false); setShowSettings(true); }}
             />

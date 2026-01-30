@@ -1,5 +1,5 @@
 
-import { initializeApp, getApps, getApp } from "firebase/app";
+import { initializeApp, getApps, getApp, FirebaseApp } from "firebase/app";
 import { 
   getAuth, 
   signInWithCredential, 
@@ -9,7 +9,8 @@ import {
   signInWithPopup,
   User,
   browserLocalPersistence,
-  setPersistence
+  setPersistence,
+  Auth
 } from "firebase/auth";
 import { getAnalytics } from "firebase/analytics";
 import { 
@@ -20,7 +21,8 @@ import {
   onSnapshot,
   initializeFirestore, 
   persistentLocalCache, 
-  persistentMultipleTabManager 
+  persistentMultipleTabManager,
+  Firestore
 } from "firebase/firestore";
 import { GoogleAuth } from '@codetrix-studio/capacitor-google-auth';
 import { Capacitor } from '@capacitor/core';
@@ -36,47 +38,60 @@ const firebaseConfig = {
 };
 
 // --- Top-Level Initialization ---
-const app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApp();
-
-// Initialize services with a fallback or lazy pattern
-let auth: any;
-let db: any;
+let app: FirebaseApp;
+let auth: Auth | undefined;
+let db: Firestore | undefined;
 
 try {
-  // Try initializing with explicit app instance
-  auth = getAuth(app);
-} catch (e) {
-  console.warn("Error initializing auth with explicit app, falling back to default:", e);
-  try {
-    auth = getAuth();
-  } catch (e2) {
-    console.error("Critical: Failed to initialize Firebase Auth", e2);
-  }
+    if (getApps().length === 0) {
+        app = initializeApp(firebaseConfig);
+    } else {
+        app = getApp();
+    }
+} catch (error) {
+    console.error("Critical: Failed to get/init Firebase App", error);
+    // Attempt to re-init with a unique name if default failed (rare edge case)
+    try {
+        app = initializeApp(firebaseConfig, "fallback-app");
+    } catch (e2) {
+        console.error("Critical: Fallback app init failed", e2);
+        throw e2; // Cannot proceed without app
+    }
 }
 
-try {
-  // Initialize Firestore with Persistence Enabled
-  // This allows data to be saved locally immediately (IndexedDB) and synced when online.
-  // This robustly prevents data loss if the app is closed or updated before sync completes.
-  db = initializeFirestore(app, {
-    localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() })
-  });
-} catch (e) {
-  // If already initialized (e.g. hot reload environments), fallback to getting instance
-  try {
-    db = getFirestore(app);
-  } catch (e2) {
-    console.error("Critical: Failed to initialize Firestore", e2);
-  }
+// Initialize Auth
+if (app) {
+    try {
+        auth = getAuth(app);
+        // Set persistence immediately
+        setPersistence(auth, browserLocalPersistence).catch(err => 
+            console.warn("Auth persistence warning:", err)
+        );
+    } catch (e) {
+        console.error("Critical: Failed to initialize Firebase Auth", e);
+    }
 }
 
-// Ensure persistence is set immediately if auth exists
-if (auth) {
-  setPersistence(auth, browserLocalPersistence).catch(console.error);
+// Initialize Firestore
+if (app) {
+    try {
+        // Try enabling persistence first
+        db = initializeFirestore(app, {
+            localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() })
+        });
+    } catch (e) {
+        console.warn("Firestore persistence init failed, falling back to default.", e);
+        try {
+            // Fallback to standard instance
+            db = getFirestore(app);
+        } catch (e2) {
+            console.error("Critical: Failed to initialize Firestore", e2);
+        }
+    }
 }
 
 let analytics;
-if (typeof window !== 'undefined') {
+if (typeof window !== 'undefined' && app) {
   try {
     analytics = getAnalytics(app);
   } catch (e) {
@@ -107,8 +122,6 @@ export const loginWithGoogle = async (): Promise<{ user: any; accessToken: strin
   if (!auth) throw new Error("Firebase Auth not initialized");
   
   try {
-    await setPersistence(auth, browserLocalPersistence);
-
     if (Capacitor.isNativePlatform()) {
       const googleUser = await GoogleAuth.signIn();
       const credential = GoogleAuthProvider.credential(googleUser.authentication.idToken);
@@ -128,7 +141,6 @@ export const loginWithGoogle = async (): Promise<{ user: any; accessToken: strin
       const result = await signInWithPopup(auth, provider);
       const credential = GoogleAuthProvider.credentialFromResult(result);
       
-      // Store token in local storage for persistence across reloads (simple fallback)
       if (credential?.accessToken) {
         localStorage.setItem('google_access_token', credential.accessToken);
       }
@@ -164,6 +176,8 @@ export const logoutUser = async (): Promise<void> => {
 
 export const subscribeToAuthChanges = (callback: (user: any) => void) => {
     if (!auth) {
+        // If auth failed to load, return null immediately so app doesn't hang waiting
+        console.warn("Auth not initialized, returning null user");
         callback(null);
         return () => {};
     }
@@ -185,8 +199,6 @@ export const saveUserDataToFirestore = async (uid: string, data: any) => {
     if (!db) return;
     try {
         const sanitized = JSON.parse(JSON.stringify(data));
-        // Using merge: true ensures we don't overwrite fields if we send partial updates, 
-        // though here we usually send the full state object.
         await setDoc(doc(db, "users", uid), sanitized, { merge: true });
     } catch (e) {
         console.error("Error saving data to Firestore", e);
@@ -197,7 +209,6 @@ export const loadUserDataFromFirestore = async (uid: string) => {
     if (!db) return null;
     try {
         const docRef = doc(db, "users", uid);
-        // With persistence enabled, this will check local cache first if offline
         const docSnap = await getDoc(docRef);
         return docSnap.exists() ? docSnap.data() : null;
     } catch (e) {

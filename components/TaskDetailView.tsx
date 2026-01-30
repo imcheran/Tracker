@@ -221,8 +221,8 @@ const TaskDetailView: React.FC<TaskDetailViewProps> = ({
                 contentEditable 
                 onBlur={handleEditorBlur} 
                 dangerouslySetInnerHTML={{ __html: description }} 
-                className={`w-full text-base bg-transparent border-none outline-none min-h-[100px] empty:before:content-[attr(placeholder)] empty:before:text-slate-400/70 ${textColorClass}`}
-                placeholder="Note"
+                className={`w-full text-base bg-transparent border-none outline-none min-h-[100px] empty:before:content-[attr(data-placeholder)] empty:before:text-slate-400/70 ${textColorClass}`}
+                data-placeholder="Note"
               />
 
               {/* Child Tasks Section (Real Tasks) */}
