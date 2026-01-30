@@ -1,10 +1,11 @@
+
 import React, { useState, useEffect } from 'react';
 import { Habit, HabitFrequencyType, HabitSection } from '../types';
 import { 
   X, Check, ChevronRight, ChevronLeft, Plus, 
   Calendar, Clock, Bell, RefreshCw, Sun, Moon, Coffee, 
   Layout, Target, Quote, Image as ImageIcon,
-  ArrowRight, ArrowLeft, Trash2, Settings
+  ArrowRight, ArrowLeft, Trash2, Settings, LayoutTemplate
 } from 'lucide-react';
 import { format, addYears } from 'date-fns';
 
@@ -39,19 +40,6 @@ const CATEGORIES: Record<string, { name: string, icon: string, quote: string, co
         { name: 'Floss', icon: '🦷', quote: 'Healthy smile', color: '#3b82f6' },
         { name: 'Sleep 8 hours', icon: '😴', quote: 'Rest and recharge', color: '#6366f1' },
         { name: 'Walk', icon: '🚶', quote: 'Keep moving', color: '#10b981' },
-    ],
-    'Sports': [
-        { name: 'Running', icon: '🏃', quote: 'Run for your life', color: '#ef4444' },
-        { name: 'Plank', icon: '🪵', quote: 'Core strength', color: '#f59e0b' },
-        { name: 'Push-ups', icon: '💪', quote: 'Build strength', color: '#3b82f6' },
-        { name: 'Yoga', icon: '🧘', quote: 'Flexibility and balance', color: '#8b5cf6' },
-        { name: 'Cycling', icon: '🚴', quote: 'Enjoy the ride', color: '#10b981' },
-    ],
-    'Mindset': [
-        { name: 'Gratitude', icon: '🙏', quote: 'Be thankful', color: '#facc15' },
-        { name: 'Positive Affirmation', icon: '✨', quote: 'Believe in yourself', color: '#ec4899' },
-        { name: 'Deep breathing', icon: '🌬️', quote: 'Breathe in, breathe out', color: '#3b82f6' },
-        { name: 'Visualization', icon: '👁️', quote: 'See your success', color: '#8b5cf6' },
     ]
 };
 
@@ -77,11 +65,16 @@ const HabitFormSheet: React.FC<HabitFormSheetProps> = ({ isOpen, onClose, onSave
   const [startDate, setStartDate] = useState(new Date());
   const [endDate, setEndDate] = useState<Date | undefined>(undefined); // Forever
   const [reminders, setReminders] = useState<string[]>([]);
+  const [isAutoLog, setIsAutoLog] = useState(false);
+  const [showWidget, setShowWidget] = useState(false);
   
   // Goal State
   const [targetValue, setTargetValue] = useState<number | undefined>(undefined);
   const [unit, setUnit] = useState('');
+  
+  // Modal Visibility
   const [showGoalModal, setShowGoalModal] = useState(false);
+  const [showDateModal, setShowDateModal] = useState<'start' | 'end' | null>(null);
 
   useEffect(() => {
     if (isOpen) {
@@ -111,6 +104,8 @@ const HabitFormSheet: React.FC<HabitFormSheetProps> = ({ isOpen, onClose, onSave
       setReminders([]);
       setTargetValue(undefined);
       setUnit('');
+      setIsAutoLog(false);
+      setShowWidget(false);
       setSelectedCategory('Suggested');
   };
 
@@ -128,6 +123,8 @@ const HabitFormSheet: React.FC<HabitFormSheetProps> = ({ isOpen, onClose, onSave
       setReminders(data.reminders || []);
       setTargetValue(data.targetValue);
       setUnit(data.unit || '');
+      setIsAutoLog(data.isAutoLog || false);
+      setShowWidget(data.showWidget || false);
   };
 
   const handleSelectPreset = (preset: any) => {
@@ -156,6 +153,8 @@ const HabitFormSheet: React.FC<HabitFormSheetProps> = ({ isOpen, onClose, onSave
       reminders,
       targetValue,
       unit,
+      isAutoLog,
+      showWidget,
       history: initialData?.history || {},
       createdDate: initialData?.createdDate || new Date(),
     };
@@ -201,8 +200,6 @@ const HabitFormSheet: React.FC<HabitFormSheetProps> = ({ isOpen, onClose, onSave
                     <span className="text-lg font-bold ml-2">Gallery</span>
                 </div>
                 <div className="flex items-center gap-2 text-slate-400">
-                    <button className="p-2 hover:bg-slate-800 rounded-full"><Trash2 size={20}/></button>
-                    <button className="p-2 hover:bg-slate-800 rounded-full"><Settings size={20}/></button>
                     <button onClick={() => { resetData(); setStep('basics'); }} className="p-2 bg-blue-600/20 text-blue-500 hover:bg-blue-600/30 rounded-full"><Plus size={20}/></button>
                 </div>
             </div>
@@ -242,7 +239,7 @@ const HabitFormSheet: React.FC<HabitFormSheetProps> = ({ isOpen, onClose, onSave
                 ))}
             </div>
 
-            <div className="p-4 bg-[#1e293b] border-t border-slate-700/50 shrink-0">
+            <div className="p-4 bg-[#1e293b] border-t border-slate-700/50 pb-safe shrink-0">
                 <button 
                     onClick={() => { resetData(); setStep('basics'); }}
                     className="w-full py-3 bg-[#e65100] hover:bg-[#ef6c00] text-white font-bold rounded-full shadow-lg transition-transform active:scale-95"
@@ -257,7 +254,7 @@ const HabitFormSheet: React.FC<HabitFormSheetProps> = ({ isOpen, onClose, onSave
   if (step === 'basics') {
       return (
         <div className="fixed inset-0 z-[60] bg-slate-900 text-white animate-android-view flex flex-col">
-            <div className="h-14 flex items-center px-4">
+            <div className="h-14 flex items-center px-4 shrink-0">
                 <button onClick={() => setStep('gallery')} className="p-2 -ml-2 text-slate-400 hover:text-white rounded-full"><ArrowLeft size={24}/></button>
                 <span className="text-lg font-bold ml-2">New Habit</span>
             </div>
@@ -325,7 +322,7 @@ const HabitFormSheet: React.FC<HabitFormSheetProps> = ({ isOpen, onClose, onSave
                 </div>
             </div>
 
-            <div className="p-4 bg-slate-900">
+            <div className="p-4 bg-slate-900 border-t border-slate-800 pb-safe shrink-0">
                 <button 
                     onClick={() => setStep('settings')}
                     disabled={!name}
@@ -342,9 +339,9 @@ const HabitFormSheet: React.FC<HabitFormSheetProps> = ({ isOpen, onClose, onSave
   
   return (
     <div className="fixed inset-0 z-[60] bg-slate-900 text-white animate-android-view flex flex-col">
-        <div className="h-14 flex items-center px-4">
+        <div className="h-14 flex items-center px-4 shrink-0 border-b border-slate-800/50">
             <button onClick={() => setStep('basics')} className="p-2 -ml-2 text-slate-400 hover:text-white rounded-full"><ArrowLeft size={24}/></button>
-            <span className="text-lg font-bold ml-2">New Habit</span>
+            <span className="text-lg font-bold ml-2">Habit Settings</span>
         </div>
 
         <div className="flex-1 overflow-y-auto p-4 space-y-6">
@@ -414,15 +411,15 @@ const HabitFormSheet: React.FC<HabitFormSheetProps> = ({ isOpen, onClose, onSave
                     </div>
                 </div>
 
-                <div className="flex items-center justify-between p-4 cursor-pointer hover:bg-slate-700/50 transition-colors">
+                <div onClick={() => setShowDateModal('start')} className="flex items-center justify-between p-4 cursor-pointer hover:bg-slate-700/50 transition-colors">
                     <span className="font-medium text-slate-200">Start Date</span>
                     <div className="flex items-center gap-2">
-                         <span className="text-sm text-slate-500">{format(startDate, 'MMM d')}</span>
+                         <span className="text-sm text-slate-500">{format(startDate, 'MMM d, yyyy')}</span>
                          {ArrowIcon}
                     </div>
                 </div>
 
-                <div className="flex items-center justify-between p-4 cursor-pointer hover:bg-slate-700/50 transition-colors">
+                <div onClick={() => setShowDateModal('end')} className="flex items-center justify-between p-4 cursor-pointer hover:bg-slate-700/50 transition-colors">
                     <span className="font-medium text-slate-200">Goal Days</span>
                     <div className="flex items-center gap-2">
                          <span className="text-sm text-slate-500">{endDate ? format(endDate, 'MMM d, yyyy') : 'Forever'}</span>
@@ -458,6 +455,7 @@ const HabitFormSheet: React.FC<HabitFormSheetProps> = ({ isOpen, onClose, onSave
                     <div className="flex flex-wrap gap-2">
                         {reminders.map((r, i) => (
                             <div key={i} className="flex items-center gap-2 bg-slate-700 text-slate-200 px-3 py-1.5 rounded-lg text-sm font-bold">
+                                <Clock size={12} className="text-orange-500"/>
                                 {r}
                                 <X size={14} className="text-slate-400 cursor-pointer hover:text-white" onClick={() => removeReminder(i)} />
                             </div>
@@ -469,32 +467,45 @@ const HabitFormSheet: React.FC<HabitFormSheetProps> = ({ isOpen, onClose, onSave
                 </button>
             </div>
 
-            <div className="bg-slate-800 rounded-2xl p-4 flex justify-between items-center">
+            <div className="bg-slate-800 rounded-2xl p-4 flex justify-between items-center cursor-pointer" onClick={() => setIsAutoLog(!isAutoLog)}>
                 <span className="font-medium text-slate-200">Auto pop-up of habit log</span>
-                <div className="w-12 h-6 bg-slate-600 rounded-full relative cursor-pointer">
-                    <div className="absolute top-1 left-1 w-4 h-4 bg-white rounded-full shadow-sm"></div>
+                <div className={`w-12 h-6 rounded-full relative transition-colors ${isAutoLog ? 'bg-orange-500' : 'bg-slate-600'}`}>
+                    <div className={`absolute top-1 w-4 h-4 bg-white rounded-full shadow-sm transition-transform ${isAutoLog ? 'left-7' : 'left-1'}`}></div>
+                </div>
+            </div>
+
+            {/* Widget Option */}
+            <div className="bg-slate-800 rounded-2xl p-4 flex justify-between items-center cursor-pointer" onClick={() => setShowWidget(!showWidget)}>
+                <div className="flex flex-col">
+                    <span className="font-medium text-slate-200">Show as Widget</span>
+                    <span className="text-xs text-slate-500 mt-0.5">Pin to Today view dashboard</span>
+                </div>
+                <div className={`w-12 h-6 rounded-full relative transition-colors ${showWidget ? 'bg-orange-500' : 'bg-slate-600'}`}>
+                    <div className={`absolute top-1 w-4 h-4 bg-white rounded-full shadow-sm transition-transform ${showWidget ? 'left-7' : 'left-1'}`}></div>
                 </div>
             </div>
 
         </div>
 
-        <div className="p-4 bg-slate-900">
+        {/* Footer with correct flex/sticky positioning */}
+        <div className="p-4 bg-slate-900 border-t border-slate-800 pb-safe shrink-0 z-20 sticky bottom-0">
              <button 
                  onClick={handleSave}
-                 className="w-full py-3 bg-orange-500 text-white font-bold rounded-full shadow-lg hover:bg-orange-600 transition-colors"
+                 className="w-full py-3 bg-orange-500 text-white font-bold rounded-full shadow-lg hover:bg-orange-600 transition-colors active:scale-95"
              >
                  Save
              </button>
         </div>
 
+        {/* Goal Modal */}
         {showGoalModal && (
-            <div className="fixed inset-0 z-[70] bg-black/60 flex items-center justify-center p-6 animate-in fade-in">
-                <div className="bg-slate-800 w-full max-w-sm rounded-2xl overflow-hidden shadow-2xl animate-in zoom-in-95">
+            <div className="fixed inset-0 z-[70] bg-black/60 flex items-center justify-center p-6 animate-in fade-in" onClick={() => setShowGoalModal(false)}>
+                <div className="bg-slate-800 w-full max-w-sm rounded-2xl overflow-hidden shadow-2xl animate-in zoom-in-95" onClick={e => e.stopPropagation()}>
                     <div className="p-6 space-y-6">
                         <h3 className="text-lg font-bold text-white">Goal</h3>
                         
                         <div className="space-y-4">
-                            <label className="flex items-center gap-3 cursor-pointer group p-2 hover:bg-slate-700/50 rounded-lg">
+                            <label className="flex items-center gap-3 cursor-pointer group p-2 hover:bg-slate-700/50 rounded-lg transition-colors">
                                 <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center ${!targetValue ? 'border-orange-500' : 'border-slate-500'}`}>
                                     {!targetValue && <div className="w-2.5 h-2.5 bg-orange-500 rounded-full"/>}
                                 </div>
@@ -502,7 +513,7 @@ const HabitFormSheet: React.FC<HabitFormSheetProps> = ({ isOpen, onClose, onSave
                                 <input type="radio" checked={!targetValue} onChange={() => setTargetValue(undefined)} className="hidden"/>
                             </label>
 
-                            <label className="flex items-center gap-3 cursor-pointer group p-2 hover:bg-slate-700/50 rounded-lg">
+                            <label className="flex items-center gap-3 cursor-pointer group p-2 hover:bg-slate-700/50 rounded-lg transition-colors">
                                 <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center ${targetValue ? 'border-orange-500' : 'border-slate-500'}`}>
                                     {targetValue && <div className="w-2.5 h-2.5 bg-orange-500 rounded-full"/>}
                                 </div>
@@ -520,7 +531,7 @@ const HabitFormSheet: React.FC<HabitFormSheetProps> = ({ isOpen, onClose, onSave
                                             type="number" 
                                             value={targetValue} 
                                             onChange={(e) => setTargetValue(Number(e.target.value))}
-                                            className="w-full bg-slate-800 text-white p-2 rounded-lg outline-none border border-slate-700 focus:border-orange-500"
+                                            className="w-full bg-slate-800 text-white p-2 rounded-lg outline-none border border-slate-700 focus:border-orange-500 transition-colors"
                                         />
                                     </div>
                                     <div className="flex-1 space-y-1">
@@ -529,7 +540,7 @@ const HabitFormSheet: React.FC<HabitFormSheetProps> = ({ isOpen, onClose, onSave
                                             value={unit} 
                                             onChange={(e) => setUnit(e.target.value)}
                                             placeholder="Count"
-                                            className="w-full bg-slate-800 text-white p-2 rounded-lg outline-none border border-slate-700 focus:border-orange-500"
+                                            className="w-full bg-slate-800 text-white p-2 rounded-lg outline-none border border-slate-700 focus:border-orange-500 transition-colors"
                                         />
                                     </div>
                                 </div>
@@ -539,6 +550,38 @@ const HabitFormSheet: React.FC<HabitFormSheetProps> = ({ isOpen, onClose, onSave
                     <div className="flex justify-end p-4 gap-4 bg-slate-900/50">
                         <button onClick={() => setShowGoalModal(false)} className="text-slate-400 font-bold hover:text-white px-4 py-2 rounded-lg transition-colors">CANCEL</button>
                         <button onClick={() => setShowGoalModal(false)} className="text-orange-500 font-bold hover:bg-slate-800 px-4 py-2 rounded-lg transition-colors">OK</button>
+                    </div>
+                </div>
+            </div>
+        )}
+
+        {/* Date Picker Modal (Start or End) */}
+        {showDateModal && (
+            <div className="fixed inset-0 z-[70] bg-black/60 flex items-center justify-center p-6 animate-in fade-in" onClick={() => setShowDateModal(null)}>
+                <div className="bg-slate-800 w-full max-w-sm rounded-2xl overflow-hidden shadow-2xl animate-in zoom-in-95" onClick={e => e.stopPropagation()}>
+                    <div className="p-6 space-y-6">
+                        <h3 className="text-lg font-bold text-white">{showDateModal === 'start' ? 'Start Date' : 'Goal Days'}</h3>
+                        <input 
+                            type="date" 
+                            className="w-full bg-slate-900 text-white p-4 rounded-xl outline-none border border-slate-700 focus:border-orange-500 transition-colors"
+                            value={showDateModal === 'start' ? format(startDate, 'yyyy-MM-dd') : endDate ? format(endDate, 'yyyy-MM-dd') : ''}
+                            onChange={(e) => {
+                                const d = e.target.value ? new Date(e.target.value) : undefined;
+                                if (showDateModal === 'start' && d) setStartDate(d);
+                                if (showDateModal === 'end') setEndDate(d);
+                            }}
+                        />
+                        {showDateModal === 'end' && (
+                            <button 
+                                onClick={() => setEndDate(undefined)} 
+                                className={`w-full py-3 rounded-xl font-bold transition-colors ${!endDate ? 'bg-orange-500 text-white' : 'bg-slate-700 text-slate-400'}`}
+                            >
+                                Forever
+                            </button>
+                        )}
+                    </div>
+                    <div className="flex justify-end p-4 gap-4 bg-slate-900/50">
+                        <button onClick={() => setShowDateModal(null)} className="text-orange-500 font-bold hover:bg-slate-800 px-4 py-2 rounded-lg transition-colors">Done</button>
                     </div>
                 </div>
             </div>

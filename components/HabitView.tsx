@@ -8,9 +8,8 @@ import {
 } from 'lucide-react';
 import { 
   format, eachDayOfInterval, isSameDay, addDays, 
-  endOfWeek, getDay, isSameMonth, addMonths, addWeeks 
+  endOfWeek, getDay, isSameMonth, addMonths, addWeeks, isAfter, isBefore 
 } from 'date-fns';
-// Fix: Added missing import for HabitFormSheet
 import HabitFormSheet from './HabitFormSheet';
 
 // Helper functions for date-fns members reported as missing
@@ -47,13 +46,26 @@ const HabitDetailView: React.FC<HabitDetailViewProps> = ({ habit, onClose, onTog
   const totalCheckins = Object.values(history).filter((h: HabitLog) => h.completed).length;
   const monthlyCheckins = monthLogs.length;
   
-  // -- New Monthly Target Logic --
+  // -- Updated Monthly Target Logic with Date Constraints --
   const getMonthlyTarget = () => {
-      const start = startOfMonth(currentMonth);
-      const end = endOfMonth(currentMonth);
+      let start = startOfMonth(currentMonth);
+      let end = endOfMonth(currentMonth);
       
+      // Clamp start/end based on habit duration
+      if (habit.startDate && isAfter(new Date(habit.startDate), start)) {
+          start = new Date(habit.startDate);
+      }
+      if (habit.endDate && isBefore(new Date(habit.endDate), end)) {
+          end = new Date(habit.endDate);
+      }
+      
+      // If valid range doesn't overlap with current month at all, return 0
+      if (isAfter(start, end)) return 0;
+
       if (habit.frequencyType === 'weekly') {
-          return (habit.frequencyCount || 1) * 4;
+          // Approx weeks
+          const weeks = Math.ceil((end.getDate() - start.getDate() + 1) / 7);
+          return (habit.frequencyCount || 1) * weeks;
       }
       
       if (habit.frequencyType === 'interval') {
@@ -73,18 +85,19 @@ const HabitDetailView: React.FC<HabitDetailViewProps> = ({ habit, onClose, onTog
   const calculateStreak = () => {
     let streak = 0;
     const today = new Date();
-    // Limit loop to avoiding performance issues, 365 days is sufficient
+    // Limit loop
     for (let i = 0; i < 365; i++) {
         const date = subDays(today, i);
+        // Stop if before start date
+        if (habit.startDate && isBefore(date, new Date(habit.startDate))) break;
+
         const dateStr = format(date, 'yyyy-MM-dd');
         const log = history[dateStr] as HabitLog | undefined;
         
         if (log?.completed) {
             streak++;
         } else {
-            // If it's today (i===0) and not done, we don't break streak yet, just don't count it.
-            if (i === 0) continue;
-            // Otherwise, streak is broken
+            if (i === 0) continue; // Today doesn't break streak
             break;
         }
     }
@@ -99,13 +112,11 @@ const HabitDetailView: React.FC<HabitDetailViewProps> = ({ habit, onClose, onTog
     .filter(([date, log]) => date.startsWith(currentMonthStr) && log.completed)
     .sort((a, b) => b[0].localeCompare(a[0]));
     
-  // Simple edit handling
   const [showEditSheet, setShowEditSheet] = useState(false);
   const [showMenu, setShowMenu] = useState(false);
 
   return (
     <div className="h-full flex flex-col bg-white text-slate-900 animate-in slide-in-from-right duration-300 font-sans z-40 relative">
-      {/* Header - Safe Area */}
       <div className="min-h-16 pt-safe pb-2 flex items-center justify-between px-4 shrink-0 border-b border-slate-100 bg-white z-10">
           <div className="flex items-center gap-4">
               <button onClick={onClose} className="text-slate-500 hover:text-slate-800 p-2 -ml-2 rounded-full hover:bg-slate-50"><ArrowLeft size={24} /></button>
@@ -152,12 +163,22 @@ const HabitDetailView: React.FC<HabitDetailViewProps> = ({ habit, onClose, onTog
                     const dateStr = format(day, 'yyyy-MM-dd');
                     const isCompleted = history[dateStr]?.completed;
                     const isCurrentMonth = isSameMonth(day, currentMonth);
+                    
+                    // Check validity range
+                    let isValid = true;
+                    if (habit.startDate && isBefore(day, new Date(habit.startDate)) && !isSameDay(day, new Date(habit.startDate))) isValid = false;
+                    if (habit.endDate && isAfter(day, new Date(habit.endDate))) isValid = false;
+
                     return (
                         <div key={i} className="flex justify-center items-center h-10">
                             <button
-                                onClick={() => onToggleCheck(dateStr)}
-                                disabled={!isCurrentMonth}
-                                className={`w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold transition-all ${!isCurrentMonth ? 'text-slate-300' : 'text-slate-600'} ${isCompleted ? 'bg-blue-600 text-white shadow-md' : 'hover:bg-slate-100'} ${isCurrentMonth && !isCompleted ? 'bg-slate-50' : ''}`}
+                                onClick={() => isValid && onToggleCheck(dateStr)}
+                                disabled={!isCurrentMonth || !isValid}
+                                className={`w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold transition-all 
+                                    ${!isCurrentMonth || !isValid ? 'text-slate-200 cursor-default' : 'text-slate-600 hover:bg-slate-100'} 
+                                    ${isCompleted ? 'bg-blue-600 text-white shadow-md' : ''} 
+                                    ${isCurrentMonth && !isCompleted && isValid ? 'bg-slate-50' : ''}`
+                                }
                                 style={isCompleted ? { backgroundColor: habit.color, boxShadow: `0 2px 6px ${habit.color}60` } : undefined}
                             >
                                 {format(day, 'd')}
@@ -225,13 +246,11 @@ const HabitDetailView: React.FC<HabitDetailViewProps> = ({ habit, onClose, onTog
 };
 
 // --- Sub-Component: HabitStatsView ---
-
+// (Unchanged from original)
 type Tab = 'Week' | 'Month' | 'Record';
-
 export const HabitStatsView: React.FC<{ habits: Habit[]; onClose?: () => void }> = ({ habits, onClose }) => {
   const [activeTab, setActiveTab] = useState<Tab>('Month');
   const [currentDate, setCurrentDate] = useState(new Date());
-
   const activeHabits = habits.filter(h => !h.isArchived);
 
   const renderWeekView = () => {
@@ -322,7 +341,6 @@ export const HabitStatsView: React.FC<{ habits: Habit[]; onClose?: () => void }>
 
   return (
     <div className="flex-1 h-full flex flex-col bg-slate-50 text-slate-900 relative overflow-hidden font-sans">
-        {/* Header - Safe Area */}
         <div className="min-h-14 pt-safe pb-2 flex items-center justify-between px-4 shrink-0 bg-white z-10 border-b border-slate-200 shadow-sm">
              {onClose ? <button onClick={onClose} className="p-2 -ml-2 text-slate-500 hover:text-slate-800"><X size={24}/></button> : <div className="w-10"></div>}
              <div className="flex bg-slate-100 rounded-lg p-1">
@@ -357,11 +375,49 @@ const HabitView: React.FC<HabitViewProps> = ({ habits, onToggleHabit, onUpdateHa
   const [selectedHabitId, setSelectedHabitId] = useState<string | null>(null);
   const [showAddSheet, setShowAddSheet] = useState(false);
   const [selectedDate, setSelectedDate] = useState(new Date());
+  
+  // Log Popup State
+  const [logPopupData, setLogPopupData] = useState<{ habitId: string, date: string } | null>(null);
+  const [logNote, setLogNote] = useState('');
+  const [logMood, setLogMood] = useState('😄');
 
   const weekStart = startOfWeek(selectedDate, { weekStartsOn: 1 });
   const weekDays = eachDayOfInterval({ start: weekStart, end: endOfWeek(selectedDate, { weekStartsOn: 1 }) });
   const activeHabits = habits.filter(h => !h.isArchived);
   const selectedDateStr = format(selectedDate, 'yyyy-MM-dd');
+
+  const handleToggle = (habit: Habit, dateStr: string) => {
+      onToggleHabit(habit.id, dateStr);
+      // Check if we need to show log popup
+      // Logic: Only show popup if it was just marked completed (not unchecking) and isAutoLog is true.
+      // Since onToggleHabit is async/prop-based, we check current state: if it's currently NOT completed, we assume it's becoming completed.
+      const isCurrentlyCompleted = (habit.history || {})[dateStr]?.completed;
+      if (!isCurrentlyCompleted && habit.isAutoLog) {
+          setLogPopupData({ habitId: habit.id, date: dateStr });
+          setLogNote('');
+          setLogMood('😄');
+      }
+  };
+
+  const handleSaveLog = () => {
+      if (logPopupData) {
+          const habit = habits.find(h => h.id === logPopupData.habitId);
+          if (habit) {
+              const updatedHistory = { 
+                  ...habit.history, 
+                  [logPopupData.date]: { 
+                      ...habit.history[logPopupData.date], 
+                      completed: true, // Ensure it stays completed
+                      timestamp: Date.now(),
+                      mood: logMood, 
+                      note: logNote 
+                  } 
+              };
+              onUpdateHabit({ ...habit, history: updatedHistory });
+          }
+      }
+      setLogPopupData(null);
+  };
 
   const groupedHabits = activeHabits.reduce((acc, habit) => {
       const section = habit.section || 'Others';
@@ -378,17 +434,17 @@ const HabitView: React.FC<HabitViewProps> = ({ habits, onToggleHabit, onUpdateHa
               <HabitDetailView 
                   habit={selectedHabit}
                   onClose={() => setSelectedHabitId(null)}
-                  onToggleCheck={(date) => onToggleHabit(selectedHabit.id, date)}
+                  onToggleCheck={(date) => handleToggle(selectedHabit, date)}
                   onEdit={(h) => onUpdateHabit(h)}
                   onDelete={(id) => { onDeleteHabit(id); setSelectedHabitId(null); }}
               />
+              {/* Reuse Log Popup logic here if needed, but for now simple toggle is usually expected in detail view unless we lift state up further */}
           </div>
       );
   }
 
   return (
     <div className="flex-1 h-full flex flex-col bg-slate-50 text-slate-900 overflow-hidden relative font-sans">
-      {/* Header - Safe Area */}
       <div className="min-h-16 pt-safe pb-2 flex items-center justify-between px-4 shrink-0 bg-white z-10 border-b border-slate-200 shadow-sm">
         <div className="flex items-center gap-4">
             {onMenuClick && (
@@ -428,10 +484,19 @@ const HabitView: React.FC<HabitViewProps> = ({ habits, onToggleHabit, onUpdateHa
                   <div className="space-y-3">
                       {sectionHabits.map(habit => {
                           const isCompleted = (habit.history || {})[selectedDateStr]?.completed;
+                          
+                          // Check if habit is active today based on dates
+                          let isActiveDate = true;
+                          const checkDate = new Date(selectedDateStr);
+                          if (habit.startDate && isBefore(checkDate, new Date(habit.startDate)) && !isSameDay(checkDate, new Date(habit.startDate))) isActiveDate = false;
+                          if (habit.endDate && isAfter(checkDate, new Date(habit.endDate))) isActiveDate = false;
+
+                          if (!isActiveDate) return null; // Don't show if outside range
+
                           return (
                               <div key={habit.id} className="group bg-white rounded-2xl p-4 flex items-center justify-between active:scale-[0.98] transition-transform touch-manipulation border border-slate-200 shadow-sm hover:shadow-md">
                                   <div className="flex items-center gap-4 flex-1">
-                                      <button onClick={(e) => { e.stopPropagation(); onToggleHabit(habit.id, selectedDateStr); }} className={`w-12 h-12 rounded-xl flex items-center justify-center transition-all duration-300 shrink-0 ${isCompleted ? 'bg-blue-100 text-blue-600' : 'bg-slate-100 text-slate-400'}`} style={{ color: isCompleted ? habit.color : undefined, backgroundColor: isCompleted ? `${habit.color}20` : undefined }}>
+                                      <button onClick={(e) => { e.stopPropagation(); handleToggle(habit, selectedDateStr); }} className={`w-12 h-12 rounded-xl flex items-center justify-center transition-all duration-300 shrink-0 ${isCompleted ? 'bg-blue-100 text-blue-600' : 'bg-slate-100 text-slate-400'}`} style={{ color: isCompleted ? habit.color : undefined, backgroundColor: isCompleted ? `${habit.color}20` : undefined }}>
                                           <Check size={28} strokeWidth={isCompleted ? 3 : 2} className={isCompleted ? "" : "opacity-30"}/>
                                       </button>
                                       <div className="cursor-pointer flex-1 py-2" onClick={() => setSelectedHabitId(habit.id)}>
@@ -458,6 +523,44 @@ const HabitView: React.FC<HabitViewProps> = ({ habits, onToggleHabit, onUpdateHa
       </div>
 
       <HabitFormSheet isOpen={showAddSheet} onClose={() => setShowAddSheet(false)} onSave={(h) => onAddHabit(h)} />
+
+      {/* Habit Log Pop-up */}
+      {logPopupData && (
+          <div className="fixed inset-0 z-[100] bg-black/60 backdrop-blur-sm flex items-center justify-center p-6 animate-in fade-in" onClick={() => setLogPopupData(null)}>
+              <div className="bg-white w-full max-w-sm rounded-3xl p-6 shadow-2xl animate-in scale-in zoom-in-95" onClick={e => e.stopPropagation()}>
+                  <div className="text-center mb-6">
+                      <div className="w-16 h-16 bg-blue-50 rounded-full flex items-center justify-center mx-auto mb-4 text-3xl">
+                          {habits.find(h => h.id === logPopupData.habitId)?.icon}
+                      </div>
+                      <h3 className="text-xl font-bold text-slate-800">Great job!</h3>
+                      <p className="text-slate-500 text-sm">How do you feel today?</p>
+                  </div>
+                  
+                  <div className="flex justify-center gap-4 mb-6">
+                      {['😄', '🙂', '😐', '🙁', '😫'].map(emoji => (
+                          <button 
+                              key={emoji} 
+                              onClick={() => setLogMood(emoji)} 
+                              className={`text-3xl p-2 rounded-xl transition-transform ${logMood === emoji ? 'bg-blue-50 scale-110 ring-2 ring-blue-500' : 'hover:scale-110'}`}
+                          >
+                              {emoji}
+                          </button>
+                      ))}
+                  </div>
+
+                  <textarea 
+                      value={logNote}
+                      onChange={(e) => setLogNote(e.target.value)}
+                      placeholder="Add a brief note (optional)..."
+                      className="w-full bg-slate-50 p-4 rounded-xl text-slate-800 placeholder:text-slate-400 text-sm outline-none resize-none h-24 mb-6"
+                  />
+
+                  <button onClick={handleSaveLog} className="w-full py-3 bg-blue-600 text-white font-bold rounded-xl hover:bg-blue-700 transition-colors">
+                      Save Log
+                  </button>
+              </div>
+          </div>
+      )}
     </div>
   );
 };

@@ -102,6 +102,8 @@ export interface Habit {
   targetValue?: number;
   unit?: string;
   isArchived?: boolean;
+  isAutoLog?: boolean;
+  showWidget?: boolean; // New: Show as widget in Today view
   createdDate?: Date;
   updatedAt?: Date;
   history: Record<string, { completed: boolean; timestamp: number; mood?: string; note?: string }>;

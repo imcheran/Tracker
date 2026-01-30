@@ -18,6 +18,7 @@ import { loadFromStorage, saveToStorage, STORAGE_KEYS } from './services/storage
 import { loginWithGoogle, logoutUser, subscribeToAuthChanges, saveUserDataToFirestore, subscribeToDataChanges, loadUserDataFromFirestore } from './services/firebaseService';
 import { createCalendarEvent, updateCalendarEvent, fetchCalendarEvents, deleteCalendarEvent } from './services/googleCalendarService';
 import { requestNotificationPermission, sendNotification, playAlarmSound } from './services/notificationService';
+import { updateWidgetData } from './services/widgetService';
 import { X, LogOut, WifiOff, Settings, Loader2, Moon, Sun, Cloud } from 'lucide-react';
 import { isSameMinute, addMonths } from 'date-fns';
 import { LiveUpdate } from '@capawesome/capacitor-live-update';
@@ -223,6 +224,11 @@ const App: React.FC = () => {
       saveToStorage(STORAGE_KEYS.GOALS, goals);
       saveToStorage(STORAGE_KEYS.SETTINGS, settings);
 
+      // Sync data to Native Widget
+      if (Capacitor.isNativePlatform()) {
+          updateWidgetData(habits);
+      }
+
       if (user && !isRemoteUpdate.current) {
           if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
           saveTimeoutRef.current = setTimeout(() => {
@@ -351,7 +357,6 @@ const App: React.FC = () => {
   const selectedTask = tasks.find(t => t.id === selectedTaskId);
 
   // Compute enabled features for Sidebar
-  // Explicitly ensuring 'tasks' is present to show Inbox/Today/Next7
   const enabledFeatures = [
       'tasks', 
       ...Object.keys(settings.features || {}).filter(k => !!settings.features?.[k as keyof typeof settings.features])
@@ -480,9 +485,16 @@ const App: React.FC = () => {
                 />
             ) : (
                 <TaskView 
-                    tasks={tasks} lists={lists} viewType={currentView} searchQuery={searchQuery}
+                    tasks={tasks} 
+                    lists={lists} 
+                    habits={habits}
+                    onUpdateHabit={(updated) => setHabits(habits.map(h => h.id === updated.id ? updated : h))}
+                    viewType={currentView} 
+                    searchQuery={searchQuery}
                     onToggleTask={(id) => handleUpdateTask({ ...tasks.find(t => t.id === id)!, isCompleted: !tasks.find(t => t.id === id)!.isCompleted })}
-                    onAddTask={handleAddTask} onUpdateTask={handleUpdateTask} onSelectTask={setSelectedTaskId}
+                    onAddTask={handleAddTask} 
+                    onUpdateTask={handleUpdateTask} 
+                    onSelectTask={setSelectedTaskId}
                     onDeleteTask={(id) => {
                         const t = tasks.find(task => task.id === id);
                         if (t) handleUpdateTask({ ...t, isDeleted: true });

@@ -1,13 +1,13 @@
 
 import React, { useState, useRef, useEffect } from 'react';
-import { Task, Priority, ViewType, List, AppSettings } from '../types';
+import { Task, Priority, ViewType, List, AppSettings, Habit } from '../types';
 import { 
   CheckCircle2, Plus, Inbox, Search, Layers, Archive, Sun, CalendarDays, Trash2, Menu,
   MoreVertical, Check, X, Notebook, Pin, Image as ImageIcon, ChevronDown,
   Palette, Clock, ListTodo, Hash, Lock, PenTool, Mic, Type, MousePointer2, Sparkles, Loader2, Users, LayoutGrid, List as ListIcon,
-  Calendar, FolderInput, ArrowRight, Eye, EyeOff, Circle, Grid, LayoutList, CheckSquare, Brush
+  Calendar, FolderInput, ArrowRight, Eye, EyeOff, Circle, Grid, LayoutList, CheckSquare, Brush, Target
 } from 'lucide-react';
-import { format, isSameDay, addDays, isBefore, isPast, isToday, isTomorrow } from 'date-fns';
+import { format, isSameDay, addDays, isBefore, isPast, isToday, isTomorrow, isAfter } from 'date-fns';
 import TaskInputSheet from './TaskInputSheet';
 import { NoteBackground } from './NoteBackgrounds';
 import SelectionToolbar from './SelectionToolbar';
@@ -25,6 +25,8 @@ interface TaskViewProps {
   onMenuClick?: () => void;
   onChangeView?: (view: ViewType | string) => void;
   settings?: AppSettings;
+  habits?: Habit[];
+  onUpdateHabit?: (habit: Habit) => void;
 }
 
 // --- Swipeable Task Item Component (For Task Lists) ---
@@ -288,7 +290,7 @@ const NoteItem: React.FC<NoteItemProps> = ({ note, onClick, onLongPress, isSelec
 };
 
 const TaskView: React.FC<TaskViewProps> = ({ 
-    tasks, lists, viewType, searchQuery, onToggleTask, onAddTask, onUpdateTask, onSelectTask, onDeleteTask, onMenuClick 
+    tasks, lists, viewType, searchQuery, onToggleTask, onAddTask, onUpdateTask, onSelectTask, onDeleteTask, onMenuClick, habits, onUpdateHabit 
 }) => {
   const [showInputSheet, setShowInputSheet] = useState(false);
   const [inputInitialMode, setInputInitialMode] = useState<'text' | 'list' | 'voice' | 'image' | 'drawing'>('text');
@@ -324,13 +326,6 @@ const TaskView: React.FC<TaskViewProps> = ({
   };
 
   const createBlankNote = (mode: 'text' | 'list' | 'voice' | 'image' | 'drawing' = 'text') => {
-      // Create a temporary ID. The actual ID will be finalized when saving in DetailView if needed, 
-      // but usually we want to pass a fresh object to DetailView which calls onAddTask.
-      // However, `onSelectTask` expects an ID that exists in `tasks`? 
-      // If we want "Instant Open" feel, we can just open TaskDetailView with a "new" task object but no ID in list yet.
-      // But `onSelectTask` logic in App.tsx sets `selectedTaskId`. This implies the task must be in the list.
-      // SO: We create a blank task, add it, then select it.
-      
       const newId = Date.now().toString();
       const newTask: Task = {
           id: newId,
@@ -338,7 +333,7 @@ const TaskView: React.FC<TaskViewProps> = ({
           description: '',
           isCompleted: false,
           priority: Priority.None,
-          listId: 'notes', // Default for notes view
+          listId: 'notes', 
           tags: [],
           subtasks: [],
           attachments: [],
@@ -348,11 +343,6 @@ const TaskView: React.FC<TaskViewProps> = ({
           updatedAt: new Date()
       };
       
-      // If mode is list, maybe add an empty subtask?
-      if (mode === 'list') {
-          // Logic handled in Detail View usually
-      }
-
       onAddTask(newTask);
       onSelectTask(newId);
   };
@@ -363,6 +353,24 @@ const TaskView: React.FC<TaskViewProps> = ({
           if (task) onUpdateTask({ ...task, ...updates });
       });
       setSelectedNoteIds(new Set());
+  };
+
+  // Widget Logic for Today View
+  const todayDateStr = format(new Date(), 'yyyy-MM-dd');
+  const pinnedHabits = (viewType === ViewType.Today && habits) ? habits.filter(h => h.showWidget && !h.isArchived) : [];
+
+  const handleToggleHabit = (habitId: string) => {
+      if (!onUpdateHabit || !habits) return;
+      const habit = habits.find(h => h.id === habitId);
+      if (habit) {
+          const newHistory = { ...habit.history };
+          if (newHistory[todayDateStr]?.completed) {
+              delete newHistory[todayDateStr];
+          } else {
+              newHistory[todayDateStr] = { completed: true, timestamp: Date.now() };
+          }
+          onUpdateHabit({ ...habit, history: newHistory });
+      }
   };
 
   // Filter Logic
@@ -489,6 +497,40 @@ const TaskView: React.FC<TaskViewProps> = ({
 
         {/* List / Grid Area */}
         <div className={`flex-1 overflow-y-auto custom-scrollbar pb-24 ${isNotesView ? 'pt-2' : ''}`}>
+            
+            {/* Habit Widgets Section (Only in Today view) */}
+            {pinnedHabits.length > 0 && (
+                <div className="px-4 py-3 pb-0">
+                    <div className="flex gap-3 overflow-x-auto no-scrollbar pb-2">
+                        {pinnedHabits.map(habit => {
+                            const isCompleted = habit.history[todayDateStr]?.completed;
+                            return (
+                                <button 
+                                    key={habit.id}
+                                    onClick={() => handleToggleHabit(habit.id)}
+                                    className={`
+                                        flex-shrink-0 flex items-center gap-3 p-3 rounded-2xl border transition-all duration-300 min-w-[140px]
+                                        ${isCompleted ? 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 opacity-60' : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 shadow-sm'}
+                                    `}
+                                >
+                                    <div 
+                                        className={`w-10 h-10 rounded-full flex items-center justify-center text-lg transition-colors ${isCompleted ? 'bg-slate-100 dark:bg-slate-800' : ''}`}
+                                        style={{ backgroundColor: !isCompleted ? `${habit.color}20` : undefined }}
+                                    >
+                                        {habit.icon}
+                                    </div>
+                                    <div className="text-left min-w-0 flex-1">
+                                        <div className={`text-xs font-bold truncate ${isCompleted ? 'text-slate-400' : 'text-slate-800 dark:text-white'}`}>{habit.name}</div>
+                                        <div className="text-[10px] text-slate-400 truncate">{isCompleted ? 'Done' : 'Tap to check'}</div>
+                                    </div>
+                                    {isCompleted && <CheckCircle2 size={16} className="text-slate-400" />}
+                                </button>
+                            );
+                        })}
+                    </div>
+                </div>
+            )}
+
             {filteredTasks.length === 0 ? (
                 <div className="flex flex-col items-center justify-center h-64 text-center p-4 mt-10">
                     <div className="w-32 h-32 mb-6 opacity-50 flex items-center justify-center bg-slate-100 dark:bg-slate-900 rounded-full">
