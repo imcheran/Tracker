@@ -1,61 +1,61 @@
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, Suspense, lazy, useCallback } from 'react';
 import Sidebar from './components/Sidebar';
 import TaskView from './components/TaskView';
-import TaskDetailView from './components/TaskDetailView';
-import HabitView, { HabitStatsView } from './components/HabitView';
-import FocusView from './components/FocusView';
-import MatrixView from './components/MatrixView';
-import CalendarView from './components/CalendarView';
-import KanbanView from './components/KanbanView';
-import TagsView from './components/TagsView';
-import FinanceView from './components/FinanceView';
-import SettingsView from './components/SettingsView';
-import ProfileMenu from './components/ProfileMenu';
+// Lazy load heavy components to improve startup speed
+const TaskDetailView = lazy(() => import('./components/TaskDetailView'));
+const HabitView = lazy(() => import('./components/HabitView'));
+const HabitStatsView = lazy(() => import('./components/HabitStatsView'));
+const FocusView = lazy(() => import('./components/FocusView'));
+const MatrixView = lazy(() => import('./components/MatrixView'));
+const CalendarView = lazy(() => import('./components/CalendarView'));
+const KanbanView = lazy(() => import('./components/KanbanView'));
+const TagsView = lazy(() => import('./components/TagsView'));
+const FinanceView = lazy(() => import('./components/FinanceView'));
+const SettingsView = lazy(() => import('./components/SettingsView'));
+const ProfileMenu = lazy(() => import('./components/ProfileMenu'));
+
 import { MobileNavigation } from './components/MobileNavigation';
-import { Task, Priority, ViewType, Habit, FocusCategory, List, AppSettings, FocusSession, Transaction, Debt, Debtor, SavingsGoal } from './types';
+import { Task, ViewType, Habit, FocusCategory, List, AppSettings, FocusSession, Transaction, Debt, Debtor, SavingsGoal } from './types';
 import { loadFromStorage, saveToStorage, STORAGE_KEYS } from './services/storageService';
 import { loginWithGoogle, logoutUser, subscribeToAuthChanges, saveUserDataToFirestore, subscribeToDataChanges, loadUserDataFromFirestore } from './services/firebaseService';
-import { createCalendarEvent, updateCalendarEvent, fetchCalendarEvents, deleteCalendarEvent } from './services/googleCalendarService';
-import { requestNotificationPermission, sendNotification, playAlarmSound } from './services/notificationService';
+import { fetchCalendarEvents } from './services/googleCalendarService';
+import { playAlarmSound } from './services/notificationService';
 import { updateWidgetData } from './services/widgetService';
-import { X, LogOut, WifiOff, Settings, Loader2, Moon, Sun, Cloud } from 'lucide-react';
-import { isSameMinute, addMonths } from 'date-fns';
+import { Loader2 } from 'lucide-react';
+import { addMonths } from 'date-fns';
 import { LiveUpdate } from '@capawesome/capacitor-live-update';
 import { Capacitor } from '@capacitor/core';
 import { App as CapacitorApp } from '@capacitor/app';
 
-// Helper functions for missing members
-const startOfMonth = (date: Date) => new Date(date.getFullYear(), date.getMonth(), 1);
-const endOfMonth = (date: Date) => new Date(date.getFullYear(), date.getMonth() + 1, 0);
-const subMonths = (date: Date, n: number) => addMonths(date, -n);
-
-// Smart Merge Function: Resolves conflicts by preferring the version with the later updatedAt timestamp.
+// Smart Merge Function
 const mergeArrays = <T extends { id: string; updatedAt?: Date | string }>(local: T[], remote: T[]): T[] => {
     const map = new Map<string, T>();
     local.forEach(item => map.set(item.id, item));
     
     remote.forEach(item => {
         const localItem = map.get(item.id);
-        const remoteItem = { ...item }; // Clone to avoid mutation
+        const remoteItem = { ...item }; 
         
         if (!localItem) {
-            // New item from remote -> Add it
             map.set(remoteItem.id, remoteItem);
         } else {
-            // Conflict: Compare timestamps
             const localTime = new Date(localItem.updatedAt || 0).getTime();
             const remoteTime = new Date(remoteItem.updatedAt || 0).getTime();
             
             if (remoteTime > localTime) {
-                // Remote is newer -> Overwrite local
                 map.set(remoteItem.id, remoteItem);
             }
-            // Else: Local is newer -> Keep local
         }
     });
     return Array.from(map.values());
 };
+
+const LoadingFallback = () => (
+    <div className="flex-1 flex items-center justify-center bg-slate-50 dark:bg-slate-950 h-full">
+        <Loader2 size={32} className="animate-spin text-blue-500" />
+    </div>
+);
 
 const App: React.FC = () => {
   // --- Main App State ---
@@ -78,7 +78,6 @@ const App: React.FC = () => {
   }, [theme]);
   
   // --- Loading State ---
-  const [isLoading, setIsLoading] = useState(false);
   const [isSyncingCalendar, setIsSyncingCalendar] = useState(false);
   const [lastSynced, setLastSynced] = useState<Date | null>(null);
   const [isAuthReady, setIsAuthReady] = useState(false);
@@ -94,9 +93,8 @@ const App: React.FC = () => {
   // --- Data States ---
   const [settings, setSettings] = useState<AppSettings>(() => {
       const saved = loadFromStorage<AppSettings>(STORAGE_KEYS.SETTINGS, {});
-      
       const defaultFeatures = {
-          tasks: true, // IMPORTANT: Tasks must be enabled by default
+          tasks: true, 
           matrix: true,
           kanban: true,
           calendar: true,
@@ -105,8 +103,6 @@ const App: React.FC = () => {
           notes: true,
           finance: true
       };
-
-      // Ensure features object is fully populated with defaults to prevent UI disappearance
       const mergedFeatures = { ...defaultFeatures, ...(saved.features || {}) };
       return { ...saved, features: mergedFeatures };
   });
@@ -143,7 +139,7 @@ const App: React.FC = () => {
   const saveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const dataSubscriptionRef = useRef<(() => void) | null>(null);
   const isRemoteUpdate = useRef(false);
-  const latestDataRef = useRef<any>(null); // Ref to hold latest state for event listeners
+  const latestDataRef = useRef<any>(null);
   
   const stateRef = useRef({ 
       selectedTaskId, showSettings, showProfileMenu, isSidebarOpen, currentView 
@@ -204,30 +200,26 @@ const App: React.FC = () => {
   const processIncomingData = (data: any) => {
       if (!data) return;
       
-      // Tasks: Merge
       if (data.tasks && Array.isArray(data.tasks)) {
           setTasks(prev => mergeArrays(prev, data.tasks.map((t: any) => ({ ...t, dueDate: t.dueDate ? new Date(t.dueDate) : undefined }))));
       }
       
-      // Habits: Merge
       if (data.habits && Array.isArray(data.habits)) {
           setHabits(prev => mergeArrays(prev, data.habits));
       }
 
-      // Finance: Merge (Transactions, Goals, Debtors, Debts)
       if (data.transactions) setTransactions(prev => mergeArrays(prev, data.transactions));
       if (data.goals) setGoals(prev => mergeArrays(prev, data.goals));
       if (data.debtors) setDebtors(prev => mergeArrays(prev, data.debtors));
       if (data.debts) setDebts(prev => mergeArrays(prev, data.debts));
 
-      // Others: Overwrite or simple checks (usually settings/lists change less often or are small)
       if (data.lists) setLists(prev => mergeArrays(prev, data.lists));
       if (data.focusCategories) setFocusCategories(prev => mergeArrays(prev, data.focusCategories));
       if (data.focusSessions) setFocusSessions(prev => mergeArrays(prev, data.focusSessions));
       
       if (data.settings) {
           const defaultFeatures = { 
-              tasks: true, // Ensure tasks enabled in incoming sync
+              tasks: true,
               matrix: true, 
               kanban: true, 
               calendar: true, 
@@ -245,7 +237,6 @@ const App: React.FC = () => {
     const unsubscribe = subscribeToAuthChanges(async (u) => {
       setUser(u);
       if (u) {
-        // Load initial data
         const remoteData = await loadUserDataFromFirestore(u.uid);
         if (remoteData) {
           isRemoteUpdate.current = true;
@@ -254,7 +245,6 @@ const App: React.FC = () => {
           setTimeout(() => { isRemoteUpdate.current = false; }, 1000);
         }
         
-        // Listen for real-time updates
         const unsubData = subscribeToDataChanges(u.uid, (data) => {
             if (!isRemoteUpdate.current) {
                 isRemoteUpdate.current = true;
@@ -285,22 +275,23 @@ const App: React.FC = () => {
           transactions, debtors, debts, goals, settings
       };
 
-      // Update the reference for emergency save
       latestDataRef.current = currentData;
 
-      // Local storage always happens immediately (synchronous)
-      saveToStorage(STORAGE_KEYS.TASKS, tasks);
-      saveToStorage(STORAGE_KEYS.LISTS, lists);
-      saveToStorage(STORAGE_KEYS.HABITS, habits);
-      saveToStorage(STORAGE_KEYS.FOCUS, focusCategories);
-      saveToStorage(STORAGE_KEYS.FOCUS_SESSIONS, focusSessions);
-      saveToStorage(STORAGE_KEYS.TRANSACTIONS, transactions);
-      saveToStorage(STORAGE_KEYS.DEBTORS, debtors);
-      saveToStorage(STORAGE_KEYS.DEBTS, debts);
-      saveToStorage(STORAGE_KEYS.GOALS, goals);
-      saveToStorage(STORAGE_KEYS.SETTINGS, settings);
+      // Optimistic Update: Save to LocalStorage in the next tick to avoid blocking UI
+      setTimeout(() => {
+          saveToStorage(STORAGE_KEYS.TASKS, tasks);
+          saveToStorage(STORAGE_KEYS.LISTS, lists);
+          saveToStorage(STORAGE_KEYS.HABITS, habits);
+          saveToStorage(STORAGE_KEYS.FOCUS, focusCategories);
+          saveToStorage(STORAGE_KEYS.FOCUS_SESSIONS, focusSessions);
+          saveToStorage(STORAGE_KEYS.TRANSACTIONS, transactions);
+          saveToStorage(STORAGE_KEYS.DEBTORS, debtors);
+          saveToStorage(STORAGE_KEYS.DEBTS, debts);
+          saveToStorage(STORAGE_KEYS.GOALS, goals);
+          saveToStorage(STORAGE_KEYS.SETTINGS, settings);
+      }, 0);
 
-      // Cloud Sync (Debounced to avoid hot-spotting, but backed by persistence)
+      // Cloud Sync (Debounced)
       if (user && !isRemoteUpdate.current) {
           setSyncStatus('saving');
           if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
@@ -315,7 +306,7 @@ const App: React.FC = () => {
                     console.error("Auto-save error:", err);
                     setSyncStatus('error');
                 });
-          }, 1000); // 1 second debounce
+          }, 1000);
       }
   }, [tasks, lists, habits, focusCategories, focusSessions, transactions, debtors, debts, goals, settings, user, isAuthReady]);
 
@@ -323,12 +314,7 @@ const App: React.FC = () => {
   useEffect(() => {
       const handleVisibilityChange = () => {
           if (document.hidden && user && latestDataRef.current) {
-              console.log("App backgrounded: Flushing data immediately.");
-              // Clear pending timeout to avoid double save
               if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
-              
-              // Immediate write. Since persistence is enabled, this writes to disk instantly
-              // and the SDK queues the network request.
               saveUserDataToFirestore(user.uid, latestDataRef.current);
           }
       };
@@ -336,44 +322,49 @@ const App: React.FC = () => {
       return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
   }, [user]);
 
-  // --- Helpers ---
-  const handleAddTask = (task: Task) => setTasks(prev => [...prev, task]);
-  const handleUpdateTask = (task: Task) => setTasks(prev => prev.map(t => t.id === task.id ? task : t));
-  const handleDeleteTask = (taskId: string) => setTasks(prev => prev.filter(t => t.id !== taskId));
+  // --- Helpers (Memoized) ---
+  const handleAddTask = useCallback((task: Task) => setTasks(prev => [...prev, task]), []);
+  const handleUpdateTask = useCallback((task: Task) => setTasks(prev => prev.map(t => t.id === task.id ? task : t)), []);
+  const handleDeleteTask = useCallback((taskId: string) => setTasks(prev => prev.filter(t => t.id !== taskId)), []);
   
-  const handleToggleTask = (taskId: string) => {
-      const task = tasks.find(t => t.id === taskId);
-      if (task) {
-          const updated = { ...task, isCompleted: !task.isCompleted, updatedAt: new Date() };
-          handleUpdateTask(updated);
-          if (updated.isCompleted) playAlarmSound();
-      }
-  };
+  const handleToggleTask = useCallback((taskId: string) => {
+      setTasks(prev => {
+          const task = prev.find(t => t.id === taskId);
+          if (task) {
+              const updated = { ...task, isCompleted: !task.isCompleted, updatedAt: new Date() };
+              // Side effect in callback
+              if (updated.isCompleted) playAlarmSound();
+              return prev.map(t => t.id === taskId ? updated : t);
+          }
+          return prev;
+      });
+  }, []);
 
-  const syncWithGoogleCalendar = async (token: string) => {
+  const syncWithGoogleCalendar = useCallback(async (token: string) => {
       setIsSyncingCalendar(true);
       try {
           const start = new Date();
           const end = addMonths(start, 1);
           const gCalEvents = await fetchCalendarEvents(token, start, end);
           
-          const newTasks: Task[] = [];
-          gCalEvents.forEach(evt => {
-              if (!tasks.some(t => t.externalId === evt.externalId)) {
-                  newTasks.push(evt);
-              }
+          setTasks(prev => {
+              const newTasks: Task[] = [];
+              gCalEvents.forEach(evt => {
+                  if (!prev.some(t => t.externalId === evt.externalId)) {
+                      newTasks.push(evt);
+                  }
+              });
+              return newTasks.length > 0 ? [...prev, ...newTasks] : prev;
           });
-          
-          if (newTasks.length > 0) setTasks(prev => [...prev, ...newTasks]);
           setLastSynced(new Date());
       } catch (error) {
           console.error("GCal Sync Failed", error);
       } finally {
           setIsSyncingCalendar(false);
       }
-  };
+  }, []);
 
-  const handleGoogleLogin = async () => {
+  const handleGoogleLogin = useCallback(async () => {
       try {
           const { user: u, accessToken: token } = await loginWithGoogle();
           setUser(u);
@@ -383,61 +374,143 @@ const App: React.FC = () => {
           console.error("Login failed", e);
           alert("Login failed"); 
       }
-  };
+  }, []);
+
+  const handleSidebarClose = useCallback(() => setIsSidebarOpen(false), []);
+  const handleMenuClick = useCallback(() => setIsSidebarOpen(true), []);
+  const handleAddList = useCallback((name: string, color: string) => setLists(prev => [...prev, { id: Date.now().toString(), name, color, updatedAt: new Date() }]), []);
+  const handleDeleteList = useCallback((id: string) => setLists(prev => prev.filter(l => l.id !== id)), []);
+  
+  // Handlers for Finance View to prevent re-renders
+  const handleAddTransaction = useCallback((t: Transaction) => setTransactions(prev => [...prev, t]), []);
+  const handleUpdateTransaction = useCallback((t: Transaction) => setTransactions(prev => prev.map(tx => tx.id === t.id ? t : tx)), []);
+  const handleDeleteTransaction = useCallback((id: string) => setTransactions(prev => prev.filter(t => t.id !== id)), []);
+  const handleAddTransactions = useCallback((txns: Transaction[]) => setTransactions(prev => [...prev, ...txns]), []);
+  
+  const handleAddDebtor = useCallback((d: Debtor) => setDebtors(prev => [...prev, d]), []);
+  const handleDeleteDebtor = useCallback((id: string) => setDebtors(prev => prev.filter(d => d.id !== id)), []);
+  const handleUpdateDebtor = useCallback((d: Debtor) => setDebtors(prev => prev.map(deb => deb.id === d.id ? d : deb)), []);
+  
+  const handleAddDebt = useCallback((d: Debt) => setDebts(prev => [...prev, d]), []);
+  const handleUpdateDebt = useCallback((d: Debt) => setDebts(prev => prev.map(db => db.id === d.id ? d : db)), []);
+  const handleDeleteDebt = useCallback((id: string) => setDebts(prev => prev.filter(d => d.id !== id)), []);
+  
+  const handleAddGoal = useCallback((g: SavingsGoal) => setGoals(prev => [...prev, g]), []);
+  const handleUpdateGoal = useCallback((g: SavingsGoal) => setGoals(prev => prev.map(gl => gl.id === g.id ? g : gl)), []);
+  const handleDeleteGoal = useCallback((id: string) => setGoals(prev => prev.filter(g => g.id !== id)), []);
+
+  const handleAddHabit = useCallback((h: Habit) => setHabits(prev => [...prev, h]), []);
+  const handleUpdateHabit = useCallback((h: Habit) => setHabits(prev => prev.map(hab => hab.id === h.id ? h : hab)), []);
+  const handleDeleteHabit = useCallback((id: string) => setHabits(prev => prev.filter(h => h.id !== id)), []);
+  const handleToggleHabit = useCallback((id: string, date: string) => { 
+      setHabits(prev => prev.map(hab => {
+          if (hab.id !== id) return hab;
+          // SAFE ACCESS: Use optional chaining for history
+          const isDone = hab.history?.[date]?.completed;
+          const newHistory = { 
+              ...(hab.history || {}), 
+              [date]: { 
+                  ...(hab.history?.[date] || {}), 
+                  completed: !isDone, 
+                  timestamp: Date.now() 
+              } 
+          };
+          return { ...hab, history: newHistory };
+      }));
+      // We can update widget data as a side effect outside the state update
+      setTimeout(() => updateWidgetData(habits), 0);
+  }, [habits]);
+
+  const handleUpdateSettings = useCallback((newSettings: AppSettings) => setSettings(newSettings), []);
+  const handleThemeToggle = useCallback(() => setTheme(prev => prev === 'light' ? 'dark' : 'light'), []);
 
   const renderContent = () => {
       if (selectedTaskId) {
-          const task = tasks.find(t => t.id === selectedTaskId);
-          if (task) return (
-              <TaskDetailView 
-                  task={task} 
-                  lists={lists}
-                  tasks={tasks} // Pass full list for subtask linking
-                  onClose={() => setSelectedTaskId(null)}
-                  onUpdateTask={handleUpdateTask}
-                  onDeleteTask={handleDeleteTask}
-                  onAddTask={handleAddTask} // Allow subtask creation
-                  onSelectTask={setSelectedTaskId}
-              />
+          return (
+              <Suspense fallback={<LoadingFallback />}>
+                  <TaskDetailView 
+                      task={tasks.find(t => t.id === selectedTaskId)!} 
+                      lists={lists}
+                      tasks={tasks}
+                      onClose={() => setSelectedTaskId(null)}
+                      onUpdateTask={handleUpdateTask}
+                      onDeleteTask={handleDeleteTask}
+                      onAddTask={handleAddTask}
+                      onSelectTask={setSelectedTaskId}
+                  />
+              </Suspense>
           );
       }
 
       switch (currentView) {
           case ViewType.Calendar:
-              return <CalendarView 
-                  tasks={tasks} 
-                  lists={lists} 
-                  habits={habits} 
-                  accessToken={accessToken} 
-                  onToggleTask={handleToggleTask} 
-                  onSelectTask={setSelectedTaskId} 
-                  onUpdateTask={handleUpdateTask} 
-                  onMenuClick={() => setIsSidebarOpen(true)} 
-                  onConnectGCal={handleGoogleLogin} 
-                  onSync={() => accessToken && syncWithGoogleCalendar(accessToken)} 
-                  isSyncing={isSyncingCalendar} 
-                  user={user} 
-                  onTokenExpired={() => {
-                      setAccessToken(null);
-                      localStorage.removeItem('google_access_token');
-                  }}
-              />;
+              return (
+                  <Suspense fallback={<LoadingFallback />}>
+                      <CalendarView 
+                          tasks={tasks} 
+                          lists={lists} 
+                          habits={habits} 
+                          accessToken={accessToken} 
+                          onToggleTask={handleToggleTask} 
+                          onSelectTask={setSelectedTaskId} 
+                          onUpdateTask={handleUpdateTask} 
+                          onMenuClick={handleMenuClick} 
+                          onConnectGCal={handleGoogleLogin} 
+                          onSync={() => accessToken && syncWithGoogleCalendar(accessToken)} 
+                          isSyncing={isSyncingCalendar} 
+                          user={user} 
+                          onTokenExpired={() => {
+                              setAccessToken(null);
+                              localStorage.removeItem('google_access_token');
+                          }}
+                      />
+                  </Suspense>
+              );
           case ViewType.Matrix:
-              return <MatrixView tasks={tasks} lists={lists} onMenuClick={() => setIsSidebarOpen(true)} onUpdateTask={handleUpdateTask} onAddTask={handleAddTask} onSelectTask={setSelectedTaskId} />;
+              return (
+                  <Suspense fallback={<LoadingFallback />}>
+                      <MatrixView tasks={tasks} lists={lists} onMenuClick={handleMenuClick} onUpdateTask={handleUpdateTask} onAddTask={handleAddTask} onSelectTask={setSelectedTaskId} />
+                  </Suspense>
+              );
           case ViewType.Kanban:
-              return <KanbanView tasks={tasks} lists={lists} onToggleTask={handleToggleTask} onSelectTask={setSelectedTaskId} onMenuClick={() => setIsSidebarOpen(true)} onAddTask={handleAddTask} />;
+              return (
+                  <Suspense fallback={<LoadingFallback />}>
+                      <KanbanView tasks={tasks} lists={lists} onToggleTask={handleToggleTask} onSelectTask={setSelectedTaskId} onMenuClick={handleMenuClick} onAddTask={handleAddTask} />
+                  </Suspense>
+              );
           case ViewType.Focus:
-              return <FocusView categories={focusCategories} onAddCategory={(c) => setFocusCategories([...focusCategories, c])} activeTask={tasks.find(t => t.id === focusTaskId)} onFocusComplete={(session) => setFocusSessions([...focusSessions, session])} onMenuClick={() => setIsSidebarOpen(true)} focusSessions={focusSessions} unlockedTrees={settings.focus?.unlockedTrees} onUnlockTree={(treeId) => setSettings({...settings, focus: { ...settings.focus, unlockedTrees: [...(settings.focus?.unlockedTrees || []), treeId]}})} />;
+              return (
+                  <Suspense fallback={<LoadingFallback />}>
+                      <FocusView categories={focusCategories} onAddCategory={(c) => setFocusCategories(prev => [...prev, c])} activeTask={tasks.find(t => t.id === focusTaskId)} onFocusComplete={(session) => setFocusSessions(prev => [...prev, session])} onMenuClick={handleMenuClick} focusSessions={focusSessions} unlockedTrees={settings.focus?.unlockedTrees} onUnlockTree={(treeId) => setSettings({...settings, focus: { ...settings.focus, unlockedTrees: [...(settings.focus?.unlockedTrees || []), treeId]}})} />
+                  </Suspense>
+              );
           case ViewType.Habits:
-              return <HabitView habits={habits} onToggleHabit={(id, date) => { const h = habits.find(h => h.id === id); if (h) { const isDone = h.history[date]?.completed; const newHistory = { ...h.history, [date]: { ...h.history[date], completed: !isDone, timestamp: Date.now() } }; setHabits(habits.map(hab => hab.id === id ? { ...hab, history: newHistory } : hab)); updateWidgetData(habits); } }} onUpdateHabit={(h) => setHabits(habits.map(hab => hab.id === h.id ? h : hab))} onAddHabit={(h) => setHabits([...habits, h])} onDeleteHabit={(id) => setHabits(habits.filter(h => h.id !== id))} onMenuClick={() => setIsSidebarOpen(true)} onOpenStats={() => setCurrentView(ViewType.HabitStats)} />;
+              return (
+                  <Suspense fallback={<LoadingFallback />}>
+                      <HabitView habits={habits} onToggleHabit={handleToggleHabit} onUpdateHabit={handleUpdateHabit} onAddHabit={handleAddHabit} onDeleteHabit={handleDeleteHabit} onMenuClick={handleMenuClick} onOpenStats={() => setCurrentView(ViewType.HabitStats)} />
+                  </Suspense>
+              );
           case ViewType.HabitStats:
-              return <HabitStatsView habits={habits} onClose={() => setCurrentView(ViewType.Habits)} />;
+              return (
+                  <Suspense fallback={<LoadingFallback />}>
+                      <HabitStatsView habits={habits} onClose={() => setCurrentView(ViewType.Habits)} />
+                  </Suspense>
+              );
           case ViewType.Tags:
-              return <TagsView tasks={tasks} onToggleTask={handleToggleTask} onSelectTask={setSelectedTaskId} onUpdateTask={handleUpdateTask} onMenuClick={() => setIsSidebarOpen(true)} />;
+              return (
+                  <Suspense fallback={<LoadingFallback />}>
+                      <TagsView tasks={tasks} onToggleTask={handleToggleTask} onSelectTask={setSelectedTaskId} onUpdateTask={handleUpdateTask} onMenuClick={handleMenuClick} />
+                  </Suspense>
+              );
           case ViewType.Finance:
-              return <FinanceView transactions={transactions} onAddTransaction={(t) => setTransactions([...transactions, t])} onUpdateTransaction={(t) => setTransactions(transactions.map(tx => tx.id === t.id ? t : tx))} onDeleteTransaction={(id) => setTransactions(transactions.filter(t => t.id !== id))} onMenuClick={() => setIsSidebarOpen(true)} onAddTransactions={(txns) => setTransactions([...transactions, ...txns])} debtors={debtors} debts={debts} onAddDebtor={(d) => setDebtors([...debtors, d])} onDeleteDebtor={(id) => setDebtors(debtors.filter(d => d.id !== id))} onUpdateDebtor={(d) => setDebtors(debtors.map(deb => deb.id === d.id ? d : deb))} onAddDebt={(d) => setDebts([...debts, d])} onUpdateDebt={(d) => setDebts(debts.map(db => db.id === d.id ? d : db))} onDeleteDebt={(id) => setDebts(debts.filter(d => d.id !== id))} goals={goals} onAddGoal={(g) => setGoals([...goals, g])} onUpdateGoal={(g) => setGoals(goals.map(gl => gl.id === g.id ? g : gl))} onDeleteGoal={(id) => setGoals(goals.filter(g => g.id !== id))} />;
+              return (
+                  <Suspense fallback={<LoadingFallback />}>
+                      <FinanceView transactions={transactions} onAddTransaction={handleAddTransaction} onUpdateTransaction={handleUpdateTransaction} onDeleteTransaction={handleDeleteTransaction} onMenuClick={handleMenuClick} onAddTransactions={handleAddTransactions} debtors={debtors} debts={debts} onAddDebtor={handleAddDebtor} onDeleteDebtor={handleDeleteDebtor} onUpdateDebtor={handleUpdateDebtor} onAddDebt={handleAddDebt} onUpdateDebt={handleUpdateDebt} onDeleteDebt={handleDeleteDebt} goals={goals} onAddGoal={handleAddGoal} onUpdateGoal={handleUpdateGoal} onDeleteGoal={handleDeleteGoal} />
+                  </Suspense>
+              );
           default:
-              return <TaskView tasks={tasks} lists={lists} viewType={currentView} searchQuery={searchQuery} onToggleTask={handleToggleTask} onAddTask={handleAddTask} onUpdateTask={handleUpdateTask} onSelectTask={setSelectedTaskId} onDeleteTask={handleDeleteTask} onMenuClick={() => setIsSidebarOpen(true)} onChangeView={setCurrentView} settings={settings} habits={habits} onUpdateHabit={(h) => setHabits(habits.map(hab => hab.id === h.id ? h : hab))} />;
+              // TaskView is eager loaded for instant startup
+              return <TaskView tasks={tasks} lists={lists} viewType={currentView} searchQuery={searchQuery} onToggleTask={handleToggleTask} onAddTask={handleAddTask} onUpdateTask={handleUpdateTask} onSelectTask={setSelectedTaskId} onDeleteTask={handleDeleteTask} onMenuClick={handleMenuClick} onChangeView={setCurrentView} settings={settings} habits={habits} onUpdateHabit={handleUpdateHabit} />;
       }
   };
 
@@ -451,9 +524,9 @@ const App: React.FC = () => {
             onOpenSettings={() => setShowSettings(true)}
             onOpenProfile={() => setShowProfileMenu(true)}
             isOpen={isSidebarOpen}
-            onClose={() => setIsSidebarOpen(false)}
-            onAddList={(name, color) => setLists([...lists, { id: Date.now().toString(), name, color, updatedAt: new Date() }])}
-            onDeleteList={(id) => setLists(lists.filter(l => l.id !== id))}
+            onClose={handleSidebarClose}
+            onAddList={handleAddList}
+            onDeleteList={handleDeleteList}
             onSearch={setSearchQuery}
             user={user}
             syncStatus={syncStatus}
@@ -466,37 +539,41 @@ const App: React.FC = () => {
         <MobileNavigation 
             currentView={currentView} 
             onChangeView={setCurrentView} 
-            onMenuClick={() => setIsSidebarOpen(true)} 
+            onMenuClick={handleMenuClick} 
         />
 
         {showSettings && (
-            <SettingsView 
-                onClose={() => setShowSettings(false)} 
-                settings={settings}
-                onUpdateSettings={setSettings}
-                theme={theme}
-                onThemeToggle={() => setTheme(theme === 'light' ? 'dark' : 'light')}
-                user={user}
-                onLogin={handleGoogleLogin}
-                onLogout={async () => {
-                    await logoutUser();
-                    setUser(null);
-                    setAccessToken(null);
-                }}
-            />
+            <Suspense fallback={null}>
+                <SettingsView 
+                    onClose={() => setShowSettings(false)} 
+                    settings={settings}
+                    onUpdateSettings={handleUpdateSettings}
+                    theme={theme}
+                    onThemeToggle={handleThemeToggle}
+                    user={user}
+                    onLogin={handleGoogleLogin}
+                    onLogout={async () => {
+                        await logoutUser();
+                        setUser(null);
+                        setAccessToken(null);
+                    }}
+                />
+            </Suspense>
         )}
 
         {showProfileMenu && (
-            <ProfileMenu 
-                user={user}
-                onClose={() => setShowProfileMenu(false)}
-                onLogout={async () => { await logoutUser(); setUser(null); setShowProfileMenu(false); }}
-                onLogin={async () => {
-                    await handleGoogleLogin();
-                    setShowProfileMenu(false);
-                }}
-                onSettings={() => { setShowProfileMenu(false); setShowSettings(true); }}
-            />
+            <Suspense fallback={null}>
+                <ProfileMenu 
+                    user={user}
+                    onClose={() => setShowProfileMenu(false)}
+                    onLogout={async () => { await logoutUser(); setUser(null); setShowProfileMenu(false); }}
+                    onLogin={async () => {
+                        await handleGoogleLogin();
+                        setShowProfileMenu(false);
+                    }}
+                    onSettings={() => { setShowProfileMenu(false); setShowSettings(true); }}
+                />
+            </Suspense>
         )}
     </div>
   );

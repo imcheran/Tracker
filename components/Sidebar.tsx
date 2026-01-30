@@ -22,7 +22,7 @@ interface SidebarProps {
   syncStatus?: 'saved' | 'saving' | 'error' | 'offline';
 }
 
-const Sidebar: React.FC<SidebarProps> = ({ 
+const Sidebar: React.FC<SidebarProps> = React.memo(({ 
     currentView, onChangeView, lists, enabledFeatures = ['tasks', 'calendar', 'matrix', 'habits', 'focus', 'notes', 'finance'],
     onOpenSettings, onOpenProfile, isOpen, onClose, onAddList, onDeleteList, onSearch, user, syncStatus = 'saved'
 }) => {
@@ -274,6 +274,6 @@ const Sidebar: React.FC<SidebarProps> = ({
         </div>
     </>
   );
-};
+});
 
 export default Sidebar;

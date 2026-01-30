@@ -9,7 +9,7 @@ interface MobileNavigationProps {
   onMenuClick: () => void;
 }
 
-export const MobileNavigation: React.FC<MobileNavigationProps> = ({ currentView, onChangeView, onMenuClick }) => {
+export const MobileNavigation: React.FC<MobileNavigationProps> = React.memo(({ currentView, onChangeView, onMenuClick }) => {
   const navItems = [
     { id: ViewType.Inbox, icon: Layers, label: 'Tasks' },
     { id: ViewType.Calendar, icon: Calendar, label: 'Calendar' },
@@ -56,4 +56,4 @@ export const MobileNavigation: React.FC<MobileNavigationProps> = ({ currentView,
       </div>
     </div>
   );
-};
+});
