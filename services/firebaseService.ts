@@ -89,11 +89,15 @@ const initializeFirebase = (): boolean => {
 
     // 5. Initialize Capacitor Google Auth (Native Only)
     if (Capacitor.isNativePlatform()) {
-      GoogleAuth.initialize({
-        clientId: '965709257556-i7958klip6ut3mb5fgaffh2p55q3attn.apps.googleusercontent.com',
-        scopes: ['profile', 'email', 'https://www.googleapis.com/auth/calendar.events'],
-        grantOfflineAccess: false,
-      }).catch(e => console.warn("GoogleAuth Plugin Warning:", e));
+      try {
+        GoogleAuth.initialize({
+          clientId: '965709257556-i7958klip6ut3mb5fgaffh2p55q3attn.apps.googleusercontent.com',
+          scopes: ['profile', 'email', 'https://www.googleapis.com/auth/calendar.events'],
+          grantOfflineAccess: false,
+        });
+      } catch (e) {
+        console.warn("GoogleAuth Plugin Warning:", e);
+      }
     }
 
     return !!app && !!auth;

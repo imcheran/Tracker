@@ -51,7 +51,7 @@ const mergeArrays = <T extends { id: string; updatedAt?: Date | string }>(local:
     return Array.from(map.values());
 };
 
-const LoadingFallback = () => (
+const LoadingFallback: React.FC = () => (
     <div className="flex-1 flex items-center justify-center bg-slate-50 dark:bg-slate-950 h-full">
         <Loader2 size={32} className="animate-spin text-blue-500" />
     </div>
@@ -196,6 +196,36 @@ const App: React.FC = () => {
       };
   }, []);
 
+  // --- Helpers ---
+  const onTokenExpired = useCallback(() => {
+      setAccessToken(null);
+      localStorage.removeItem('google_access_token');
+  }, []);
+
+  const syncWithGoogleCalendar = useCallback(async (token: string) => {
+      if (!token) return;
+      setIsSyncingCalendar(true);
+      try {
+          const now = new Date();
+          const start = addMonths(now, -1);
+          const end = addMonths(now, 3);
+          const events = await fetchCalendarEvents(token, start, end);
+          
+          setTasks(prev => {
+              const localTasks = prev.filter(t => !t.isEvent);
+              return [...localTasks, ...events];
+          });
+          setLastSynced(new Date());
+      } catch (error) {
+          console.error("Calendar Sync Error", error);
+          if (error instanceof Error && error.message === 'Unauthorized') {
+               onTokenExpired();
+          }
+      } finally {
+          setIsSyncingCalendar(false);
+      }
+  }, [onTokenExpired]);
+
   // --- Process Incoming Cloud Data with Smart Merge ---
   const processIncomingData = (data: any) => {
       if (!data) return;
@@ -264,7 +294,7 @@ const App: React.FC = () => {
       setIsAuthReady(true);
     });
     return () => unsubscribe();
-  }, []);
+  }, [accessToken, syncWithGoogleCalendar]);
 
   // --- Auto-Save Logic with Safety Net ---
   useEffect(() => {
@@ -287,4 +317,266 @@ const App: React.FC = () => {
           saveToStorage(STORAGE_KEYS.TRANSACTIONS, transactions);
           saveToStorage(STORAGE_KEYS.DEBTORS, debtors);
           saveToStorage(STORAGE_KEYS.DEBTS, debts);
-          saveToStorage
+          saveToStorage(STORAGE_KEYS.GOALS, goals);
+          saveToStorage(STORAGE_KEYS.SETTINGS, settings);
+          updateWidgetData(habits);
+      }, 0);
+
+      if (user && !isRemoteUpdate.current) {
+          if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
+          setSyncStatus('saving');
+          saveTimeoutRef.current = setTimeout(() => {
+              saveUserDataToFirestore(user.uid, currentData);
+              setSyncStatus('saved');
+          }, 2000); // Debounce saves
+      }
+  }, [tasks, lists, habits, focusCategories, focusSessions, transactions, debtors, debts, goals, settings, user, isAuthReady]);
+
+  // --- Handlers ---
+
+  const handleAddTask = useCallback((task: Task) => {
+    setTasks(prev => [...prev, task]);
+  }, []);
+
+  const handleUpdateTask = useCallback((task: Task) => {
+    setTasks(prev => prev.map(t => t.id === task.id ? task : t));
+  }, []);
+
+  const handleToggleTask = useCallback((taskId: string) => {
+    setTasks(prev => prev.map(t => {
+      if (t.id === taskId) {
+        return { ...t, isCompleted: !t.isCompleted, updatedAt: new Date() };
+      }
+      return t;
+    }));
+    playAlarmSound();
+  }, []);
+
+  const handleDeleteTask = useCallback((taskId: string) => {
+     setTasks(prev => prev.map(t => t.id === taskId ? { ...t, isDeleted: true, updatedAt: new Date() } : t));
+  }, []);
+
+  const handleLogin = async () => {
+    try {
+      const { user, accessToken } = await loginWithGoogle();
+      setUser(user);
+      setAccessToken(accessToken);
+      if (accessToken) {
+          localStorage.setItem('google_access_token', accessToken);
+          syncWithGoogleCalendar(accessToken);
+      }
+    } catch (error) {
+      console.error("Login failed", error);
+      alert("Login failed. Please try again.");
+    }
+  };
+
+  const handleLogout = async () => {
+    await logoutUser();
+    setUser(null);
+    setAccessToken(null);
+  };
+
+  return (
+    <div className="flex h-screen w-full bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 transition-colors">
+        <Sidebar 
+            currentView={currentView}
+            onChangeView={(view) => { setCurrentView(view); setIsSidebarOpen(false); }}
+            lists={lists}
+            enabledFeatures={Object.keys(settings.features || {}).filter(k => settings.features![k as keyof typeof settings.features])}
+            onOpenSettings={() => setShowSettings(true)}
+            onOpenProfile={() => setShowProfileMenu(true)}
+            isOpen={isSidebarOpen}
+            onClose={() => setIsSidebarOpen(false)}
+            onAddList={(name, color) => setLists([...lists, { id: Date.now().toString(), name, color, updatedAt: new Date() }])}
+            onDeleteList={(id) => setLists(lists.filter(l => l.id !== id))}
+            onSearch={setSearchQuery}
+            user={user}
+            syncStatus={syncStatus}
+        />
+        
+        <main className="flex-1 flex flex-col h-full relative overflow-hidden">
+            <Suspense fallback={<LoadingFallback />}>
+                {(currentView === ViewType.Inbox || currentView === ViewType.Today || currentView === ViewType.Next7Days || currentView === ViewType.Completed || currentView === ViewType.Trash || currentView === ViewType.All || currentView === ViewType.Search || currentView === ViewType.Archive || currentView === ViewType.Notes || lists.find(l => l.id === currentView)) && (
+                    <TaskView 
+                        tasks={tasks}
+                        lists={lists}
+                        viewType={currentView}
+                        searchQuery={searchQuery}
+                        onToggleTask={handleToggleTask}
+                        onAddTask={handleAddTask}
+                        onUpdateTask={handleUpdateTask}
+                        onSelectTask={(id) => setSelectedTaskId(id)}
+                        onDeleteTask={handleDeleteTask}
+                        onMenuClick={() => setIsSidebarOpen(true)}
+                        onChangeView={setCurrentView}
+                        settings={settings}
+                        habits={habits}
+                        onUpdateHabit={(h) => setHabits(prev => prev.map(old => old.id === h.id ? h : old))}
+                    />
+                )}
+                {currentView === ViewType.Calendar && (
+                    <CalendarView 
+                        tasks={tasks}
+                        lists={lists}
+                        habits={habits}
+                        accessToken={accessToken}
+                        onToggleTask={handleToggleTask}
+                        onSelectTask={(id) => setSelectedTaskId(id)}
+                        onUpdateTask={handleUpdateTask}
+                        onMenuClick={() => setIsSidebarOpen(true)}
+                        onConnectGCal={handleLogin}
+                        onSync={() => accessToken && syncWithGoogleCalendar(accessToken)}
+                        onTokenExpired={onTokenExpired}
+                        isSyncing={isSyncingCalendar}
+                        user={user}
+                    />
+                )}
+                {currentView === ViewType.Matrix && (
+                    <MatrixView 
+                        tasks={tasks}
+                        lists={lists}
+                        onAddTask={handleAddTask}
+                        onUpdateTask={handleUpdateTask}
+                        onSelectTask={(id) => setSelectedTaskId(id)}
+                        onMenuClick={() => setIsSidebarOpen(true)}
+                    />
+                )}
+                {currentView === ViewType.Kanban && (
+                    <KanbanView 
+                        tasks={tasks}
+                        lists={lists}
+                        onAddTask={handleAddTask}
+                        onToggleTask={handleToggleTask}
+                        onSelectTask={(id) => setSelectedTaskId(id)}
+                        onMenuClick={() => setIsSidebarOpen(true)}
+                    />
+                )}
+                {currentView === ViewType.Habits && (
+                    <HabitView 
+                        habits={habits}
+                        onToggleHabit={(id, date) => setHabits(prev => prev.map(h => {
+                            if (h.id === id) {
+                                const newHistory = { ...h.history };
+                                if (newHistory[date]?.completed) delete newHistory[date];
+                                else newHistory[date] = { completed: true, timestamp: Date.now() };
+                                return { ...h, history: newHistory };
+                            }
+                            return h;
+                        }))}
+                        onUpdateHabit={(h) => setHabits(prev => prev.map(old => old.id === h.id ? h : old))}
+                        onAddHabit={(h) => setHabits([...habits, h])}
+                        onDeleteHabit={(id) => setHabits(prev => prev.map(h => h.id === id ? { ...h, isArchived: true } : h))}
+                        onMenuClick={() => setIsSidebarOpen(true)}
+                        onOpenStats={() => setCurrentView(ViewType.HabitStats)}
+                    />
+                )}
+                {currentView === ViewType.HabitStats && (
+                    <HabitStatsView 
+                        habits={habits}
+                        onClose={() => setCurrentView(ViewType.Habits)}
+                    />
+                )}
+                {currentView === ViewType.Focus && (
+                    <FocusView 
+                        categories={focusCategories}
+                        onAddCategory={(c) => setFocusCategories([...focusCategories, c])}
+                        activeTask={tasks.find(t => t.id === focusTaskId)}
+                        onFocusComplete={(s) => setFocusSessions([...focusSessions, s])}
+                        onMenuClick={() => setIsSidebarOpen(true)}
+                        focusSessions={focusSessions}
+                        unlockedTrees={settings.focus?.unlockedTrees}
+                        onUnlockTree={(treeId) => {
+                            const newUnlocked = [...(settings.focus?.unlockedTrees || []), treeId];
+                            setSettings({ ...settings, focus: { ...settings.focus, unlockedTrees: newUnlocked } });
+                        }}
+                    />
+                )}
+                {currentView === ViewType.Tags && (
+                    <TagsView 
+                        tasks={tasks}
+                        onUpdateTask={handleUpdateTask}
+                        onSelectTask={(id) => setSelectedTaskId(id)}
+                        onToggleTask={handleToggleTask}
+                        onMenuClick={() => setIsSidebarOpen(true)}
+                    />
+                )}
+                {currentView === ViewType.Finance && (
+                    <FinanceView 
+                        transactions={transactions}
+                        onAddTransaction={(t) => setTransactions([...transactions, t])}
+                        onUpdateTransaction={(t) => setTransactions(prev => prev.map(old => old.id === t.id ? t : old))}
+                        onDeleteTransaction={(id) => setTransactions(prev => prev.filter(t => t.id !== id))}
+                        onMenuClick={() => setIsSidebarOpen(true)}
+                        onAddTransactions={(txs) => setTransactions([...transactions, ...txs])}
+                        debtors={debtors}
+                        debts={debts}
+                        onAddDebtor={(d) => setDebtors([...debtors, d])}
+                        onAddDebt={(d) => setDebts([...debts, d])}
+                        onUpdateDebt={(d) => setDebts(prev => prev.map(old => old.id === d.id ? d : old))}
+                        onDeleteDebt={(id) => setDebts(prev => prev.filter(d => d.id !== id))}
+                        goals={goals}
+                        onAddGoal={(g) => setGoals([...goals, g])}
+                        onUpdateGoal={(g) => setGoals(prev => prev.map(old => old.id === g.id ? g : old))}
+                        onDeleteGoal={(id) => setGoals(prev => prev.filter(g => g.id !== id))}
+                    />
+                )}
+            </Suspense>
+            
+            <MobileNavigation 
+                currentView={currentView} 
+                onChangeView={setCurrentView} 
+                onMenuClick={() => setIsSidebarOpen(true)} 
+            />
+        </main>
+        
+        {/* Global Modals */}
+        {showSettings && (
+            <Suspense fallback={null}>
+                <SettingsView 
+                    onClose={() => setShowSettings(false)}
+                    settings={settings}
+                    onUpdateSettings={setSettings}
+                    theme={theme}
+                    onThemeToggle={() => setTheme(prev => prev === 'light' ? 'dark' : 'light')}
+                    onOpenCompletedTasks={() => { setShowSettings(false); setCurrentView(ViewType.Completed); }}
+                    user={user}
+                    onLogin={handleLogin}
+                    onLogout={handleLogout}
+                />
+            </Suspense>
+        )}
+        
+        {showProfileMenu && (
+            <Suspense fallback={null}>
+                <ProfileMenu 
+                    user={user}
+                    onClose={() => setShowProfileMenu(false)}
+                    onLogout={handleLogout}
+                    onLogin={handleLogin}
+                    onSettings={() => { setShowProfileMenu(false); setShowSettings(true); }}
+                />
+            </Suspense>
+        )}
+
+        {selectedTaskId && (
+            <Suspense fallback={null}>
+                <TaskDetailView 
+                    task={tasks.find(t => t.id === selectedTaskId) || { id: selectedTaskId, title: '', isCompleted: false, priority: 0, listId: 'inbox', tags: [], subtasks: [], attachments: [] }}
+                    tasks={tasks}
+                    lists={lists}
+                    onClose={() => setSelectedTaskId(null)}
+                    onUpdateTask={handleUpdateTask}
+                    onAddTask={handleAddTask}
+                    onDeleteTask={handleDeleteTask}
+                    onStartFocus={(id) => { setSelectedTaskId(null); setFocusTaskId(id); setCurrentView(ViewType.Focus); }}
+                    onSelectTask={(id) => setSelectedTaskId(id)}
+                    settings={settings}
+                />
+            </Suspense>
+        )}
+    </div>
+  );
+};
+
+export default App;
