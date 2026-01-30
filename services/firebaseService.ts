@@ -37,59 +37,41 @@ const firebaseConfig = {
   measurementId: "G-131FE9F98E"
 };
 
-// --- Singleton Instances ---
-let app: FirebaseApp | undefined;
-let auth: Auth | undefined;
-let db: Firestore | undefined;
-let analytics: any | undefined;
+// --- Top-Level Initialization ---
+// We use a standard pattern that is safe for React Fast Refresh and HMR.
+let app: FirebaseApp;
+let auth: Auth;
+let db: Firestore;
+let analytics: any;
+let initError: Error | null = null;
 
-// --- Initialization Logic ---
-const ensureInitialized = () => {
+try {
     // 1. Initialize App
-    try {
-        if (!getApps().length) {
-            app = initializeApp(firebaseConfig);
-        } else {
-            app = getApp();
-        }
-    } catch (error) {
-        console.error("Critical: Firebase App Initialization Failed", error);
-        return false;
-    }
+    // Check if firebase app is already initialized (prevent re-initialization error)
+    app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
 
     // 2. Initialize Auth
-    if (app && !auth) {
-        try {
-            auth = getAuth(app);
-            // Set persistence to LOCAL (survives browser restart)
-            setPersistence(auth, browserLocalPersistence).catch(err => 
-                console.warn("Auth persistence warning:", err)
-            );
-        } catch (error) {
-            console.error("Critical: Firebase Auth Initialization Failed", error);
-        }
-    }
+    auth = getAuth(app);
+    // Attempt to set persistence to LOCAL (survives browser restart)
+    // We don't await this because it shouldn't block app startup
+    setPersistence(auth, browserLocalPersistence).catch(err => 
+        console.warn("Auth persistence warning:", err)
+    );
 
     // 3. Initialize Firestore
-    if (app && !db) {
-        try {
-            // Try modern persistence first
-            db = initializeFirestore(app, {
-                localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() })
-            });
-        } catch (e) {
-            // Fallback to standard if complex persistence fails (e.g. multiple tabs open in some browsers)
-            console.warn("Firestore persistence init failed, falling back to standard:", e);
-            try {
-                db = getFirestore(app);
-            } catch (e2) {
-                console.error("Critical: Firebase Firestore Initialization Failed", e2);
-            }
-        }
+    try {
+        // Try modern persistence first
+        db = initializeFirestore(app, {
+            localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() })
+        });
+    } catch (e) {
+        // Fallback to standard if complex persistence fails (e.g. multiple tabs open)
+        console.warn("Firestore persistence init failed, falling back to standard:", e);
+        db = getFirestore(app);
     }
 
     // 4. Initialize Analytics (Client-side only)
-    if (app && !analytics && typeof window !== 'undefined') {
+    if (typeof window !== 'undefined') {
         try {
             analytics = getAnalytics(app);
         } catch (e) {
@@ -110,24 +92,23 @@ const ensureInitialized = () => {
         }
     }
 
-    // Return true if at least App is ready. Auth/DB checked individually by consumers.
-    return !!app;
-};
-
-// Attempt initialization immediately on module load
-ensureInitialized();
+} catch (error: any) {
+    console.error("Critical: Firebase Initialization Failed", error);
+    initError = error;
+}
 
 // --- API Exports ---
 
 export const initFirebase = (): boolean => {
-  return ensureInitialized();
+  return !!app && !initError;
 };
 
 export const loginWithGoogle = async (): Promise<{ user: any; accessToken: string }> => {
-  ensureInitialized();
-  
+  if (initError) {
+      throw new Error(`Firebase Init Error: ${initError.message}`);
+  }
   if (!auth) {
-      throw new Error("Firebase Auth could not be initialized. Please refresh the page or check your connection.");
+      throw new Error("Firebase Auth is not initialized. Please refresh the page.");
   }
   
   try {
@@ -147,7 +128,6 @@ export const loginWithGoogle = async (): Promise<{ user: any; accessToken: strin
     } else {
       const provider = new GoogleAuthProvider();
       provider.addScope('https://www.googleapis.com/auth/calendar.events');
-      // Force prompt to ensure user can select account if session is stale
       provider.setCustomParameters({ prompt: 'select_account' });
       
       const result = await signInWithPopup(auth, provider);
@@ -180,7 +160,6 @@ export const loginWithGoogle = async (): Promise<{ user: any; accessToken: strin
 };
 
 export const logoutUser = async (): Promise<void> => {
-  ensureInitialized();
   if (!auth) return;
   try {
     localStorage.removeItem('google_access_token');
@@ -194,9 +173,8 @@ export const logoutUser = async (): Promise<void> => {
 };
 
 export const subscribeToAuthChanges = (callback: (user: any) => void) => {
-    ensureInitialized();
     if (!auth) {
-        console.warn("Auth init failed during subscription, returning null");
+        if (initError) console.error("Auth subscription failed due to init error:", initError);
         callback(null);
         return () => {};
     }
@@ -215,11 +193,7 @@ export const subscribeToAuthChanges = (callback: (user: any) => void) => {
 };
 
 export const saveUserDataToFirestore = async (uid: string, data: any) => {
-    ensureInitialized();
-    if (!db) {
-        console.error("Firestore not initialized, cannot save data");
-        return;
-    }
+    if (!db) return;
     try {
         const sanitized = JSON.parse(JSON.stringify(data));
         await setDoc(doc(db, "users", uid), sanitized, { merge: true });
@@ -229,7 +203,6 @@ export const saveUserDataToFirestore = async (uid: string, data: any) => {
 };
 
 export const loadUserDataFromFirestore = async (uid: string) => {
-    ensureInitialized();
     if (!db) return null;
     try {
         const docRef = doc(db, "users", uid);
@@ -242,7 +215,6 @@ export const loadUserDataFromFirestore = async (uid: string) => {
 };
 
 export const subscribeToDataChanges = (uid: string, callback: (data: any) => void) => {
-    ensureInitialized();
     if (!db) return () => {};
     return onSnapshot(doc(db, "users", uid), 
         (doc) => {
