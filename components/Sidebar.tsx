@@ -2,7 +2,7 @@
 import React, { useState } from 'react';
 import { 
   Inbox, Calendar, LayoutGrid, Target, Clock, Layers, Tags, 
-  Settings, Plus, Search, Zap, Notebook, Wallet, Sun, CalendarDays, KanbanSquare, Trash2, X, User
+  Settings, Plus, Search, Zap, Notebook, Wallet, Sun, CalendarDays, KanbanSquare, Trash2, X, User, Cloud, CloudOff, Loader2, Check
 } from 'lucide-react';
 import { ViewType } from '../types';
 
@@ -19,11 +19,12 @@ interface SidebarProps {
   onDeleteList?: (id: string) => void;
   onSearch: (query: string) => void;
   user?: any;
+  syncStatus?: 'saved' | 'saving' | 'error' | 'offline';
 }
 
 const Sidebar: React.FC<SidebarProps> = ({ 
     currentView, onChangeView, lists, enabledFeatures = ['tasks', 'calendar', 'matrix', 'habits', 'focus', 'notes', 'finance'],
-    onOpenSettings, onOpenProfile, isOpen, onClose, onAddList, onDeleteList, onSearch, user
+    onOpenSettings, onOpenProfile, isOpen, onClose, onAddList, onDeleteList, onSearch, user, syncStatus = 'saved'
 }) => {
   const [isManagingLists, setIsManagingLists] = useState(false);
   const [newListTitle, setNewListTitle] = useState('');
@@ -49,6 +50,28 @@ const Sidebar: React.FC<SidebarProps> = ({
           const randomColor = colors[Math.floor(Math.random() * colors.length)];
           onAddList(newListTitle, randomColor);
           setNewListTitle('');
+      }
+  };
+
+  const getSyncIcon = () => {
+      if (!user) return null;
+      switch (syncStatus) {
+          case 'saving': return <Loader2 size={14} className="animate-spin text-blue-500" />;
+          case 'error': return <CloudOff size={14} className="text-red-500" />;
+          case 'offline': return <CloudOff size={14} className="text-slate-400" />;
+          case 'saved': return <Cloud size={14} className="text-emerald-500" />;
+          default: return <Check size={14} className="text-emerald-500" />;
+      }
+  };
+
+  const getSyncText = () => {
+      if (!user) return '';
+      switch (syncStatus) {
+          case 'saving': return 'Syncing...';
+          case 'error': return 'Sync Error';
+          case 'offline': return 'Offline';
+          case 'saved': return 'Saved';
+          default: return 'Saved';
       }
   };
 
@@ -78,6 +101,13 @@ const Sidebar: React.FC<SidebarProps> = ({
                     </div>
                     <div className="flex flex-col justify-center">
                         <span className="text-xl font-bold text-slate-900 dark:text-white leading-none tracking-tight">Tracker</span>
+                        {/* Sync Status Indicator */}
+                        {user && (
+                            <div className="flex items-center gap-1.5 mt-1">
+                                {getSyncIcon()}
+                                <span className="text-[10px] font-medium text-slate-500 dark:text-slate-400">{getSyncText()}</span>
+                            </div>
+                        )}
                     </div>
                 </div>
                 

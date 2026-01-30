@@ -157,6 +157,7 @@ export interface Transaction {
   notes?: string;
   raw_sms: string;
   createdAt: Date;
+  updatedAt?: Date; // Added for sync
 }
 
 export interface Debtor {
@@ -166,6 +167,7 @@ export interface Debtor {
   icon?: string;
   color?: string;
   createdAt: Date;
+  updatedAt?: Date;
 }
 
 export interface Debt {
@@ -176,6 +178,7 @@ export interface Debt {
   date: string; // YYYY-MM-DD
   type: 'Borrow' | 'Lend';
   createdAt: Date;
+  updatedAt?: Date;
 }
 
 export interface SavingsGoal {
@@ -187,6 +190,7 @@ export interface SavingsGoal {
   icon: string;
   deadline?: string; // YYYY-MM-DD
   createdAt: Date;
+  updatedAt?: Date; // Added for sync
 }
 
 export interface AppSettings {

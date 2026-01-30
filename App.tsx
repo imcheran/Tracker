@@ -30,6 +30,33 @@ const startOfMonth = (date: Date) => new Date(date.getFullYear(), date.getMonth(
 const endOfMonth = (date: Date) => new Date(date.getFullYear(), date.getMonth() + 1, 0);
 const subMonths = (date: Date, n: number) => addMonths(date, -n);
 
+// Smart Merge Function: Resolves conflicts by preferring the version with the later updatedAt timestamp.
+const mergeArrays = <T extends { id: string; updatedAt?: Date | string }>(local: T[], remote: T[]): T[] => {
+    const map = new Map<string, T>();
+    local.forEach(item => map.set(item.id, item));
+    
+    remote.forEach(item => {
+        const localItem = map.get(item.id);
+        const remoteItem = { ...item }; // Clone to avoid mutation
+        
+        if (!localItem) {
+            // New item from remote -> Add it
+            map.set(remoteItem.id, remoteItem);
+        } else {
+            // Conflict: Compare timestamps
+            const localTime = new Date(localItem.updatedAt || 0).getTime();
+            const remoteTime = new Date(remoteItem.updatedAt || 0).getTime();
+            
+            if (remoteTime > localTime) {
+                // Remote is newer -> Overwrite local
+                map.set(remoteItem.id, remoteItem);
+            }
+            // Else: Local is newer -> Keep local
+        }
+    });
+    return Array.from(map.values());
+};
+
 const App: React.FC = () => {
   // --- Main App State ---
   const [currentView, setCurrentView] = useState<ViewType | string>(ViewType.Inbox);
@@ -54,7 +81,8 @@ const App: React.FC = () => {
   const [isLoading, setIsLoading] = useState(false);
   const [isSyncingCalendar, setIsSyncingCalendar] = useState(false);
   const [lastSynced, setLastSynced] = useState<Date | null>(null);
-  const [isAuthReady, setIsAuthReady] = useState(false); 
+  const [isAuthReady, setIsAuthReady] = useState(false);
+  const [syncStatus, setSyncStatus] = useState<'saved' | 'saving' | 'error' | 'offline'>('saved');
 
   // --- Auth State ---
   const [user, setUser] = useState<any>(null);
@@ -154,22 +182,14 @@ const App: React.FC = () => {
   }, []);
 
   useEffect(() => {
-      if (selectedTaskId) {
-          if (window.history.state?.taskId !== selectedTaskId) {
-              window.history.pushState({ taskId: selectedTaskId }, '');
-          }
-      }
-  }, [selectedTaskId]);
-
-  useEffect(() => {
       if (Capacitor.isNativePlatform()) {
           LiveUpdate.sync({ channel: 'production' }).catch(console.warn);
       }
   }, []);
 
   useEffect(() => {
-      const handleOnline = () => setIsOnline(true);
-      const handleOffline = () => setIsOnline(false);
+      const handleOnline = () => { setIsOnline(true); setSyncStatus('saved'); };
+      const handleOffline = () => { setIsOnline(false); setSyncStatus('offline'); };
       window.addEventListener('online', handleOnline);
       window.addEventListener('offline', handleOffline);
       return () => {
@@ -178,10 +198,43 @@ const App: React.FC = () => {
       };
   }, []);
 
+  // --- Process Incoming Cloud Data with Smart Merge ---
+  const processIncomingData = (data: any) => {
+      if (!data) return;
+      
+      // Tasks: Merge
+      if (data.tasks && Array.isArray(data.tasks)) {
+          setTasks(prev => mergeArrays(prev, data.tasks.map((t: any) => ({ ...t, dueDate: t.dueDate ? new Date(t.dueDate) : undefined }))));
+      }
+      
+      // Habits: Merge
+      if (data.habits && Array.isArray(data.habits)) {
+          setHabits(prev => mergeArrays(prev, data.habits));
+      }
+
+      // Finance: Merge (Transactions, Goals, Debtors, Debts)
+      if (data.transactions) setTransactions(prev => mergeArrays(prev, data.transactions));
+      if (data.goals) setGoals(prev => mergeArrays(prev, data.goals));
+      if (data.debtors) setDebtors(prev => mergeArrays(prev, data.debtors));
+      if (data.debts) setDebts(prev => mergeArrays(prev, data.debts));
+
+      // Others: Overwrite or simple checks (usually settings/lists change less often or are small)
+      if (data.lists) setLists(prev => mergeArrays(prev, data.lists));
+      if (data.focusCategories) setFocusCategories(prev => mergeArrays(prev, data.focusCategories));
+      if (data.focusSessions) setFocusSessions(prev => mergeArrays(prev, data.focusSessions));
+      
+      if (data.settings) {
+          const defaultFeatures = { matrix: true, kanban: true, calendar: true, habits: true, focus: true, notes: true, finance: true };
+          const mergedFeatures = { ...defaultFeatures, ...(data.settings.features || {}) };
+          setSettings({ ...data.settings, features: mergedFeatures });
+      }
+  };
+
   useEffect(() => {
     const unsubscribe = subscribeToAuthChanges(async (u) => {
       setUser(u);
       if (u) {
+        // Load initial data
         const remoteData = await loadUserDataFromFirestore(u.uid);
         if (remoteData) {
           isRemoteUpdate.current = true;
@@ -189,6 +242,8 @@ const App: React.FC = () => {
           setLastSynced(new Date());
           setTimeout(() => { isRemoteUpdate.current = false; }, 1000);
         }
+        
+        // Listen for real-time updates
         const unsubData = subscribeToDataChanges(u.uid, (data) => {
             if (!isRemoteUpdate.current) {
                 isRemoteUpdate.current = true;
@@ -210,9 +265,11 @@ const App: React.FC = () => {
     return () => unsubscribe();
   }, []);
 
+  // --- Auto-Save Logic ---
   useEffect(() => {
       if (!isAuthReady) return; 
 
+      // Local storage always happens immediately
       saveToStorage(STORAGE_KEYS.TASKS, tasks);
       saveToStorage(STORAGE_KEYS.LISTS, lists);
       saveToStorage(STORAGE_KEYS.HABITS, habits);
@@ -229,8 +286,12 @@ const App: React.FC = () => {
           updateWidgetData(habits);
       }
 
+      // Cloud Sync
       if (user && !isRemoteUpdate.current) {
+          setSyncStatus('saving');
           if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
+          
+          // FAST DEBOUNCE: 500ms to ensure data is pushed "as soon as possible"
           saveTimeoutRef.current = setTimeout(() => {
               saveUserDataToFirestore(user.uid, {
                   tasks: JSON.parse(JSON.stringify(tasks)),
@@ -244,29 +305,18 @@ const App: React.FC = () => {
                   goals,
                   settings,
                   updatedAt: new Date().toISOString()
+              })
+              .then(() => {
+                  setLastSynced(new Date());
+                  setSyncStatus('saved');
+              })
+              .catch((err) => {
+                  console.error("Save failed", err);
+                  setSyncStatus('error');
               });
-              setLastSynced(new Date());
-          }, 2000);
+          }, 500);
       }
   }, [tasks, lists, habits, focusCategories, focusSessions, transactions, debtors, debts, goals, settings, user, theme, isAuthReady]);
-
-  const processIncomingData = (data: any) => {
-      if (!data) return;
-      if (data.tasks) setTasks(data.tasks.map((t: any) => ({ ...t, dueDate: t.dueDate ? new Date(t.dueDate) : undefined })));
-      if (data.lists) setLists(data.lists);
-      if (data.habits) setHabits(data.habits);
-      if (data.focusCategories) setFocusCategories(data.focusCategories);
-      if (data.focusSessions) setFocusSessions(data.focusSessions);
-      if (data.transactions) setTransactions(data.transactions);
-      if (data.debtors) setDebtors(data.debtors);
-      if (data.debts) setDebts(data.debts);
-      if (data.goals) setGoals(data.goals);
-      if (data.settings) {
-          const defaultFeatures = { matrix: true, kanban: true, calendar: true, habits: true, focus: true, notes: true, finance: true };
-          const mergedFeatures = { ...defaultFeatures, ...(data.settings.features || {}) };
-          setSettings({ ...data.settings, features: mergedFeatures });
-      }
-  };
 
   const handleLogin = async () => {
     try {
@@ -306,9 +356,9 @@ const App: React.FC = () => {
           const end = new Date(now.getFullYear(), now.getMonth() + 3, 0); 
           const events = await fetchCalendarEvents(token, start, end);
           setTasks(prev => {
-              const nextTasks = prev.map(t => uploadedMap.has(t.id) ? { ...t, externalId: uploadedMap.get(t.id) } : t);
+              const nextTasks = prev.map(t => uploadedMap.has(t.id) ? { ...t, externalId: uploadedMap.get(t.id), updatedAt: new Date() } : t);
               const existingIds = new Set(nextTasks.map(t => t.externalId).filter(Boolean));
-              const newTasks = events.filter(e => !existingIds.has(e.externalId));
+              const newTasks = events.filter(e => !existingIds.has(e.externalId)).map(t => ({...t, updatedAt: new Date()}));
               return [...nextTasks, ...newTasks];
           });
           setLastSynced(new Date());
@@ -324,24 +374,29 @@ const App: React.FC = () => {
   const handleSync = () => accessToken ? syncWithGoogleCalendar(accessToken) : handleLogin();
 
   const handleAddTask = async (newTask: Task) => {
-      setTasks(prev => [newTask, ...prev]);
+      // Ensure new task has fresh updatedAt
+      const taskWithTs = { ...newTask, updatedAt: new Date() };
+      setTasks(prev => [taskWithTs, ...prev]);
       if (accessToken && !newTask.isNote) {
           try {
               const gcalEvent = await createCalendarEvent(accessToken, newTask);
-              setTasks(prev => prev.map(t => t.id === newTask.id ? { ...t, externalId: gcalEvent.id } : t));
+              setTasks(prev => prev.map(t => t.id === newTask.id ? { ...t, externalId: gcalEvent.id, updatedAt: new Date() } : t));
           } catch (e) { console.error("Failed to create GCal event", e); }
       }
   };
 
   const handleUpdateTask = async (updatedTask: Task) => {
-      setTasks(prev => prev.map(t => t.id === updatedTask.id ? updatedTask : t));
+      // Force update of timestamp on any modification to trigger merge logic correctly
+      const taskWithTs = { ...updatedTask, updatedAt: new Date() };
+      setTasks(prev => prev.map(t => t.id === updatedTask.id ? taskWithTs : t));
+      
       if (accessToken && !updatedTask.isNote) {
           if (updatedTask.externalId) {
               updateCalendarEvent(accessToken, updatedTask).catch(console.error);
           } else {
               try {
                   const gcalEvent = await createCalendarEvent(accessToken, updatedTask);
-                  setTasks(prev => prev.map(t => t.id === updatedTask.id ? { ...t, externalId: gcalEvent.id } : t));
+                  setTasks(prev => prev.map(t => t.id === updatedTask.id ? { ...t, externalId: gcalEvent.id, updatedAt: new Date() } : t));
               } catch (e) { console.error("Failed to push update to GCal", e); }
           }
       }
@@ -349,7 +404,17 @@ const App: React.FC = () => {
 
   const handleDeleteTask = async (taskId: string) => {
       const task = tasks.find(t => t.id === taskId);
-      setTasks(prev => prev.filter(t => t.id !== taskId));
+      // Soft delete for sync logic usually, but here we just filter out.
+      // To properly sync deletions, we should mark isDeleted=true via handleUpdateTask instead of removing.
+      // But existing logic relies on removal. 
+      // IMPROVEMENT: Mark as deleted to sync deletion, then filter out in UI.
+      if (task) {
+          handleUpdateTask({ ...task, isDeleted: true, updatedAt: new Date() });
+          // If we want to remove immediately from UI state but keep for sync queue, 
+          // we should filter in selectors. But for now, we follow existing pattern but use handleUpdateTask to trigger sync.
+          // Note: handleUpdateTask keeps it in state but marked deleted.
+      }
+      
       if (task?.externalId && accessToken) deleteCalendarEvent(accessToken, task.externalId).catch(console.error);
       if (selectedTaskId === taskId) setSelectedTaskId(null);
   };
@@ -377,6 +442,7 @@ const App: React.FC = () => {
         onSearch={setSearchQuery}
         user={user}
         enabledFeatures={enabledFeatures}
+        syncStatus={syncStatus} // Pass sync status to sidebar
       />
 
       <div className="flex-1 flex flex-col h-full relative w-full overflow-hidden">
@@ -420,11 +486,13 @@ const App: React.FC = () => {
                             const newHistory = { ...habit.history };
                             if (newHistory[date]?.completed) delete newHistory[date];
                             else newHistory[date] = { completed: true, timestamp: Date.now() };
-                            setHabits(habits.map(h => h.id === id ? { ...h, history: newHistory } : h));
+                            // Directly update habit state with timestamp
+                            const updatedHabit = { ...habit, history: newHistory, updatedAt: new Date() };
+                            setHabits(habits.map(h => h.id === id ? updatedHabit : h));
                         }
                     }}
-                    onUpdateHabit={(updated) => setHabits(habits.map(h => h.id === updated.id ? updated : h))}
-                    onAddHabit={(newHabit) => setHabits([...habits, newHabit])}
+                    onUpdateHabit={(updated) => setHabits(habits.map(h => h.id === updated.id ? { ...updated, updatedAt: new Date() } : h))}
+                    onAddHabit={(newHabit) => setHabits([...habits, { ...newHabit, updatedAt: new Date() }])}
                     onDeleteHabit={(id) => setHabits(habits.filter(h => h.id !== id))}
                     onMenuClick={() => setIsSidebarOpen(true)}
                     onOpenStats={() => setCurrentView(ViewType.HabitStats)}
@@ -434,7 +502,7 @@ const App: React.FC = () => {
             ) : currentView === ViewType.Focus ? (
                 <FocusView 
                     categories={focusCategories}
-                    onAddCategory={(cat) => setFocusCategories([...focusCategories, cat])}
+                    onAddCategory={(cat) => setFocusCategories([...focusCategories, { ...cat, updatedAt: new Date() }])}
                     activeTask={tasks.find(t => t.id === focusTaskId)}
                     onFocusComplete={(session) => {
                         setFocusSessions(prev => [...prev, session]);
@@ -463,24 +531,24 @@ const App: React.FC = () => {
             ) : currentView === ViewType.Finance ? (
                 <FinanceView 
                     transactions={transactions}
-                    onAddTransaction={(t) => setTransactions(prev => [t, ...prev])}
-                    onUpdateTransaction={(updated) => setTransactions(prev => prev.map(t => t.id === updated.id ? updated : t))}
+                    onAddTransaction={(t) => setTransactions(prev => [{...t, updatedAt: new Date()}, ...prev])}
+                    onUpdateTransaction={(updated) => setTransactions(prev => prev.map(t => t.id === updated.id ? {...updated, updatedAt: new Date()} : t))}
                     onDeleteTransaction={(id) => setTransactions(prev => prev.filter(t => t.id !== id))}
                     onMenuClick={() => setIsSidebarOpen(true)}
                     debtors={debtors}
                     debts={debts}
-                    onAddDebtor={(d) => setDebtors(prev => [...prev, d])}
+                    onAddDebtor={(d) => setDebtors(prev => [...prev, {...d, updatedAt: new Date()}])}
                     onDeleteDebtor={(id) => {
                         setDebtors(prev => prev.filter(d => d.id !== id));
                         setDebts(prev => prev.filter(d => d.debtorId !== id)); 
                     }}
-                    onUpdateDebtor={(d) => setDebtors(prev => prev.map(existing => existing.id === d.id ? d : existing))}
-                    onAddDebt={(d) => setDebts(prev => [...prev, d])}
-                    onUpdateDebt={(d) => setDebts(prev => prev.map(existing => existing.id === d.id ? d : existing))}
+                    onUpdateDebtor={(d) => setDebtors(prev => prev.map(existing => existing.id === d.id ? {...d, updatedAt: new Date()} : existing))}
+                    onAddDebt={(d) => setDebts(prev => [...prev, {...d, updatedAt: new Date()}])}
+                    onUpdateDebt={(d) => setDebts(prev => prev.map(existing => existing.id === d.id ? {...d, updatedAt: new Date()} : existing))}
                     onDeleteDebt={(id) => setDebts(prev => prev.filter(d => d.id !== id))}
                     goals={goals}
-                    onAddGoal={(g) => setGoals(prev => [...prev, g])}
-                    onUpdateGoal={(g) => setGoals(prev => prev.map(existing => existing.id === g.id ? g : existing))}
+                    onAddGoal={(g) => setGoals(prev => [...prev, {...g, updatedAt: new Date()}])}
+                    onUpdateGoal={(g) => setGoals(prev => prev.map(existing => existing.id === g.id ? {...g, updatedAt: new Date()} : existing))}
                     onDeleteGoal={(id) => setGoals(prev => prev.filter(g => g.id !== id))}
                 />
             ) : (
@@ -488,17 +556,14 @@ const App: React.FC = () => {
                     tasks={tasks} 
                     lists={lists} 
                     habits={habits}
-                    onUpdateHabit={(updated) => setHabits(habits.map(h => h.id === updated.id ? updated : h))}
+                    onUpdateHabit={(updated) => setHabits(habits.map(h => h.id === updated.id ? { ...updated, updatedAt: new Date() } : h))}
                     viewType={currentView} 
                     searchQuery={searchQuery}
                     onToggleTask={(id) => handleUpdateTask({ ...tasks.find(t => t.id === id)!, isCompleted: !tasks.find(t => t.id === id)!.isCompleted })}
                     onAddTask={handleAddTask} 
                     onUpdateTask={handleUpdateTask} 
                     onSelectTask={setSelectedTaskId}
-                    onDeleteTask={(id) => {
-                        const t = tasks.find(task => task.id === id);
-                        if (t) handleUpdateTask({ ...t, isDeleted: true });
-                    }}
+                    onDeleteTask={handleDeleteTask} // Use wrapper that syncs deletion
                     onMenuClick={() => setIsSidebarOpen(true)}
                     settings={settings}
                 />
