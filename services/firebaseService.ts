@@ -12,7 +12,16 @@ import {
   setPersistence
 } from "firebase/auth";
 import { getAnalytics } from "firebase/analytics";
-import { getFirestore, doc, setDoc, getDoc, onSnapshot } from "firebase/firestore";
+import { 
+  getFirestore, 
+  doc, 
+  setDoc, 
+  getDoc, 
+  onSnapshot,
+  initializeFirestore, 
+  persistentLocalCache, 
+  persistentMultipleTabManager 
+} from "firebase/firestore";
 import { GoogleAuth } from '@codetrix-studio/capacitor-google-auth';
 import { Capacitor } from '@capacitor/core';
 
@@ -46,11 +55,16 @@ try {
 }
 
 try {
-  db = getFirestore(app);
+  // Initialize Firestore with Persistence Enabled
+  // This allows data to be saved locally immediately (IndexedDB) and synced when online.
+  // This robustly prevents data loss if the app is closed or updated before sync completes.
+  db = initializeFirestore(app, {
+    localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() })
+  });
 } catch (e) {
-  console.warn("Error initializing firestore, falling back to default:", e);
+  // If already initialized (e.g. hot reload environments), fallback to getting instance
   try {
-    db = getFirestore();
+    db = getFirestore(app);
   } catch (e2) {
     console.error("Critical: Failed to initialize Firestore", e2);
   }
@@ -171,6 +185,8 @@ export const saveUserDataToFirestore = async (uid: string, data: any) => {
     if (!db) return;
     try {
         const sanitized = JSON.parse(JSON.stringify(data));
+        // Using merge: true ensures we don't overwrite fields if we send partial updates, 
+        // though here we usually send the full state object.
         await setDoc(doc(db, "users", uid), sanitized, { merge: true });
     } catch (e) {
         console.error("Error saving data to Firestore", e);
@@ -181,6 +197,7 @@ export const loadUserDataFromFirestore = async (uid: string) => {
     if (!db) return null;
     try {
         const docRef = doc(db, "users", uid);
+        // With persistence enabled, this will check local cache first if offline
         const docSnap = await getDoc(docRef);
         return docSnap.exists() ? docSnap.data() : null;
     } catch (e) {
