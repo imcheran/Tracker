@@ -3,13 +3,14 @@ import React, { useState } from 'react';
 import { Habit } from '../types';
 import { 
   X, Calendar as CalendarIcon, MoreVertical, Edit2, Trash2, 
-  ChevronLeft, ChevronRight, CheckCircle2, Trophy, Flame, CalendarDays
+  ChevronLeft, ChevronRight, CheckCircle2, Trophy, Flame, CalendarDays, Share2
 } from 'lucide-react';
 import { 
   format, eachDayOfInterval, 
   isSameMonth, isSameDay, addMonths 
 } from 'date-fns';
 import HabitFormSheet from './HabitFormSheet';
+import HabitShareModal from './HabitShareModal';
 
 // Helper functions for date-fns members reported as missing
 const startOfMonth = (date: Date) => new Date(date.getFullYear(), date.getMonth(), 1);
@@ -34,6 +35,7 @@ const HabitDetailView: React.FC<HabitDetailViewProps> = ({
   const [currentMonth, setCurrentMonth] = useState(new Date());
   const [showMenu, setShowMenu] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
+  const [showShareModal, setShowShareModal] = useState(false);
 
   const calculateStats = () => {
       // Simple streak calculation
@@ -148,7 +150,13 @@ const HabitDetailView: React.FC<HabitDetailViewProps> = ({
               {showMenu && (
                   <>
                     <div className="fixed inset-0 z-10" onClick={() => setShowMenu(false)}/>
-                    <div className="absolute right-0 top-full mt-2 w-48 bg-white rounded-xl shadow-xl border border-slate-100 z-20 py-1 animate-in zoom-in-95">
+                    <div className="absolute right-0 top-full mt-2 w-52 bg-white rounded-xl shadow-xl border border-slate-100 z-20 py-1 animate-in zoom-in-95">
+                        <button 
+                            onClick={() => { setShowShareModal(true); setShowMenu(false); }}
+                            className="w-full text-left px-4 py-3 hover:bg-slate-50 text-sm font-medium text-slate-700 flex items-center gap-3"
+                        >
+                            <Share2 size={16} /> Share Progress
+                        </button>
                         <button 
                             onClick={() => { setIsEditing(true); setShowMenu(false); }}
                             className="w-full text-left px-4 py-3 hover:bg-slate-50 text-sm font-medium text-slate-700 flex items-center gap-3"
@@ -211,6 +219,12 @@ const HabitDetailView: React.FC<HabitDetailViewProps> = ({
           onClose={() => setIsEditing(false)}
           onSave={(updated) => { onEdit(updated); setIsEditing(false); }}
           initialData={habit}
+      />
+
+      <HabitShareModal 
+          isOpen={showShareModal}
+          onClose={() => setShowShareModal(false)}
+          habit={habit}
       />
     </div>
   );
