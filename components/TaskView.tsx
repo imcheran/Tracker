@@ -91,7 +91,7 @@ const TaskView: React.FC<TaskViewProps> = ({
     <div className="flex-1 h-full bg-[#fdfdfd] dark:bg-slate-950 flex flex-col relative overflow-hidden font-sans">
         
         {/* Header Section */}
-        <div className="px-4 pt-safe mt-4 pb-2 flex justify-between items-center z-20 gap-4 shrink-0">
+        <div className="px-4 pt-safe mt-6 pb-2 flex justify-between items-center z-20 gap-4 shrink-0">
             <div className="flex flex-col min-w-0">
                 <div className="flex items-center gap-2">
                     <button onClick={onMenuClick} className="md:hidden p-2 -ml-2 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full transition-colors">
@@ -201,8 +201,8 @@ const TaskView: React.FC<TaskViewProps> = ({
             </div>
         </div>
 
-        {/* Floating Centered Add Button */}
-        <div className="absolute bottom-24 right-6 z-30 md:bottom-10 md:right-10">
+        {/* Floating Centered Add Button - Moved up to avoid nav overlap */}
+        <div className="absolute bottom-32 right-6 z-40 md:bottom-10 md:right-10">
             <button 
                 onClick={() => setShowInputSheet(true)}
                 className="w-14 h-14 bg-blue-600 text-white rounded-full shadow-lg shadow-blue-600/30 flex items-center justify-center hover:scale-110 active:scale-95 transition-all border-2 border-white dark:border-slate-800"

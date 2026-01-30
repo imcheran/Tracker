@@ -135,7 +135,7 @@ const HabitView: React.FC<HabitViewProps> = React.memo(({
         <LandscapeBackground />
         
         {/* Header */}
-        <div className="px-4 pt-safe mt-4 pb-2 flex justify-between items-center z-20 relative shrink-0">
+        <div className="px-4 pt-safe mt-6 pb-2 flex justify-between items-center z-20 relative shrink-0">
             <div className="flex flex-col">
                 <div className="flex items-center gap-2">
                     <button onClick={onMenuClick} className="md:hidden p-2 -ml-2 text-slate-400 hover:text-white rounded-full">
@@ -216,8 +216,8 @@ const HabitView: React.FC<HabitViewProps> = React.memo(({
             )}
         </div>
 
-        {/* Floating Add Button */}
-        <div className="absolute bottom-24 right-6 z-30 md:bottom-10 md:right-10">
+        {/* Floating Add Button - Moved up to avoid nav overlap */}
+        <div className="absolute bottom-32 right-6 z-40 md:bottom-10 md:right-10">
             <button 
                 onClick={() => setShowAddSheet(true)}
                 className="w-14 h-14 bg-blue-600 text-white rounded-full shadow-lg shadow-blue-900/50 flex items-center justify-center hover:scale-110 active:scale-95 transition-all border-2 border-[#111111]"
