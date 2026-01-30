@@ -477,8 +477,8 @@ const HabitFormSheet: React.FC<HabitFormSheetProps> = ({ isOpen, onClose, onSave
             {/* Widget Option */}
             <div className="bg-slate-800 rounded-2xl p-4 flex justify-between items-center cursor-pointer" onClick={() => setShowWidget(!showWidget)}>
                 <div className="flex flex-col">
-                    <span className="font-medium text-slate-200">Show as Widget</span>
-                    <span className="text-xs text-slate-500 mt-0.5">Pin to Today view dashboard</span>
+                    <span className="font-medium text-slate-200">Show in Home Widget</span>
+                    <span className="text-xs text-slate-500 mt-0.5">Add to Android Home Screen</span>
                 </div>
                 <div className={`w-12 h-6 rounded-full relative transition-colors ${showWidget ? 'bg-orange-500' : 'bg-slate-600'}`}>
                     <div className={`absolute top-1 w-4 h-4 bg-white rounded-full shadow-sm transition-transform ${showWidget ? 'left-7' : 'left-1'}`}></div>

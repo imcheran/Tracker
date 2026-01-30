@@ -355,24 +355,6 @@ const TaskView: React.FC<TaskViewProps> = ({
       setSelectedNoteIds(new Set());
   };
 
-  // Widget Logic for Today View
-  const todayDateStr = format(new Date(), 'yyyy-MM-dd');
-  const pinnedHabits = (viewType === ViewType.Today && habits) ? habits.filter(h => h.showWidget && !h.isArchived) : [];
-
-  const handleToggleHabit = (habitId: string) => {
-      if (!onUpdateHabit || !habits) return;
-      const habit = habits.find(h => h.id === habitId);
-      if (habit) {
-          const newHistory = { ...habit.history };
-          if (newHistory[todayDateStr]?.completed) {
-              delete newHistory[todayDateStr];
-          } else {
-              newHistory[todayDateStr] = { completed: true, timestamp: Date.now() };
-          }
-          onUpdateHabit({ ...habit, history: newHistory });
-      }
-  };
-
   // Filter Logic
   const filteredTasks = tasks.filter(task => {
       if (task.isDeleted) return false;
@@ -497,40 +479,6 @@ const TaskView: React.FC<TaskViewProps> = ({
 
         {/* List / Grid Area */}
         <div className={`flex-1 overflow-y-auto custom-scrollbar pb-24 ${isNotesView ? 'pt-2' : ''}`}>
-            
-            {/* Habit Widgets Section (Only in Today view) */}
-            {pinnedHabits.length > 0 && (
-                <div className="px-4 py-3 pb-0">
-                    <div className="flex gap-3 overflow-x-auto no-scrollbar pb-2">
-                        {pinnedHabits.map(habit => {
-                            const isCompleted = habit.history[todayDateStr]?.completed;
-                            return (
-                                <button 
-                                    key={habit.id}
-                                    onClick={() => handleToggleHabit(habit.id)}
-                                    className={`
-                                        flex-shrink-0 flex items-center gap-3 p-3 rounded-2xl border transition-all duration-300 min-w-[140px]
-                                        ${isCompleted ? 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 opacity-60' : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 shadow-sm'}
-                                    `}
-                                >
-                                    <div 
-                                        className={`w-10 h-10 rounded-full flex items-center justify-center text-lg transition-colors ${isCompleted ? 'bg-slate-100 dark:bg-slate-800' : ''}`}
-                                        style={{ backgroundColor: !isCompleted ? `${habit.color}20` : undefined }}
-                                    >
-                                        {habit.icon}
-                                    </div>
-                                    <div className="text-left min-w-0 flex-1">
-                                        <div className={`text-xs font-bold truncate ${isCompleted ? 'text-slate-400' : 'text-slate-800 dark:text-white'}`}>{habit.name}</div>
-                                        <div className="text-[10px] text-slate-400 truncate">{isCompleted ? 'Done' : 'Tap to check'}</div>
-                                    </div>
-                                    {isCompleted && <CheckCircle2 size={16} className="text-slate-400" />}
-                                </button>
-                            );
-                        })}
-                    </div>
-                </div>
-            )}
-
             {filteredTasks.length === 0 ? (
                 <div className="flex flex-col items-center justify-center h-64 text-center p-4 mt-10">
                     <div className="w-32 h-32 mb-6 opacity-50 flex items-center justify-center bg-slate-100 dark:bg-slate-900 rounded-full">
