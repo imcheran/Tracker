@@ -469,6 +469,7 @@ const App: React.FC = () => {
                         onDeleteHabit={(id) => setHabits(prev => prev.map(h => h.id === id ? { ...h, isArchived: true } : h))}
                         onMenuClick={() => setIsSidebarOpen(true)}
                         onOpenStats={() => setCurrentView(ViewType.HabitStats)}
+                        user={user}
                     />
                 )}
                 {currentView === ViewType.HabitStats && (
