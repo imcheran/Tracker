@@ -1,6 +1,7 @@
+
 import React from 'react';
 import { Task, Priority } from '../types';
-import { format, isSameDay, isPast } from 'date-fns';
+import { format, isSameDay, isBefore } from 'date-fns';
 import { Calendar, Flag, Tag } from 'lucide-react';
 
 interface TaskItemProps {
@@ -18,7 +19,11 @@ const TaskItem: React.FC<TaskItemProps> = ({ task, onToggle, onSelect, selected 
     [Priority.None]: 'text-slate-300'
   };
 
-  const isOverdue = task.dueDate && isPast(task.dueDate) && !isSameDay(task.dueDate, new Date()) && !task.isCompleted;
+  // isPast polyfill: check if due date is before now and not today
+  const isOverdue = task.dueDate && 
+    isBefore(new Date(task.dueDate), new Date()) && 
+    !isSameDay(new Date(task.dueDate), new Date()) && 
+    !task.isCompleted;
 
   return (
     <div 
