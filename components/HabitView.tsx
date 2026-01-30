@@ -11,6 +11,7 @@ import {
   endOfWeek, getDay, isSameMonth, addMonths, addWeeks, isAfter, isBefore 
 } from 'date-fns';
 import HabitFormSheet from './HabitFormSheet';
+import HabitShareModal from './HabitShareModal';
 
 // Helper functions for date-fns members reported as missing
 const startOfWeek = (date: Date, options?: { weekStartsOn?: number }) => {
@@ -114,6 +115,7 @@ const HabitDetailView: React.FC<HabitDetailViewProps> = ({ habit, onClose, onTog
     
   const [showEditSheet, setShowEditSheet] = useState(false);
   const [showMenu, setShowMenu] = useState(false);
+  const [showShareModal, setShowShareModal] = useState(false);
 
   return (
     <div className="h-full flex flex-col bg-white text-slate-900 animate-in slide-in-from-right duration-300 font-sans z-40 relative">
@@ -127,7 +129,13 @@ const HabitDetailView: React.FC<HabitDetailViewProps> = ({ habit, onClose, onTog
               {showMenu && (
                   <>
                     <div className="fixed inset-0 z-10" onClick={() => setShowMenu(false)}/>
-                    <div className="absolute right-0 top-full mt-2 w-48 bg-white rounded-xl shadow-xl border border-slate-100 z-20 py-1 animate-in zoom-in-95">
+                    <div className="absolute right-0 top-full mt-2 w-56 bg-white rounded-xl shadow-xl border border-slate-100 z-20 py-1 animate-in zoom-in-95">
+                        <button 
+                            onClick={() => { setShowShareModal(true); setShowMenu(false); }}
+                            className="w-full text-left px-4 py-3 hover:bg-slate-50 text-sm font-medium text-slate-700 flex items-center gap-3"
+                        >
+                            <Share2 size={16} /> Share Progress
+                        </button>
                         <button 
                             onClick={() => { setShowEditSheet(true); setShowMenu(false); }}
                             className="w-full text-left px-4 py-3 hover:bg-slate-50 text-sm font-medium text-slate-700 flex items-center gap-3"
@@ -241,17 +249,31 @@ const HabitDetailView: React.FC<HabitDetailViewProps> = ({ habit, onClose, onTog
             initialData={habit}
           />
       )}
+
+      <HabitShareModal 
+          isOpen={showShareModal}
+          onClose={() => setShowShareModal(false)}
+          habit={habit}
+      />
     </div>
   );
 };
 
 // --- Sub-Component: HabitStatsView ---
-// (Unchanged from original)
 type Tab = 'Week' | 'Month' | 'Record';
 export const HabitStatsView: React.FC<{ habits: Habit[]; onClose?: () => void }> = ({ habits, onClose }) => {
   const [activeTab, setActiveTab] = useState<Tab>('Month');
   const [currentDate, setCurrentDate] = useState(new Date());
   const activeHabits = habits.filter(h => !h.isArchived);
+
+  const handleShareStats = () => {
+      const text = `I'm tracking ${activeHabits.length} habits with Tracker! My top habit has ${Math.max(...activeHabits.map(h => Object.values(h.history).filter(l => l.completed).length), 0)} check-ins.`;
+      if (navigator.share) {
+          navigator.share({ title: 'My Habit Stats', text }).catch(console.error);
+      } else {
+          alert(text);
+      }
+  };
 
   const renderWeekView = () => {
       const weekStart = startOfWeek(currentDate, { weekStartsOn: 0 });
@@ -323,7 +345,7 @@ export const HabitStatsView: React.FC<{ habits: Habit[]; onClose?: () => void }>
   };
 
   const renderRecordView = () => {
-      const allLogs = activeHabits.flatMap(h => (Object.entries(h.history || {}) as [string, HabitLog][]).map(([date, log]) => ({ habit: h, date, ...log }))).sort((a, b) => b.date.localeCompare(a.date));
+      const allLogs = activeHabits.flatMap(h => (Object.entries(h.history || {}) as [string, HabitLog][]).map(([date, log]) => ({ habit: h, date, ...log } as HabitLog & { habit: Habit, date: string }))).sort((a, b) => b.date.localeCompare(a.date));
       return (
           <div className="p-4 animate-in fade-in">
               <div className="space-y-4">
@@ -348,7 +370,7 @@ export const HabitStatsView: React.FC<{ habits: Habit[]; onClose?: () => void }>
                       <button key={tab} onClick={() => setActiveTab(tab)} className={`px-4 py-1 text-xs font-bold rounded-md transition-colors ${activeTab === tab ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}>{tab}</button>
                   ))}
              </div>
-             <button className="p-2 text-slate-500 hover:text-slate-800"><Share2 size={20} /></button>
+             <button onClick={handleShareStats} className="p-2 text-slate-500 hover:text-slate-800"><Share2 size={20} /></button>
         </div>
         <div className="flex-1 overflow-y-auto custom-scrollbar">
             {activeTab === 'Week' && renderWeekView()}
@@ -438,7 +460,6 @@ const HabitView: React.FC<HabitViewProps> = ({ habits, onToggleHabit, onUpdateHa
                   onEdit={(h) => onUpdateHabit(h)}
                   onDelete={(id) => { onDeleteHabit(id); setSelectedHabitId(null); }}
               />
-              {/* Reuse Log Popup logic here if needed, but for now simple toggle is usually expected in detail view unless we lift state up further */}
           </div>
       );
   }

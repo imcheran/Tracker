@@ -45,6 +45,23 @@ const HabitShareModal: React.FC<HabitShareModalProps> = ({ isOpen, onClose, habi
 
   const { currentStreak, totalDays } = calculateStats();
 
+  const handleShare = async () => {
+      const text = `I'm on a ${currentStreak} day streak for ${habit.name} with Tracker!`;
+      if (navigator.share) {
+          try {
+              await navigator.share({
+                  title: habit.name,
+                  text: text,
+              });
+          } catch (err) {
+              console.error('Share failed', err);
+          }
+      } else {
+          // Fallback to clipboard or just the screenshot alert
+          alert("Ready to capture! Take a screenshot to share.");
+      }
+  };
+
   // Vibrant, high-contrast gradients for the "Wrapped" look
   const getGradient = (color: string) => {
       const gradients: Record<string, string> = {
@@ -149,13 +166,13 @@ const HabitShareModal: React.FC<HabitShareModalProps> = ({ isOpen, onClose, habi
         {/* Action Button (Outside the screenshot area) */}
         <div className="flex flex-col items-center gap-3 animate-slide-up">
             <button 
-                onClick={() => alert("Ready to capture! Take a screenshot now.")}
+                onClick={handleShare}
                 className="bg-white text-black px-8 py-3 rounded-full font-bold text-sm shadow-[0_0_20px_rgba(255,255,255,0.3)] flex items-center gap-2 hover:scale-105 transition-transform active:scale-95"
             >
                 <Share2 size={18} />
-                Screenshot to Share
+                Share Stats
             </button>
-            <p className="text-white/40 text-xs font-medium">Capture the card above!</p>
+            <p className="text-white/40 text-xs font-medium">Or take a screenshot of the card!</p>
         </div>
 
       </div>
