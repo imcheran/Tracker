@@ -370,9 +370,10 @@ const App: React.FC = () => {
           setUser(u);
           setAccessToken(token);
           localStorage.setItem('google_access_token', token);
-      } catch (e) { 
+      } catch (e: any) { 
           console.error("Login failed", e);
-          alert("Login failed"); 
+          // Show specific error message to help troubleshooting
+          alert(`Login failed: ${e.message || JSON.stringify(e)}`); 
       }
   }, []);
 
@@ -505,7 +506,7 @@ const App: React.FC = () => {
           case ViewType.Finance:
               return (
                   <Suspense fallback={<LoadingFallback />}>
-                      <FinanceView transactions={transactions} onAddTransaction={handleAddTransaction} onUpdateTransaction={handleUpdateTransaction} onDeleteTransaction={handleDeleteTransaction} onMenuClick={handleMenuClick} onAddTransactions={handleAddTransactions} debtors={debtors} debts={debts} onAddDebtor={handleAddDebtor} onDeleteDebtor={handleDeleteDebtor} onUpdateDebtor={handleUpdateDebtor} onAddDebt={handleAddDebt} onUpdateDebt={handleUpdateDebt} onDeleteDebt={handleDeleteDebt} goals={goals} onAddGoal={handleAddGoal} onUpdateGoal={handleUpdateGoal} onDeleteGoal={handleDeleteGoal} />
+                      <FinanceView transactions={transactions} onAddTransaction={handleAddTransaction} onUpdateTransaction={handleUpdateTransaction} onDeleteTransaction={handleDeleteTransaction} onMenuClick={handleMenuClick} onAddTransactions={handleAddTransactions} debtors={debtors} debts={debts} onAddDebtor={handleAddDebtor} onDeleteDebtor={handleDeleteDebtor} onUpdateDebtor={handleUpdateDebtor} onAddDebt={handleAddDebt} onUpdateDebt={handleUpdateDebtor} onDeleteDebt={handleDeleteDebt} goals={goals} onAddGoal={handleAddGoal} onUpdateGoal={handleUpdateGoal} onDeleteGoal={handleDeleteGoal} />
                   </Suspense>
               );
           default:

@@ -115,7 +115,7 @@ export const initFirebase = (): boolean => {
 };
 
 export const loginWithGoogle = async (): Promise<{ user: any; accessToken: string }> => {
-  if (!auth) throw new Error("Firebase Auth not initialized - check console for errors");
+  if (!auth) throw new Error("Firebase Auth not initialized - check console for errors. App may need refresh.");
   
   try {
     if (Capacitor.isNativePlatform()) {
@@ -134,6 +134,9 @@ export const loginWithGoogle = async (): Promise<{ user: any; accessToken: strin
     } else {
       const provider = new GoogleAuthProvider();
       provider.addScope('https://www.googleapis.com/auth/calendar.events');
+      // Force account selection to avoid stuck states with cookies
+      provider.setCustomParameters({ prompt: 'select_account' });
+      
       const result = await signInWithPopup(auth, provider);
       const credential = GoogleAuthProvider.credentialFromResult(result);
       
