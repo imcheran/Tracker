@@ -37,85 +37,90 @@ const firebaseConfig = {
   measurementId: "G-131FE9F98E"
 };
 
-// --- Top-Level Initialization ---
-// Using a singleton pattern to ensure only one instance of the app is created.
+// --- Singleton Instances ---
 let app: FirebaseApp | undefined;
 let auth: Auth | undefined;
 let db: Firestore | undefined;
+let analytics: any | undefined;
 
-try {
-    if (getApps().length === 0) {
-        app = initializeApp(firebaseConfig);
-    } else {
-        app = getApp();
-    }
-} catch (error) {
-    console.error("Critical: Failed to get/init Firebase App", error);
-}
+// --- Initialization Logic ---
+const ensureInitialized = () => {
+    // If already initialized, return true
+    if (app && auth && db) return true;
 
-// Initialize Auth
-if (app) {
     try {
-        auth = getAuth(app);
-        // Set persistence immediately if auth is available
-        if (auth) {
+        // 1. Initialize App
+        if (!getApps().length) {
+            app = initializeApp(firebaseConfig);
+        } else {
+            app = getApp();
+        }
+
+        // 2. Initialize Auth
+        if (app && !auth) {
+            auth = getAuth(app);
+            // Set persistence to LOCAL (survives browser restart)
             setPersistence(auth, browserLocalPersistence).catch(err => 
                 console.warn("Auth persistence warning:", err)
             );
         }
-    } catch (e) {
-        console.error("Critical: Failed to initialize Firebase Auth", e);
-    }
-}
 
-// Initialize Firestore
-if (app) {
-    try {
-        // Attempt to initialize with persistence first
-        db = initializeFirestore(app, {
-            localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() })
-        });
-    } catch (e) {
-        // Fallback if persistence fails or if Firestore was already initialized elsewhere
-        // This is common in hot-reload environments
-        try {
-            db = getFirestore(app);
-        } catch (e2) {
-            console.error("Critical: Failed to initialize Firestore", e2);
+        // 3. Initialize Firestore
+        if (app && !db) {
+            try {
+                // Try modern persistence first
+                db = initializeFirestore(app, {
+                    localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() })
+                });
+            } catch (e) {
+                // Fallback to standard if complex persistence fails (e.g. multiple tabs open in some browsers)
+                console.warn("Firestore persistence init failed, falling back to standard:", e);
+                db = getFirestore(app);
+            }
         }
-    }
-}
 
-let analytics;
-if (typeof window !== 'undefined' && app) {
-  try {
-    analytics = getAnalytics(app);
-  } catch (e) {
-    console.warn("Analytics failed to load", e);
-  }
-}
+        // 4. Initialize Analytics (Client-side only)
+        if (app && !analytics && typeof window !== 'undefined') {
+            try {
+                analytics = getAnalytics(app);
+            } catch (e) {
+                console.warn("Analytics failed to load (likely adblocker):", e);
+            }
+        }
 
-// Capacitor Google Auth Init (Native Only)
-if (Capacitor.isNativePlatform()) {
-    try {
-        GoogleAuth.initialize({
-            clientId: '965709257556-i7958klip6ut3mb5fgaffh2p55q3attn.apps.googleusercontent.com',
-            scopes: ['profile', 'email', 'https://www.googleapis.com/auth/calendar.events'],
-            grantOfflineAccess: false,
-        });
-    } catch (e) {
-        console.warn("GoogleAuth plugin init warning:", e);
+        // 5. Initialize Capacitor Google Auth (Native Only)
+        if (Capacitor.isNativePlatform()) {
+            try {
+                GoogleAuth.initialize({
+                    clientId: '965709257556-i7958klip6ut3mb5fgaffh2p55q3attn.apps.googleusercontent.com',
+                    scopes: ['profile', 'email', 'https://www.googleapis.com/auth/calendar.events'],
+                    grantOfflineAccess: false,
+                });
+            } catch (e) {
+                console.warn("GoogleAuth plugin init warning:", e);
+            }
+        }
+
+        return !!(app && auth && db);
+    } catch (error) {
+        console.error("Critical: Firebase Initialization Failed", error);
+        return false;
     }
-}
+};
+
+// Attempt initialization immediately on module load
+ensureInitialized();
 
 // --- API Exports ---
 
 export const initFirebase = (): boolean => {
-  return !!app;
+  return ensureInitialized();
 };
 
 export const loginWithGoogle = async (): Promise<{ user: any; accessToken: string }> => {
-  if (!auth) throw new Error("Firebase Auth not initialized - check console for errors. App may need refresh.");
+  if (!ensureInitialized() || !auth) {
+      throw new Error("Firebase Auth could not be initialized. Please refresh the page or check your connection.");
+  }
   
   try {
     if (Capacitor.isNativePlatform()) {
@@ -134,7 +139,7 @@ export const loginWithGoogle = async (): Promise<{ user: any; accessToken: strin
     } else {
       const provider = new GoogleAuthProvider();
       provider.addScope('https://www.googleapis.com/auth/calendar.events');
-      // Force account selection to avoid stuck states with cookies
+      // Force prompt to ensure user can select account if session is stale
       provider.setCustomParameters({ prompt: 'select_account' });
       
       const result = await signInWithPopup(auth, provider);
@@ -154,14 +159,20 @@ export const loginWithGoogle = async (): Promise<{ user: any; accessToken: strin
         accessToken: credential?.accessToken || ''
       };
     }
-  } catch (error) {
+  } catch (error: any) {
     console.error("Google login error", error);
+    if (error.code === 'auth/popup-closed-by-user') {
+        throw new Error("Login cancelled. Please try again.");
+    }
+    if (error.code === 'auth/unauthorized-domain') {
+        throw new Error("Domain not authorized in Firebase Console.");
+    }
     throw error;
   }
 };
 
 export const logoutUser = async (): Promise<void> => {
-  if (!auth) return;
+  if (!ensureInitialized() || !auth) return;
   try {
     localStorage.removeItem('google_access_token');
     if (Capacitor.isNativePlatform()) {
@@ -174,9 +185,8 @@ export const logoutUser = async (): Promise<void> => {
 };
 
 export const subscribeToAuthChanges = (callback: (user: any) => void) => {
-    if (!auth) {
-        // If auth failed to load, return null immediately so app doesn't hang waiting
-        console.warn("Auth not initialized, returning null user");
+    if (!ensureInitialized() || !auth) {
+        console.warn("Auth init failed during subscription, returning null");
         callback(null);
         return () => {};
     }
@@ -195,7 +205,7 @@ export const subscribeToAuthChanges = (callback: (user: any) => void) => {
 };
 
 export const saveUserDataToFirestore = async (uid: string, data: any) => {
-    if (!db) return;
+    if (!ensureInitialized() || !db) return;
     try {
         const sanitized = JSON.parse(JSON.stringify(data));
         await setDoc(doc(db, "users", uid), sanitized, { merge: true });
@@ -205,7 +215,7 @@ export const saveUserDataToFirestore = async (uid: string, data: any) => {
 };
 
 export const loadUserDataFromFirestore = async (uid: string) => {
-    if (!db) return null;
+    if (!ensureInitialized() || !db) return null;
     try {
         const docRef = doc(db, "users", uid);
         const docSnap = await getDoc(docRef);
@@ -217,7 +227,7 @@ export const loadUserDataFromFirestore = async (uid: string) => {
 };
 
 export const subscribeToDataChanges = (uid: string, callback: (data: any) => void) => {
-    if (!db) return () => {};
+    if (!ensureInitialized() || !db) return () => {};
     return onSnapshot(doc(db, "users", uid), 
         (doc) => {
             if (doc.exists()) {
