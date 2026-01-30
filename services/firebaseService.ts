@@ -100,6 +100,7 @@ const initializeFirebase = (): boolean => {
       }
     }
 
+    // Explicit check: Return true only if both App and Auth are ready
     return !!app && !!auth;
   } catch (error) {
     console.error("CRITICAL: Firebase Initialization Error", error);
