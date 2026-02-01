@@ -70,12 +70,14 @@ const SettingsView: React.FC<SettingsViewProps> = ({
 
   return (
     <div className="fixed inset-0 z-[100] bg-white dark:bg-slate-900 flex flex-col animate-in slide-in-from-bottom duration-300">
-        {/* Header */}
-        <div className="h-16 pt-safe flex items-center px-4 border-b border-slate-100 dark:border-slate-800 shrink-0">
-            <button onClick={onClose} className="p-2 -ml-2 text-slate-500 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-full transition-colors">
-                <ArrowLeft size={24} />
-            </button>
-            <h1 className="text-xl font-bold ml-4 text-slate-800 dark:text-white">Settings</h1>
+        {/* Header - Safe Area Wrapper */}
+        <div className="pt-safe border-b border-slate-100 dark:border-slate-800 shrink-0">
+            <div className="h-16 flex items-center px-4">
+                <button onClick={onClose} className="p-2 -ml-2 text-slate-500 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-full transition-colors">
+                    <ArrowLeft size={24} />
+                </button>
+                <h1 className="text-xl font-bold ml-4 text-slate-800 dark:text-white">Settings</h1>
+            </div>
         </div>
 
         <div className="flex-1 overflow-y-auto pb-safe custom-scrollbar">

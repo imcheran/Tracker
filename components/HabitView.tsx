@@ -134,23 +134,25 @@ const HabitView: React.FC<HabitViewProps> = React.memo(({
     <div className="flex-1 h-full flex flex-col bg-[#111111] font-sans relative overflow-hidden text-white">
         <LandscapeBackground />
         
-        {/* Header */}
-        <div className="px-4 pt-safe mt-6 pb-2 flex justify-between items-center z-20 relative shrink-0">
-            <div className="flex flex-col">
-                <div className="flex items-center gap-2">
-                    <button onClick={onMenuClick} className="md:hidden p-2 -ml-2 text-slate-400 hover:text-white rounded-full">
-                        <Menu size={24}/>
-                    </button>
-                    <h1 className="text-2xl font-black tracking-tight text-white">{greeting}</h1>
+        {/* Header - Safe Area Wrapper */}
+        <div className="pt-safe z-20 relative shrink-0">
+            <div className="px-4 mt-4 pb-2 flex justify-between items-center">
+                <div className="flex flex-col">
+                    <div className="flex items-center gap-2">
+                        <button onClick={onMenuClick} className="md:hidden p-2 -ml-2 text-slate-400 hover:text-white rounded-full">
+                            <Menu size={24}/>
+                        </button>
+                        <h1 className="text-2xl font-black tracking-tight text-white">{greeting}</h1>
+                    </div>
+                    <p className="text-sm font-bold text-slate-500 ml-1">Let's build consistency.</p>
                 </div>
-                <p className="text-sm font-bold text-slate-500 ml-1">Let's build consistency.</p>
-            </div>
-            
-            {/* Placeholder for weather or user */}
-            <div className="flex items-center gap-2">
-                <div className="bg-[#222222] p-2 rounded-xl flex items-center gap-2 border border-slate-800">
-                    <CloudSun size={18} className="text-yellow-500" />
-                    <span className="text-xs font-bold">24°</span>
+                
+                {/* Placeholder for weather or user */}
+                <div className="flex items-center gap-2">
+                    <div className="bg-[#222222] p-2 rounded-xl flex items-center gap-2 border border-slate-800">
+                        <CloudSun size={18} className="text-yellow-500" />
+                        <span className="text-xs font-bold">24°</span>
+                    </div>
                 </div>
             </div>
         </div>

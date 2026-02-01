@@ -75,12 +75,14 @@ const TagsView: React.FC<TagsViewProps> = ({ tasks, onUpdateTask, onMenuClick })
 
   return (
     <div className="flex-1 h-full flex flex-col bg-white dark:bg-slate-950 overflow-hidden">
-        {/* Header - inspired by label_editor_toolbar_apply_mode.xml */}
-        <div className="h-16 flex items-center gap-4 px-4 bg-white dark:bg-slate-900 border-b border-slate-100 dark:border-slate-800 shrink-0 sticky top-0 z-20">
-            <button onClick={onMenuClick} className="p-2 -ml-2 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full transition-colors">
-                <ArrowLeft size={24} />
-            </button>
-            <h1 className="text-xl font-bold text-slate-800 dark:text-white">Edit labels</h1>
+        {/* Header - Safe Area Wrapper */}
+        <div className="pt-safe bg-white dark:bg-slate-900 border-b border-slate-100 dark:border-slate-800 shrink-0 sticky top-0 z-20">
+            <div className="h-16 flex items-center gap-4 px-4">
+                <button onClick={onMenuClick} className="p-2 -ml-2 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full transition-colors">
+                    <ArrowLeft size={24} />
+                </button>
+                <h1 className="text-xl font-bold text-slate-800 dark:text-white">Edit labels</h1>
+            </div>
         </div>
 
         <div className="flex-1 overflow-y-auto custom-scrollbar p-0 bg-white dark:bg-slate-950">

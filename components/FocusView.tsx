@@ -560,43 +560,45 @@ const FocusView: React.FC<FocusViewProps> = ({
 
   return (
     <div className="flex-1 h-full flex flex-col relative overflow-hidden bg-slate-50 dark:bg-slate-950 font-sans">
-      {/* Header */}
-      <div className="min-h-16 pt-safe pb-2 flex items-center justify-between px-6 shrink-0 z-30">
-          <div className="flex items-center gap-4">
-               {onMenuClick && (
-                   <button onClick={onMenuClick} className="p-3 -ml-2 rounded-full transition-all hover:bg-white hover:shadow-sm dark:hover:bg-slate-800 text-slate-600 dark:text-slate-400">
-                       <Menu size={22} />
-                   </button>
-               )}
-               {/* Custom Segmented Control */}
-               <div className="flex bg-slate-200/50 dark:bg-slate-800/50 p-1 rounded-2xl backdrop-blur-sm">
-                   {(['timer', 'forest', 'store'] as const).map(tab => (
-                       <button 
-                           key={tab}
-                           onClick={() => setActiveTab(tab)} 
-                           className={`px-4 py-2 rounded-xl text-xs font-bold capitalize transition-all duration-300 ${activeTab === tab ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-md transform scale-105' : 'text-slate-500 dark:text-slate-400 hover:text-slate-700'}`}
-                       >
-                           {tab}
+      {/* Header - Safe Area Wrapper */}
+      <div className="pt-safe shrink-0 z-30">
+          <div className="min-h-16 pb-2 flex items-center justify-between px-6">
+              <div className="flex items-center gap-4">
+                   {onMenuClick && (
+                       <button onClick={onMenuClick} className="p-3 -ml-2 rounded-full transition-all hover:bg-white hover:shadow-sm dark:hover:bg-slate-800 text-slate-600 dark:text-slate-400">
+                           <Menu size={22} />
                        </button>
-                   ))}
-               </div>
-          </div>
-          
-          <div className="flex items-center gap-2">
-              <button 
-                  onClick={() => setShowStats(true)} 
-                  className="w-10 h-10 flex items-center justify-center rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-colors"
-              >
-                  <TrendingUp size={20} />
-              </button>
-              {activeTab === 'timer' && (
+                   )}
+                   {/* Custom Segmented Control */}
+                   <div className="flex bg-slate-200/50 dark:bg-slate-800/50 p-1 rounded-2xl backdrop-blur-sm">
+                       {(['timer', 'forest', 'store'] as const).map(tab => (
+                           <button 
+                               key={tab}
+                               onClick={() => setActiveTab(tab)} 
+                               className={`px-4 py-2 rounded-xl text-xs font-bold capitalize transition-all duration-300 ${activeTab === tab ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-md transform scale-105' : 'text-slate-500 dark:text-slate-400 hover:text-slate-700'}`}
+                           >
+                               {tab}
+                           </button>
+                       ))}
+                   </div>
+              </div>
+              
+              <div className="flex items-center gap-2">
                   <button 
-                    onClick={() => setShowSoundPicker(true)} 
-                    className={`w-10 h-10 flex items-center justify-center rounded-full transition-all duration-300 ${backgroundSound !== 'none' ? 'bg-emerald-500 text-white shadow-lg shadow-emerald-500/30' : 'bg-white dark:bg-slate-800 text-slate-400 shadow-sm'}`}
+                      onClick={() => setShowStats(true)} 
+                      className="w-10 h-10 flex items-center justify-center rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-colors"
                   >
-                      {backgroundSound !== 'none' ? <Volume2 size={20} className="animate-pulse" /> : <Volume2 size={20} />}
+                      <TrendingUp size={20} />
                   </button>
-              )}
+                  {activeTab === 'timer' && (
+                      <button 
+                        onClick={() => setShowSoundPicker(true)} 
+                        className={`w-10 h-10 flex items-center justify-center rounded-full transition-all duration-300 ${backgroundSound !== 'none' ? 'bg-emerald-500 text-white shadow-lg shadow-emerald-500/30' : 'bg-white dark:bg-slate-800 text-slate-400 shadow-sm'}`}
+                      >
+                          {backgroundSound !== 'none' ? <Volume2 size={20} className="animate-pulse" /> : <Volume2 size={20} />}
+                      </button>
+                  )}
+              </div>
           </div>
       </div>
 

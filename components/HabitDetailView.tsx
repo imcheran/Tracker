@@ -216,40 +216,42 @@ const HabitDetailView: React.FC<HabitDetailViewProps> = ({
   return (
     <>
         <div className="fixed inset-0 z-[60] bg-black text-white flex flex-col animate-in slide-in-from-right duration-300">
-            {/* Top Bar */}
-            <div className="h-16 flex items-center justify-between px-4 shrink-0 bg-black z-10">
-                <button onClick={onClose} className="flex items-center gap-2 p-2 -ml-2 text-slate-200 hover:text-white rounded-full">
-                    <ChevronLeft size={24} />
-                    <span className="font-bold text-lg">{habit.name}</span>
-                </button>
-                <div className="relative">
-                    <button onClick={() => setShowMenu(!showMenu)} className="p-2 -mr-2 text-slate-400 hover:text-white rounded-full">
-                        <MoreVertical size={24} />
+            {/* Top Bar with Safe Area */}
+            <div className="pt-safe bg-black shrink-0 z-10">
+                <div className="h-16 flex items-center justify-between px-4">
+                    <button onClick={onClose} className="flex items-center gap-2 p-2 -ml-2 text-slate-200 hover:text-white rounded-full">
+                        <ChevronLeft size={24} />
+                        <span className="font-bold text-lg">{habit.name}</span>
                     </button>
-                    
-                    {/* Dark Popover Menu */}
-                    {showMenu && (
-                        <>
-                            <div className="fixed inset-0 z-20" onClick={() => setShowMenu(false)}/>
-                            <div className="absolute top-10 right-0 w-48 bg-[#2c2c2e] rounded-xl shadow-2xl border border-white/10 z-30 py-2 overflow-hidden animate-in zoom-in-95">
-                                <button onClick={() => { setIsEditing(true); setShowMenu(false); }} className="w-full text-left px-4 py-3 hover:bg-white/10 text-sm font-medium text-slate-200 flex items-center gap-3">
-                                    <Edit2 size={18} className="text-slate-400" /> Edit
-                                </button>
-                                <button onClick={() => { setShowMenu(false); }} className="w-full text-left px-4 py-3 hover:bg-white/10 text-sm font-medium text-slate-200 flex items-center gap-3">
-                                    <Clock size={18} className="text-slate-400" /> Start Focus
-                                </button>
-                                <button onClick={() => { setShowShareModal(true); setShowMenu(false); }} className="w-full text-left px-4 py-3 hover:bg-white/10 text-sm font-medium text-slate-200 flex items-center gap-3">
-                                    <Share2 size={18} className="text-slate-400" /> Share
-                                </button>
-                                <button onClick={() => { setShowMenu(false); }} className="w-full text-left px-4 py-3 hover:bg-white/10 text-sm font-medium text-slate-200 flex items-center gap-3">
-                                    <Archive size={18} className="text-slate-400" /> Archive
-                                </button>
-                                <button onClick={() => { onDelete(habit.id); onClose(); }} className="w-full text-left px-4 py-3 hover:bg-white/10 text-sm font-medium text-slate-200 flex items-center gap-3">
-                                    <Trash2 size={18} className="text-slate-400" /> Delete
-                                </button>
-                            </div>
-                        </>
-                    )}
+                    <div className="relative">
+                        <button onClick={() => setShowMenu(!showMenu)} className="p-2 -mr-2 text-slate-400 hover:text-white rounded-full">
+                            <MoreVertical size={24} />
+                        </button>
+                        
+                        {/* Dark Popover Menu */}
+                        {showMenu && (
+                            <>
+                                <div className="fixed inset-0 z-20" onClick={() => setShowMenu(false)}/>
+                                <div className="absolute top-10 right-0 w-48 bg-[#2c2c2e] rounded-xl shadow-2xl border border-white/10 z-30 py-2 overflow-hidden animate-in zoom-in-95">
+                                    <button onClick={() => { setIsEditing(true); setShowMenu(false); }} className="w-full text-left px-4 py-3 hover:bg-white/10 text-sm font-medium text-slate-200 flex items-center gap-3">
+                                        <Edit2 size={18} className="text-slate-400" /> Edit
+                                    </button>
+                                    <button onClick={() => { setShowMenu(false); }} className="w-full text-left px-4 py-3 hover:bg-white/10 text-sm font-medium text-slate-200 flex items-center gap-3">
+                                        <Clock size={18} className="text-slate-400" /> Start Focus
+                                    </button>
+                                    <button onClick={() => { setShowShareModal(true); setShowMenu(false); }} className="w-full text-left px-4 py-3 hover:bg-white/10 text-sm font-medium text-slate-200 flex items-center gap-3">
+                                        <Share2 size={18} className="text-slate-400" /> Share
+                                    </button>
+                                    <button onClick={() => { setShowMenu(false); }} className="w-full text-left px-4 py-3 hover:bg-white/10 text-sm font-medium text-slate-200 flex items-center gap-3">
+                                        <Archive size={18} className="text-slate-400" /> Archive
+                                    </button>
+                                    <button onClick={() => { onDelete(habit.id); onClose(); }} className="w-full text-left px-4 py-3 hover:bg-white/10 text-sm font-medium text-slate-200 flex items-center gap-3">
+                                        <Trash2 size={18} className="text-slate-400" /> Delete
+                                    </button>
+                                </div>
+                            </>
+                        )}
+                    </div>
                 </div>
             </div>
 

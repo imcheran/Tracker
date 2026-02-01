@@ -188,7 +188,7 @@ const TaskDetailView: React.FC<TaskDetailViewProps> = ({
       {/* Full Screen Image Preview */}
       {fullScreenImage && (
           <div className="fixed inset-0 z-[200] bg-black/95 backdrop-blur-xl flex flex-col animate-in fade-in duration-200" onClick={() => setFullScreenImage(null)}>
-              <div className="h-16 flex items-center justify-between px-4 bg-transparent absolute top-0 left-0 right-0 z-10">
+              <div className="h-16 flex items-center justify-between px-4 bg-transparent absolute top-0 left-0 right-0 z-10 pt-safe">
                   <button className="p-2 text-white/80 hover:text-white rounded-full hover:bg-white/10 transition-colors"><ChevronLeft size={24}/></button>
                   <button className="p-2 text-white/80 hover:text-white rounded-full hover:bg-white/10 transition-colors"><X size={24}/></button>
               </div>
@@ -199,22 +199,24 @@ const TaskDetailView: React.FC<TaskDetailViewProps> = ({
       )}
 
       {/* Top Bar (Glassmorphic Sticky) */}
-      <div className="h-16 flex items-center justify-between px-3 shrink-0 z-20 sticky top-0 bg-white/0 backdrop-blur-sm transition-colors">
-         <div className="flex items-center gap-2">
-             <button onClick={onClose} className={`p-3 rounded-full hover:bg-black/5 dark:hover:bg-white/10 transition-all active:scale-95 ${iconColorClass}`}>
-                 <ChevronLeft size={26} strokeWidth={2.5} />
-             </button>
-         </div>
-         <div className="flex items-center gap-1 bg-black/5 dark:bg-white/5 backdrop-blur-md rounded-full p-1 pr-2">
-             <button onClick={() => handleSave({ isPinned: !task.isPinned })} className={`p-2.5 rounded-full hover:bg-black/10 dark:hover:bg-white/10 transition-colors ${task.isPinned ? 'text-blue-600 dark:text-blue-400 bg-blue-100 dark:bg-blue-900/30' : iconColorClass}`}>
-                 <Pin size={18} fill={task.isPinned ? 'currentColor' : 'none'} className={task.isPinned ? 'rotate-45' : ''} />
-             </button>
-             <button className={`p-2.5 rounded-full hover:bg-black/10 dark:hover:bg-white/10 transition-colors ${iconColorClass}`}>
-                 <Bell size={18} />
-             </button>
-             <button onClick={() => { handleSave({ isArchived: !task.isArchived }); onClose(); }} className={`p-2.5 rounded-full hover:bg-black/10 dark:hover:bg-white/10 transition-colors ${iconColorClass}`}>
-                 <Archive size={18} />
-             </button>
+      <div className="pt-safe shrink-0 sticky top-0 z-20 bg-white/0 backdrop-blur-sm transition-colors">
+         <div className="h-16 flex items-center justify-between px-3">
+             <div className="flex items-center gap-2">
+                 <button onClick={onClose} className={`p-3 rounded-full hover:bg-black/5 dark:hover:bg-white/10 transition-all active:scale-95 ${iconColorClass}`}>
+                     <ChevronLeft size={26} strokeWidth={2.5} />
+                 </button>
+             </div>
+             <div className="flex items-center gap-1 bg-black/5 dark:bg-white/5 backdrop-blur-md rounded-full p-1 pr-2">
+                 <button onClick={() => handleSave({ isPinned: !task.isPinned })} className={`p-2.5 rounded-full hover:bg-black/10 dark:hover:bg-white/10 transition-colors ${task.isPinned ? 'text-blue-600 dark:text-blue-400 bg-blue-100 dark:bg-blue-900/30' : iconColorClass}`}>
+                     <Pin size={18} fill={task.isPinned ? 'currentColor' : 'none'} className={task.isPinned ? 'rotate-45' : ''} />
+                 </button>
+                 <button className={`p-2.5 rounded-full hover:bg-black/10 dark:hover:bg-white/10 transition-colors ${iconColorClass}`}>
+                     <Bell size={18} />
+                 </button>
+                 <button onClick={() => { handleSave({ isArchived: !task.isArchived }); onClose(); }} className={`p-2.5 rounded-full hover:bg-black/10 dark:hover:bg-white/10 transition-colors ${iconColorClass}`}>
+                     <Archive size={18} />
+                 </button>
+             </div>
          </div>
       </div>
 
@@ -354,7 +356,7 @@ const TaskDetailView: React.FC<TaskDetailViewProps> = ({
       </div>
 
       {/* Bottom Bar (Glassmorphic) */}
-      <div className="h-14 border-t border-black/5 dark:border-white/5 flex items-center justify-between px-4 shrink-0 bg-white/80 dark:bg-slate-950/80 backdrop-blur-xl relative z-20">
+      <div className="h-14 border-t border-black/5 dark:border-white/5 flex items-center justify-between px-4 shrink-0 bg-white/80 dark:bg-slate-950/80 backdrop-blur-xl relative z-20 pb-safe">
           <div className="flex items-center gap-1">
               <button onClick={() => setShowThemePicker(!showThemePicker)} className={`p-3 rounded-full transition-colors ${showThemePicker ? 'bg-black/10 dark:bg-white/10 text-blue-500' : iconColorClass} hover:bg-black/5 dark:hover:bg-white/5`}>
                   <Palette size={20} />

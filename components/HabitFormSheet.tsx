@@ -224,13 +224,15 @@ const HabitFormSheet: React.FC<HabitFormSheetProps> = ({ isOpen, onClose, onSave
   if (step === 'gallery') {
       return (
         <div className="fixed inset-0 z-[60] bg-[#1e293b] animate-android-view flex flex-col text-white">
-            <div className="h-14 flex items-center justify-between px-4 border-b border-slate-700/50 shrink-0">
-                <div className="flex items-center">
-                    <button onClick={onClose} className="p-2 -ml-2 text-slate-400 hover:bg-slate-800 rounded-full"><ArrowLeft size={24}/></button>
-                    <span className="text-lg font-bold ml-2">Gallery</span>
-                </div>
-                <div className="flex items-center gap-2 text-slate-400">
-                    <button onClick={() => { resetData(); setStep('basics'); }} className="p-2 bg-blue-600/20 text-blue-500 hover:bg-blue-600/30 rounded-full"><Plus size={20}/></button>
+            <div className="pt-safe bg-[#1e293b] shrink-0 border-b border-slate-700/50">
+                <div className="h-14 flex items-center justify-between px-4">
+                    <div className="flex items-center">
+                        <button onClick={onClose} className="p-2 -ml-2 text-slate-400 hover:bg-slate-800 rounded-full"><ArrowLeft size={24}/></button>
+                        <span className="text-lg font-bold ml-2">Gallery</span>
+                    </div>
+                    <div className="flex items-center gap-2 text-slate-400">
+                        <button onClick={() => { resetData(); setStep('basics'); }} className="p-2 bg-blue-600/20 text-blue-500 hover:bg-blue-600/30 rounded-full"><Plus size={20}/></button>
+                    </div>
                 </div>
             </div>
 
@@ -284,9 +286,11 @@ const HabitFormSheet: React.FC<HabitFormSheetProps> = ({ isOpen, onClose, onSave
   if (step === 'basics') {
       return (
         <div className="fixed inset-0 z-[60] bg-slate-900 text-white animate-android-view flex flex-col">
-            <div className="h-14 flex items-center px-4 shrink-0">
-                <button onClick={() => setStep('gallery')} className="p-2 -ml-2 text-slate-400 hover:text-white rounded-full"><ArrowLeft size={24}/></button>
-                <span className="text-lg font-bold ml-2">New Habit</span>
+            <div className="pt-safe bg-slate-900 shrink-0">
+                <div className="h-14 flex items-center px-4">
+                    <button onClick={() => setStep('gallery')} className="p-2 -ml-2 text-slate-400 hover:text-white rounded-full"><ArrowLeft size={24}/></button>
+                    <span className="text-lg font-bold ml-2">New Habit</span>
+                </div>
             </div>
 
             <div className="flex-1 overflow-y-auto p-6 space-y-8">
@@ -370,10 +374,12 @@ const HabitFormSheet: React.FC<HabitFormSheetProps> = ({ isOpen, onClose, onSave
   return (
     <div className="fixed inset-0 z-[60] bg-slate-900 text-white animate-android-view flex flex-col">
         {/* Header */}
-        <div className="h-14 flex items-center justify-between px-4 shrink-0 border-b border-slate-800/50">
-            <button onClick={onClose} className="p-2 -ml-2 text-slate-400 hover:text-white rounded-full"><X size={24}/></button>
-            <span className="text-lg font-bold">Edit Habit</span>
-            <button onClick={handleSave} className="p-2 -mr-2 text-slate-400 hover:text-white rounded-full"><Check size={24}/></button>
+        <div className="pt-safe bg-slate-900 shrink-0 border-b border-slate-800/50">
+            <div className="h-14 flex items-center justify-between px-4">
+                <button onClick={onClose} className="p-2 -ml-2 text-slate-400 hover:text-white rounded-full"><X size={24}/></button>
+                <span className="text-lg font-bold">Edit Habit</span>
+                <button onClick={handleSave} className="p-2 -mr-2 text-slate-400 hover:text-white rounded-full"><Check size={24}/></button>
+            </div>
         </div>
 
         {/* Name & Icon Row */}

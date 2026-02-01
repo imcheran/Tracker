@@ -421,8 +421,8 @@ const TaskView: React.FC<TaskViewProps> = ({
     <div className="h-full flex flex-col bg-slate-50 dark:bg-slate-950 relative overflow-hidden">
         {/* Header */}
         {isNotesView ? (
-            <div className="pt-safe px-4 pb-2 z-20 sticky top-0 pointer-events-none">
-                <div className={`bg-white dark:bg-slate-900 rounded-full shadow-sm border border-slate-200 dark:border-slate-800 flex items-center h-12 px-2 pointer-events-auto mt-2 transition-all duration-200 ${isSelectionMode ? 'translate-y-[-150%] opacity-0' : 'translate-y-0 opacity-100'}`}>
+            <div className="pt-safe bg-slate-50 dark:bg-slate-950 shrink-0 sticky top-0 z-20 pointer-events-none">
+                <div className={`bg-white dark:bg-slate-900 rounded-full shadow-sm border border-slate-200 dark:border-slate-800 flex items-center h-12 px-2 pointer-events-auto mt-2 mx-4 transition-all duration-200 ${isSelectionMode ? 'translate-y-[-150%] opacity-0' : 'translate-y-0 opacity-100'}`}>
                     <button onClick={onMenuClick} className="p-2 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full transition-colors">
                         <Menu size={20} />
                     </button>
@@ -441,26 +441,28 @@ const TaskView: React.FC<TaskViewProps> = ({
                 </div>
             </div>
         ) : (
-            <div className="h-16 pt-safe flex items-center justify-between px-4 bg-white dark:bg-slate-900 border-b border-slate-100 dark:border-slate-800 shrink-0 sticky top-0 z-20">
-                <div className="flex items-center gap-3">
-                    <button onClick={onMenuClick} className="p-2 -ml-2 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full transition-colors">
-                        <Menu size={20} />
-                    </button>
-                    <h1 className="text-2xl font-bold text-slate-800 dark:text-white" style={{ color: viewType !== ViewType.Inbox && viewType !== ViewType.Today && !isNotesView ? lists.find(l => l.id === viewType)?.color : undefined }}>
-                        {getHeaderTitle()}
-                    </h1>
-                </div>
-                
-                <div className="flex items-center gap-1">
-                    <button 
-                        onClick={() => setIsSimplifiedView(!isSimplifiedView)}
-                        className="p-2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-full transition-colors"
-                    >
-                        {isSimplifiedView ? <EyeOff size={20} /> : <Eye size={20} />}
-                    </button>
-                    <button className="p-2 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full transition-colors">
-                        <MoreVertical size={20} />
-                    </button>
+            <div className="pt-safe bg-white dark:bg-slate-900 border-b border-slate-100 dark:border-slate-800 shrink-0 sticky top-0 z-20">
+                <div className="h-16 flex items-center justify-between px-4">
+                    <div className="flex items-center gap-3">
+                        <button onClick={onMenuClick} className="p-2 -ml-2 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full transition-colors">
+                            <Menu size={20} />
+                        </button>
+                        <h1 className="text-2xl font-bold text-slate-800 dark:text-white" style={{ color: viewType !== ViewType.Inbox && viewType !== ViewType.Today && !isNotesView ? lists.find(l => l.id === viewType)?.color : undefined }}>
+                            {getHeaderTitle()}
+                        </h1>
+                    </div>
+                    
+                    <div className="flex items-center gap-1">
+                        <button 
+                            onClick={() => setIsSimplifiedView(!isSimplifiedView)}
+                            className="p-2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-full transition-colors"
+                        >
+                            {isSimplifiedView ? <EyeOff size={20} /> : <Eye size={20} />}
+                        </button>
+                        <button className="p-2 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full transition-colors">
+                            <MoreVertical size={20} />
+                        </button>
+                    </div>
                 </div>
             </div>
         )}
@@ -647,4 +649,3 @@ const TaskView: React.FC<TaskViewProps> = ({
 };
 
 export default TaskView;
-    

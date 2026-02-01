@@ -417,18 +417,21 @@ const FinanceView: React.FC<FinanceViewProps> = ({
 
   return (
     <div className="flex-1 flex flex-col h-full bg-slate-50 dark:bg-slate-950">
-        <div className="h-16 flex items-center justify-between px-4 bg-white dark:bg-slate-900 border-b border-slate-100 dark:border-slate-800 shrink-0">
-            <div className="flex items-center gap-3">
-                {onMenuClick && <button onClick={onMenuClick} className="p-2 -ml-2 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full"><Menu size={20}/></button>}
-                <h1 className="text-xl font-bold text-slate-800 dark:text-white">Finance</h1>
-            </div>
-            <div className="flex items-center gap-2">
-                <button onClick={() => handleSyncSms()} disabled={isSyncingSms} className="p-2 text-blue-500 hover:bg-blue-50 dark:hover:bg-blue-900/30 rounded-full">
-                    {isSyncingSms ? <Loader2 size={20} className="animate-spin"/> : <RefreshCw size={20}/>}
-                </button>
-                <button onClick={() => setShowInput(true)} className="p-2 bg-blue-600 text-white rounded-full hover:bg-blue-700 shadow-md">
-                    <Plus size={20}/>
-                </button>
+        {/* Header - Safe Area Wrapper */}
+        <div className="pt-safe bg-white dark:bg-slate-900 border-b border-slate-100 dark:border-slate-800 shrink-0 sticky top-0 z-20">
+            <div className="h-16 flex items-center justify-between px-4">
+                <div className="flex items-center gap-3">
+                    {onMenuClick && <button onClick={onMenuClick} className="p-2 -ml-2 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full"><Menu size={20}/></button>}
+                    <h1 className="text-xl font-bold text-slate-800 dark:text-white">Finance</h1>
+                </div>
+                <div className="flex items-center gap-2">
+                    <button onClick={() => handleSyncSms()} disabled={isSyncingSms} className="p-2 text-blue-500 hover:bg-blue-50 dark:hover:bg-blue-900/30 rounded-full">
+                        {isSyncingSms ? <Loader2 size={20} className="animate-spin"/> : <RefreshCw size={20}/>}
+                    </button>
+                    <button onClick={() => setShowInput(true)} className="p-2 bg-blue-600 text-white rounded-full hover:bg-blue-700 shadow-md">
+                        <Plus size={20}/>
+                    </button>
+                </div>
             </div>
         </div>
 

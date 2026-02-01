@@ -155,13 +155,16 @@ const MatrixView: React.FC<MatrixViewProps> = ({ tasks, lists, onMenuClick, onUp
 
   return (
     <div className="flex-1 h-full p-2 bg-slate-50 overflow-y-auto overflow-x-hidden flex flex-col">
-       <div className="min-h-12 pt-safe flex items-center justify-between mb-2 px-2 shrink-0">
-         <div className="flex items-center gap-2">
-             <button onClick={onMenuClick} className="p-1 -ml-1 text-slate-500 hover:bg-slate-100 rounded-md transition-colors">
-                 <Menu size={20} />
-             </button>
-             <h1 className="text-lg font-bold text-slate-800">Eisenhower Matrix</h1>
-         </div>
+       {/* Header - Safe Area Wrapper */}
+       <div className="pt-safe shrink-0 mb-2">
+           <div className="min-h-12 flex items-center justify-between px-2">
+             <div className="flex items-center gap-2">
+                 <button onClick={onMenuClick} className="p-1 -ml-1 text-slate-500 hover:bg-slate-100 rounded-md transition-colors">
+                     <Menu size={20} />
+                 </button>
+                 <h1 className="text-lg font-bold text-slate-800">Eisenhower Matrix</h1>
+             </div>
+           </div>
        </div>
        
        <div className="flex-1 grid grid-cols-1 md:grid-cols-2 grid-rows-2 md:grid-rows-2 gap-2 min-h-0 pb-safe">
