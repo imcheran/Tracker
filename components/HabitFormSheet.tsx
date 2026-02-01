@@ -5,9 +5,11 @@ import {
   X, Check, ChevronRight, ChevronLeft, Plus, 
   Calendar, Clock, Bell, RefreshCw, Sun, Moon, Coffee, 
   Layout, Target, Quote, Image as ImageIcon,
-  ArrowRight, ArrowLeft, Trash2, Settings, LayoutTemplate
+  ArrowRight, ArrowLeft, Trash2, Settings, LayoutTemplate,
+  ChevronDown
 } from 'lucide-react';
-import { format, addYears } from 'date-fns';
+import { format, addDays } from 'date-fns';
+import { WheelPicker } from './WheelPicker';
 
 interface HabitFormSheetProps {
   isOpen: boolean;
@@ -18,26 +20,19 @@ interface HabitFormSheetProps {
 
 const ICONS = ['💧', '📚', '🏃', '🧘', '🍎', '💤', '🎸', '💰', '🧹', '💊', '🐶', '🌿', '🏋️', '📝', '🎨', '💻', '🚲', '🏊', '🎹', '🎮'];
 const COLORS = ['#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899', '#6366f1', '#14b8a6'];
+const UNITS = ['Count', 'Cup', 'Milliliter', 'Minute', 'Hour', 'Kilometer', 'Page', 'Custom Unit'];
 
 const CATEGORIES: Record<string, { name: string, icon: string, quote: string, color: string }[]> = {
     'Suggested': [
-        { name: 'Daily Check-in', icon: '🙂', quote: 'Try a little harder to be a little better', color: '#10b981' },
         { name: 'Drink water', icon: '💧', quote: 'Stay moisturized', color: '#3b82f6' },
-        { name: 'Eat breakfast', icon: '🍳', quote: 'Life begins after breakfast', color: '#f59e0b' },
         { name: 'Eat fruits', icon: '🍌', quote: 'Stay healthier, stay happier', color: '#84cc16' },
         { name: 'Early to rise', icon: '☀️', quote: 'Get up and be amazing', color: '#facc15' },
-    ],
-    'Life': [
         { name: 'Read', icon: '📘', quote: 'A chapter a day lights your way', color: '#3b82f6' },
-        { name: 'Learn a language', icon: '🗣️', quote: 'Expand your world', color: '#8b5cf6' },
         { name: 'Meditate', icon: '🧘', quote: 'Find your inner peace', color: '#10b981' },
-        { name: 'Journaling', icon: '✍️', quote: 'Write your thoughts', color: '#f59e0b' },
-        { name: 'Spend time with family', icon: '👨‍👩‍👧‍👦', quote: 'Family comes first', color: '#ef4444' },
     ],
     'Health': [
         { name: 'No sugar', icon: '🚫', quote: 'Sweet enough already', color: '#ef4444' },
         { name: 'Take vitamins', icon: '💊', quote: 'Boost your health', color: '#facc15' },
-        { name: 'Floss', icon: '🦷', quote: 'Healthy smile', color: '#3b82f6' },
         { name: 'Sleep 8 hours', icon: '😴', quote: 'Rest and recharge', color: '#6366f1' },
         { name: 'Walk', icon: '🚶', quote: 'Keep moving', color: '#10b981' },
     ]
@@ -63,27 +58,30 @@ const HabitFormSheet: React.FC<HabitFormSheetProps> = ({ isOpen, onClose, onSave
   const [frequencyCount, setFrequencyCount] = useState<number>(1);
   const [section, setSection] = useState<HabitSection>('Morning');
   const [startDate, setStartDate] = useState(new Date());
-  const [endDate, setEndDate] = useState<Date | undefined>(undefined); // Forever
+  const [goalDaysOption, setGoalDaysOption] = useState<string>('Forever');
+  const [customGoalDays, setCustomGoalDays] = useState<string>('');
+  
   const [reminders, setReminders] = useState<string[]>([]);
   const [isAutoLog, setIsAutoLog] = useState(false);
   const [showWidget, setShowWidget] = useState(false);
   
   // Goal State
-  const [targetValue, setTargetValue] = useState<number | undefined>(undefined);
-  const [unit, setUnit] = useState('');
+  const [goalType, setGoalType] = useState<'all' | 'amount'>('all');
+  const [targetValue, setTargetValue] = useState<string>('1');
+  const [unit, setUnit] = useState('Count');
   
   // Modal Visibility
   const [showGoalModal, setShowGoalModal] = useState(false);
-  const [showDateModal, setShowDateModal] = useState<'start' | 'end' | null>(null);
+  const [showGoalDaysModal, setShowGoalDaysModal] = useState(false);
+  const [showStartDateModal, setShowStartDateModal] = useState(false);
+  const [showUnitPicker, setShowUnitPicker] = useState(false);
 
   useEffect(() => {
     if (isOpen) {
         if (initialData) {
-            // Edit Mode
             setStep('settings');
             loadData(initialData);
         } else {
-            // Create Mode
             setStep('gallery');
             resetData();
         }
@@ -100,10 +98,12 @@ const HabitFormSheet: React.FC<HabitFormSheetProps> = ({ isOpen, onClose, onSave
       setFrequencyCount(1);
       setSection('Morning');
       setStartDate(new Date());
-      setEndDate(undefined);
+      setGoalDaysOption('Forever');
+      setCustomGoalDays('');
       setReminders([]);
-      setTargetValue(undefined);
-      setUnit('');
+      setGoalType('all');
+      setTargetValue('1');
+      setUnit('Count');
       setIsAutoLog(false);
       setShowWidget(false);
       setSelectedCategory('Suggested');
@@ -119,10 +119,33 @@ const HabitFormSheet: React.FC<HabitFormSheetProps> = ({ isOpen, onClose, onSave
       setFrequencyCount(data.frequencyCount || 1);
       setSection(data.section || 'Morning');
       setStartDate(data.startDate ? new Date(data.startDate) : new Date());
-      setEndDate(data.endDate ? new Date(data.endDate) : undefined);
+      
+      // Calculate Goal Days Option
+      if (!data.endDate) {
+          setGoalDaysOption('Forever');
+      } else {
+          const start = data.startDate ? new Date(data.startDate) : new Date();
+          const end = new Date(data.endDate);
+          const diffTime = Math.abs(end.getTime() - start.getTime());
+          const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24)); 
+          if ([7, 21, 30, 100, 365].includes(diffDays)) {
+              setGoalDaysOption(`${diffDays} Days`);
+          } else {
+              setGoalDaysOption('Custom');
+              setCustomGoalDays(diffDays.toString());
+          }
+      }
+
       setReminders(data.reminders || []);
-      setTargetValue(data.targetValue);
-      setUnit(data.unit || '');
+      
+      if (data.targetValue) {
+          setGoalType('amount');
+          setTargetValue(data.targetValue.toString());
+          setUnit(data.unit || 'Count');
+      } else {
+          setGoalType('all');
+      }
+      
       setIsAutoLog(data.isAutoLog || false);
       setShowWidget(data.showWidget || false);
   };
@@ -136,6 +159,15 @@ const HabitFormSheet: React.FC<HabitFormSheetProps> = ({ isOpen, onClose, onSave
   };
 
   const handleSave = () => {
+    let endDate: Date | undefined = undefined;
+    
+    if (goalDaysOption !== 'Forever') {
+        const days = goalDaysOption === 'Custom' ? parseInt(customGoalDays) : parseInt(goalDaysOption.split(' ')[0]);
+        if (!isNaN(days) && days > 0) {
+            endDate = addDays(startDate, days);
+        }
+    }
+
     const newHabit: Habit = {
       id: initialData?.id || Date.now().toString(),
       name,
@@ -151,8 +183,8 @@ const HabitFormSheet: React.FC<HabitFormSheetProps> = ({ isOpen, onClose, onSave
       startDate,
       endDate,
       reminders,
-      targetValue,
-      unit,
+      targetValue: goalType === 'amount' ? parseFloat(targetValue) : undefined,
+      unit: goalType === 'amount' ? unit : undefined,
       isAutoLog,
       showWidget,
       history: initialData?.history || {},
@@ -163,9 +195,7 @@ const HabitFormSheet: React.FC<HabitFormSheetProps> = ({ isOpen, onClose, onSave
   };
 
   const toggleDay = (dayIndex: number) => {
-      // 0 = Sunday, 1 = Monday, etc.
       if (frequencyDays.includes(dayIndex)) {
-          // Don't allow deselecting the last day
           if (frequencyDays.length > 1) {
               setFrequencyDays(frequencyDays.filter(d => d !== dayIndex));
           }
@@ -339,33 +369,56 @@ const HabitFormSheet: React.FC<HabitFormSheetProps> = ({ isOpen, onClose, onSave
   
   return (
     <div className="fixed inset-0 z-[60] bg-slate-900 text-white animate-android-view flex flex-col">
-        <div className="h-14 flex items-center px-4 shrink-0 border-b border-slate-800/50">
-            <button onClick={() => setStep('basics')} className="p-2 -ml-2 text-slate-400 hover:text-white rounded-full"><ArrowLeft size={24}/></button>
-            <span className="text-lg font-bold ml-2">Habit Settings</span>
+        {/* Header */}
+        <div className="h-14 flex items-center justify-between px-4 shrink-0 border-b border-slate-800/50">
+            <button onClick={onClose} className="p-2 -ml-2 text-slate-400 hover:text-white rounded-full"><X size={24}/></button>
+            <span className="text-lg font-bold">Edit Habit</span>
+            <button onClick={handleSave} className="p-2 -mr-2 text-slate-400 hover:text-white rounded-full"><Check size={24}/></button>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-4 space-y-6">
-            <div className="bg-slate-800 rounded-2xl p-1 overflow-hidden">
-                <div className="flex p-1 bg-slate-900/50 rounded-xl mb-4">
+        {/* Name & Icon Row */}
+        <div className="p-4 flex items-center gap-4 bg-[#232323]">
+            <div className="w-12 h-12 rounded-full flex items-center justify-center text-2xl relative" style={{ backgroundColor: `${color}20` }}>
+                {icon}
+                <div className="absolute bottom-0 right-0 bg-slate-700 rounded-full p-0.5 border border-[#232323]">
+                    <Settings size={10} className="text-white"/>
+                </div>
+            </div>
+            <div className="flex-1">
+                <div className="text-xs text-slate-400 mb-1">Name & Icon</div>
+                <div className="bg-slate-800 rounded-lg px-3 py-2 text-slate-200 font-medium">
+                    {name}
+                </div>
+            </div>
+        </div>
+
+        <div className="flex-1 overflow-y-auto p-4 space-y-6 bg-black">
+            
+            {/* Frequency Section */}
+            <div className="bg-[#1c1c1e] rounded-2xl p-4 space-y-4">
+                <label className="text-slate-400 text-sm font-medium">Frequency</label>
+                
+                <div className="flex gap-6 border-b border-slate-700 pb-2">
                     {(['daily', 'weekly', 'interval'] as const).map(f => (
                         <button
                             key={f}
                             onClick={() => handleFreqTypeChange(f)}
-                            className={`flex-1 py-1.5 text-xs font-bold uppercase rounded-lg transition-colors ${frequencyType === f ? 'bg-orange-500 text-white' : 'text-slate-500 hover:text-slate-300'}`}
+                            className={`pb-2 text-xs font-bold uppercase transition-colors relative ${frequencyType === f ? 'text-blue-500' : 'text-slate-500 hover:text-slate-300'}`}
                         >
                             {f}
+                            {frequencyType === f && <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-blue-500 rounded-full"/>}
                         </button>
                     ))}
                 </div>
 
-                <div className="px-4 pb-4 flex justify-center min-h-[60px] items-center w-full">
+                <div className="flex justify-center min-h-[60px] items-center w-full">
                     {frequencyType === 'daily' && (
                         <div className="flex justify-between w-full">
                             {WEEKDAYS.map((day, i) => (
                                 <button
                                     key={i}
                                     onClick={() => toggleDay(i)}
-                                    className={`w-9 h-9 rounded-full text-xs font-bold transition-all ${frequencyDays.includes(i) ? 'bg-orange-500 text-white shadow-lg shadow-orange-500/30' : 'bg-slate-700 text-slate-400'}`}
+                                    className={`w-9 h-9 rounded-full text-xs font-bold transition-all ${frequencyDays.includes(i) ? 'bg-blue-600 text-white shadow-lg' : 'bg-slate-800 text-slate-500'}`}
                                 >
                                     {day}
                                 </button>
@@ -373,72 +426,81 @@ const HabitFormSheet: React.FC<HabitFormSheetProps> = ({ isOpen, onClose, onSave
                         </div>
                     )}
                     {frequencyType === 'weekly' && (
-                        <div className="flex flex-col items-center w-full">
-                            <div className="text-4xl font-bold text-white mb-1">{frequencyCount}</div>
-                            <div className="text-xs text-slate-400 uppercase font-bold mb-4">Days per week</div>
-                            <input 
-                                type="range" min="1" max="7" 
-                                value={frequencyCount} 
-                                onChange={(e) => setFrequencyCount(Number(e.target.value))} 
-                                className="w-full h-1 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-orange-500"
-                            />
+                        <div className="w-full h-32 relative">
+                             <WheelPicker 
+                                items={['1', '2', '3', '4', '5', '6']} 
+                                selected={frequencyCount.toString()} 
+                                onSelect={(val) => setFrequencyCount(parseInt(val))} 
+                                height={120}
+                                itemHeight={40}
+                             />
+                             <div className="absolute right-10 top-1/2 -translate-y-1/2 text-sm text-slate-400 font-medium">days per week</div>
                         </div>
                     )}
                     {frequencyType === 'interval' && (
-                        <div className="flex flex-col items-center w-full">
-                            <div className="flex items-baseline gap-2 mb-4">
-                                <span className="text-slate-400">Every</span>
-                                <span className="text-4xl font-bold text-white">{frequencyCount}</span>
-                                <span className="text-slate-400">Days</span>
-                            </div>
-                            <input 
-                                type="range" min="1" max="30" 
-                                value={frequencyCount} 
-                                onChange={(e) => setFrequencyCount(Number(e.target.value))} 
-                                className="w-full h-1 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-orange-500"
-                            />
+                        <div className="w-full h-32 relative flex justify-center gap-4">
+                             <div className="flex items-center text-slate-400 font-medium text-sm">Every</div>
+                             <div className="w-20">
+                                <WheelPicker 
+                                    items={Array.from({length: 30}, (_, i) => (i+1).toString())} 
+                                    selected={frequencyCount.toString()} 
+                                    onSelect={(val) => setFrequencyCount(parseInt(val))} 
+                                    height={120}
+                                    itemHeight={40}
+                                />
+                             </div>
+                             <div className="flex items-center text-slate-400 font-medium text-sm">days</div>
                         </div>
                     )}
                 </div>
             </div>
 
-            <div className="bg-slate-800 rounded-2xl overflow-hidden divide-y divide-slate-700/50">
-                <div onClick={() => setShowGoalModal(true)} className="flex items-center justify-between p-4 cursor-pointer hover:bg-slate-700/50 transition-colors">
-                    <span className="font-medium text-slate-200">Goal</span>
+            {/* Settings Group */}
+            <div className="bg-[#1c1c1e] rounded-2xl overflow-hidden divide-y divide-slate-800">
+                
+                {/* Goal Row */}
+                <div onClick={() => setShowGoalModal(true)} className="flex items-center justify-between p-4 cursor-pointer hover:bg-slate-800/50 transition-colors">
+                    <span className="font-medium text-slate-200 text-sm">Goal</span>
                     <div className="flex items-center gap-2">
-                        <span className="text-sm text-slate-500">{targetValue ? `${targetValue} ${unit}` : 'Achieve it all'}</span>
+                        <span className="text-sm text-slate-500">{goalType === 'all' ? 'Achieve it all' : `${targetValue} ${unit}`}</span>
                         {ArrowIcon}
                     </div>
                 </div>
 
-                <div onClick={() => setShowDateModal('start')} className="flex items-center justify-between p-4 cursor-pointer hover:bg-slate-700/50 transition-colors">
-                    <span className="font-medium text-slate-200">Start Date</span>
+                {/* Start Date */}
+                <div onClick={() => setShowStartDateModal(true)} className="flex items-center justify-between p-4 cursor-pointer hover:bg-slate-800/50 transition-colors">
+                    <span className="font-medium text-slate-200 text-sm">Start Date</span>
                     <div className="flex items-center gap-2">
-                         <span className="text-sm text-slate-500">{format(startDate, 'MMM d, yyyy')}</span>
+                         <span className="text-sm text-slate-500">{format(startDate, 'MMM d')}</span>
                          {ArrowIcon}
                     </div>
                 </div>
 
-                <div onClick={() => setShowDateModal('end')} className="flex items-center justify-between p-4 cursor-pointer hover:bg-slate-700/50 transition-colors">
-                    <span className="font-medium text-slate-200">Goal Days</span>
+                {/* Goal Days */}
+                <div onClick={() => setShowGoalDaysModal(true)} className="flex items-center justify-between p-4 cursor-pointer hover:bg-slate-800/50 transition-colors">
+                    <div className="flex items-center gap-1">
+                        <span className="font-medium text-slate-200 text-sm">Goal Days</span>
+                        <div className="w-3 h-3 rounded-full border border-slate-500 text-[8px] flex items-center justify-center text-slate-500">i</div>
+                    </div>
                     <div className="flex items-center gap-2">
-                         <span className="text-sm text-slate-500">{endDate ? format(endDate, 'MMM d, yyyy') : 'Forever'}</span>
+                         <span className="text-sm text-slate-500">{goalDaysOption === 'Custom' ? `${customGoalDays} Days` : goalDaysOption}</span>
                          {ArrowIcon}
                     </div>
                 </div>
             </div>
 
-            <div className="bg-slate-800 rounded-2xl p-4 space-y-3">
+            {/* Section & Reminder */}
+            <div className="bg-[#1c1c1e] rounded-2xl p-4 space-y-4">
                  <div className="flex justify-between items-center">
-                    <span className="font-medium text-slate-200">Section</span>
+                    <span className="font-medium text-slate-200 text-sm">Section</span>
                     <Plus size={16} className="text-slate-500"/>
                  </div>
-                 <div className="grid grid-cols-4 gap-2">
+                 <div className="flex gap-2 overflow-x-auto no-scrollbar">
                      {SECTIONS.map(s => (
                          <button 
                             key={s} 
                             onClick={() => setSection(s)}
-                            className={`py-2 text-xs font-bold rounded-lg transition-colors ${section === s ? 'bg-orange-500 text-white' : 'bg-slate-700 text-slate-400'}`}
+                            className={`px-4 py-2 text-xs font-bold rounded-full transition-colors whitespace-nowrap ${section === s ? 'bg-blue-600 text-white' : 'bg-slate-800 text-slate-400'}`}
                         >
                              {s}
                          </button>
@@ -446,142 +508,172 @@ const HabitFormSheet: React.FC<HabitFormSheetProps> = ({ isOpen, onClose, onSave
                  </div>
             </div>
 
-            <div className="bg-slate-800 rounded-2xl p-4 space-y-3">
+            <div className="bg-[#1c1c1e] rounded-2xl p-4 space-y-3">
                 <div className="flex justify-between items-center">
-                    <span className="font-medium text-slate-200">Reminder</span>
-                    {reminders.length === 0 && <span className="text-sm text-slate-500">Off</span>}
+                    <span className="font-medium text-slate-200 text-sm">Reminder</span>
                 </div>
                 {reminders.length > 0 && (
                     <div className="flex flex-wrap gap-2">
                         {reminders.map((r, i) => (
-                            <div key={i} className="flex items-center gap-2 bg-slate-700 text-slate-200 px-3 py-1.5 rounded-lg text-sm font-bold">
-                                <Clock size={12} className="text-orange-500"/>
+                            <div key={i} className="flex items-center gap-2 bg-slate-800 text-slate-200 px-3 py-1.5 rounded-lg text-sm font-bold">
                                 {r}
                                 <X size={14} className="text-slate-400 cursor-pointer hover:text-white" onClick={() => removeReminder(i)} />
                             </div>
                         ))}
                     </div>
                 )}
-                <button onClick={addReminder} className="flex items-center gap-2 text-orange-500 text-sm font-bold mt-2 hover:text-orange-400">
-                    <Plus size={16}/> Add Reminder
+                <button onClick={addReminder} className="flex items-center gap-2 text-blue-500 text-sm font-bold mt-2 hover:text-blue-400">
+                    <Plus size={16}/> Add
                 </button>
             </div>
 
-            <div className="bg-slate-800 rounded-2xl p-4 flex justify-between items-center cursor-pointer" onClick={() => setIsAutoLog(!isAutoLog)}>
-                <span className="font-medium text-slate-200">Auto pop-up of habit log</span>
-                <div className={`w-12 h-6 rounded-full relative transition-colors ${isAutoLog ? 'bg-orange-500' : 'bg-slate-600'}`}>
-                    <div className={`absolute top-1 w-4 h-4 bg-white rounded-full shadow-sm transition-transform ${isAutoLog ? 'left-7' : 'left-1'}`}></div>
+            {/* Toggles */}
+            <div className="bg-[#1c1c1e] rounded-2xl p-4 flex justify-between items-center cursor-pointer" onClick={() => setIsAutoLog(!isAutoLog)}>
+                <span className="font-medium text-slate-200 text-sm">Auto pop-up of habit log</span>
+                <div className={`w-10 h-5 rounded-full relative transition-colors ${isAutoLog ? 'bg-blue-500' : 'bg-slate-600'}`}>
+                    <div className={`absolute top-1 w-3 h-3 bg-white rounded-full shadow-sm transition-transform ${isAutoLog ? 'left-6' : 'left-1'}`}></div>
                 </div>
             </div>
 
-            {/* Widget Option */}
-            <div className="bg-slate-800 rounded-2xl p-4 flex justify-between items-center cursor-pointer" onClick={() => setShowWidget(!showWidget)}>
+            <div className="bg-[#1c1c1e] rounded-2xl p-4 flex justify-between items-center cursor-pointer">
                 <div className="flex flex-col">
-                    <span className="font-medium text-slate-200">Show in Home Widget</span>
-                    <span className="text-xs text-slate-500 mt-0.5">Add to Android Home Screen</span>
+                    <span className="font-medium text-slate-200 text-sm">Quote</span>
+                    {quote && <span className="text-xs text-slate-500 mt-1">{quote}</span>}
                 </div>
-                <div className={`w-12 h-6 rounded-full relative transition-colors ${showWidget ? 'bg-orange-500' : 'bg-slate-600'}`}>
-                    <div className={`absolute top-1 w-4 h-4 bg-white rounded-full shadow-sm transition-transform ${showWidget ? 'left-7' : 'left-1'}`}></div>
-                </div>
+                <RefreshCw size={16} className="text-blue-500"/>
             </div>
 
-        </div>
-
-        {/* Footer with correct flex/sticky positioning */}
-        <div className="p-4 bg-slate-900 border-t border-slate-800 pb-safe shrink-0 z-20 sticky bottom-0">
-             <button 
-                 onClick={handleSave}
-                 className="w-full py-3 bg-orange-500 text-white font-bold rounded-full shadow-lg hover:bg-orange-600 transition-colors active:scale-95"
-             >
-                 Save
-             </button>
         </div>
 
         {/* Goal Modal */}
         {showGoalModal && (
             <div className="fixed inset-0 z-[70] bg-black/60 flex items-center justify-center p-6 animate-in fade-in" onClick={() => setShowGoalModal(false)}>
-                <div className="bg-slate-800 w-full max-w-sm rounded-2xl overflow-hidden shadow-2xl animate-in zoom-in-95" onClick={e => e.stopPropagation()}>
+                <div className="bg-[#1c1c1e] w-full max-w-sm rounded-2xl overflow-hidden shadow-2xl animate-in zoom-in-95" onClick={e => e.stopPropagation()}>
                     <div className="p-6 space-y-6">
                         <h3 className="text-lg font-bold text-white">Goal</h3>
                         
                         <div className="space-y-4">
-                            <label className="flex items-center gap-3 cursor-pointer group p-2 hover:bg-slate-700/50 rounded-lg transition-colors">
-                                <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center ${!targetValue ? 'border-orange-500' : 'border-slate-500'}`}>
-                                    {!targetValue && <div className="w-2.5 h-2.5 bg-orange-500 rounded-full"/>}
+                            <label className="flex items-center gap-3 cursor-pointer group">
+                                <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center ${goalType === 'all' ? 'border-blue-500' : 'border-slate-500'}`}>
+                                    {goalType === 'all' && <div className="w-2.5 h-2.5 bg-blue-500 rounded-full"/>}
                                 </div>
-                                <span className={`font-medium ${!targetValue ? 'text-white' : 'text-slate-400'}`}>Achieve it all</span>
-                                <input type="radio" checked={!targetValue} onChange={() => setTargetValue(undefined)} className="hidden"/>
+                                <span className={`font-medium ${goalType === 'all' ? 'text-white' : 'text-slate-400'}`}>Achieve it all</span>
+                                <input type="radio" checked={goalType === 'all'} onChange={() => setGoalType('all')} className="hidden"/>
                             </label>
 
-                            <label className="flex items-center gap-3 cursor-pointer group p-2 hover:bg-slate-700/50 rounded-lg transition-colors">
-                                <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center ${targetValue ? 'border-orange-500' : 'border-slate-500'}`}>
-                                    {targetValue && <div className="w-2.5 h-2.5 bg-orange-500 rounded-full"/>}
+                            <label className="flex items-center gap-3 cursor-pointer group">
+                                <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center ${goalType === 'amount' ? 'border-blue-500' : 'border-slate-500'}`}>
+                                    {goalType === 'amount' && <div className="w-2.5 h-2.5 bg-blue-500 rounded-full"/>}
                                 </div>
-                                <span className={`font-medium ${targetValue ? 'text-white' : 'text-slate-400'}`}>Reach a certain amount</span>
-                                <input type="radio" checked={!!targetValue} onChange={() => setTargetValue(1)} className="hidden"/>
+                                <span className={`font-medium ${goalType === 'amount' ? 'text-white' : 'text-slate-400'}`}>Reach a certain amount</span>
+                                <input type="radio" checked={goalType === 'amount'} onChange={() => setGoalType('amount')} className="hidden"/>
                             </label>
                         </div>
 
-                        {targetValue !== undefined && (
-                            <div className="bg-slate-900 rounded-xl p-4 space-y-4 animate-in slide-in-from-top-2">
-                                <div className="flex gap-4">
-                                    <div className="flex-1 space-y-1">
-                                        <label className="text-xs text-slate-500 font-bold">Daily</label>
-                                        <input 
-                                            type="number" 
-                                            value={targetValue} 
-                                            onChange={(e) => setTargetValue(Number(e.target.value))}
-                                            className="w-full bg-slate-800 text-white p-2 rounded-lg outline-none border border-slate-700 focus:border-orange-500 transition-colors"
-                                        />
+                        {goalType === 'amount' && (
+                            <div className="space-y-4 animate-in slide-in-from-top-2">
+                                <div className="flex gap-4 items-center">
+                                    <span className="text-sm text-slate-400 w-16">Daily</span>
+                                    <input 
+                                        type="number" 
+                                        value={targetValue} 
+                                        onChange={(e) => setTargetValue(e.target.value)}
+                                        className="bg-[#2c2c2e] text-white p-2 rounded-lg outline-none w-20 text-center"
+                                    />
+                                    <div className="relative flex-1">
+                                        <button onClick={() => setShowUnitPicker(!showUnitPicker)} className="w-full bg-[#2c2c2e] text-white p-2 rounded-lg flex justify-between items-center text-sm">
+                                            {unit} <ChevronDown size={14}/>
+                                        </button>
+                                        {showUnitPicker && (
+                                            <div className="absolute top-full left-0 right-0 bg-[#3a3a3c] rounded-lg mt-1 z-10 max-h-40 overflow-y-auto">
+                                                {UNITS.map(u => (
+                                                    <div key={u} onClick={() => { setUnit(u); setShowUnitPicker(false); }} className="p-2 hover:bg-white/10 cursor-pointer text-sm">{u}</div>
+                                                ))}
+                                            </div>
+                                        )}
                                     </div>
-                                    <div className="flex-1 space-y-1">
-                                        <label className="text-xs text-slate-500 font-bold">Unit</label>
-                                        <input 
-                                            value={unit} 
-                                            onChange={(e) => setUnit(e.target.value)}
-                                            placeholder="Count"
-                                            className="w-full bg-slate-800 text-white p-2 rounded-lg outline-none border border-slate-700 focus:border-orange-500 transition-colors"
-                                        />
-                                    </div>
+                                </div>
+                                <div className="flex gap-4 items-center">
+                                    <span className="text-sm text-slate-400 w-24">When checking</span>
+                                    <div className="bg-[#2c2c2e] text-white p-2 rounded-lg text-sm flex-1">Auto</div>
+                                </div>
+                                <div className="flex gap-4 items-center">
+                                    <span className="text-sm text-slate-400 w-24">Record ({unit})</span>
+                                    <input 
+                                        value={targetValue} 
+                                        readOnly
+                                        className="bg-[#2c2c2e] text-slate-400 p-2 rounded-lg outline-none w-20 text-center text-sm"
+                                    />
                                 </div>
                             </div>
                         )}
                     </div>
-                    <div className="flex justify-end p-4 gap-4 bg-slate-900/50">
-                        <button onClick={() => setShowGoalModal(false)} className="text-slate-400 font-bold hover:text-white px-4 py-2 rounded-lg transition-colors">CANCEL</button>
-                        <button onClick={() => setShowGoalModal(false)} className="text-orange-500 font-bold hover:bg-slate-800 px-4 py-2 rounded-lg transition-colors">OK</button>
+                    <div className="flex justify-end p-4 gap-6">
+                        <button onClick={() => setShowGoalModal(false)} className="text-blue-500 font-bold hover:text-white transition-colors">Cancel</button>
+                        <button onClick={() => setShowGoalModal(false)} className="text-blue-500 font-bold hover:text-white transition-colors">OK</button>
                     </div>
                 </div>
             </div>
         )}
 
-        {/* Date Picker Modal (Start or End) */}
-        {showDateModal && (
-            <div className="fixed inset-0 z-[70] bg-black/60 flex items-center justify-center p-6 animate-in fade-in" onClick={() => setShowDateModal(null)}>
-                <div className="bg-slate-800 w-full max-w-sm rounded-2xl overflow-hidden shadow-2xl animate-in zoom-in-95" onClick={e => e.stopPropagation()}>
-                    <div className="p-6 space-y-6">
-                        <h3 className="text-lg font-bold text-white">{showDateModal === 'start' ? 'Start Date' : 'Goal Days'}</h3>
-                        <input 
-                            type="date" 
-                            className="w-full bg-slate-900 text-white p-4 rounded-xl outline-none border border-slate-700 focus:border-orange-500 transition-colors"
-                            value={showDateModal === 'start' ? format(startDate, 'yyyy-MM-dd') : endDate ? format(endDate, 'yyyy-MM-dd') : ''}
-                            onChange={(e) => {
-                                const d = e.target.value ? new Date(e.target.value) : undefined;
-                                if (showDateModal === 'start' && d) setStartDate(d);
-                                if (showDateModal === 'end') setEndDate(d);
-                            }}
-                        />
-                        {showDateModal === 'end' && (
-                            <button 
-                                onClick={() => setEndDate(undefined)} 
-                                className={`w-full py-3 rounded-xl font-bold transition-colors ${!endDate ? 'bg-orange-500 text-white' : 'bg-slate-700 text-slate-400'}`}
-                            >
-                                Forever
-                            </button>
-                        )}
+        {/* Goal Days Modal */}
+        {showGoalDaysModal && (
+            <div className="fixed inset-0 z-[70] bg-black/60 flex items-center justify-center p-6 animate-in fade-in" onClick={() => setShowGoalDaysModal(false)}>
+                <div className="bg-[#1c1c1e] w-full max-w-xs rounded-2xl overflow-hidden shadow-2xl animate-in zoom-in-95" onClick={e => e.stopPropagation()}>
+                    <div className="p-4 border-b border-slate-800">
+                        <h3 className="font-bold text-white">Goal Days</h3>
                     </div>
-                    <div className="flex justify-end p-4 gap-4 bg-slate-900/50">
-                        <button onClick={() => setShowDateModal(null)} className="text-orange-500 font-bold hover:bg-slate-800 px-4 py-2 rounded-lg transition-colors">Done</button>
+                    <div className="p-2 space-y-1">
+                        {['Forever', '7 Days', '21 Days', '30 Days', '100 Days', '365 Days', 'Custom'].map(opt => (
+                            <button 
+                                key={opt} 
+                                onClick={() => { 
+                                    setGoalDaysOption(opt); 
+                                    if(opt !== 'Custom') setShowGoalDaysModal(false); 
+                                }}
+                                className="w-full flex items-center gap-3 p-3 rounded-xl hover:bg-slate-800 transition-colors"
+                            >
+                                <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center ${goalDaysOption === opt ? 'border-blue-500' : 'border-slate-600'}`}>
+                                    {goalDaysOption === opt && <div className="w-2.5 h-2.5 bg-blue-500 rounded-full"/>}
+                                </div>
+                                <span className="text-slate-200 text-sm flex-1 text-left">{opt}</span>
+                                {opt === 'Custom' && goalDaysOption === 'Custom' && (
+                                    <div className="flex items-center gap-2">
+                                        <input 
+                                            autoFocus
+                                            value={customGoalDays}
+                                            onChange={(e) => setCustomGoalDays(e.target.value)}
+                                            placeholder="1~999"
+                                            className="bg-[#2c2c2e] text-white p-1 rounded w-16 text-center text-xs outline-none"
+                                        />
+                                        <span className="text-xs text-slate-500">Days</span>
+                                    </div>
+                                )}
+                            </button>
+                        ))}
+                    </div>
+                    <div className="flex justify-end p-4 gap-6">
+                        <button onClick={() => setShowGoalDaysModal(false)} className="text-blue-500 font-bold text-sm">Cancel</button>
+                        <button onClick={() => setShowGoalDaysModal(false)} className="text-blue-500 font-bold text-sm">OK</button>
+                    </div>
+                </div>
+            </div>
+        )}
+
+        {/* Start Date Modal */}
+        {showStartDateModal && (
+            <div className="fixed inset-0 z-[70] bg-black/60 flex items-center justify-center p-6 animate-in fade-in" onClick={() => setShowStartDateModal(false)}>
+                <div className="bg-[#1c1c1e] w-full max-w-sm rounded-2xl overflow-hidden shadow-2xl p-4" onClick={e => e.stopPropagation()}>
+                    <h3 className="font-bold text-white mb-4">Date</h3>
+                    <input 
+                        type="date" 
+                        value={format(startDate, 'yyyy-MM-dd')}
+                        onChange={(e) => setStartDate(e.target.value ? new Date(e.target.value) : new Date())}
+                        className="w-full bg-[#2c2c2e] text-white p-3 rounded-xl outline-none mb-4 color-scheme-dark"
+                    />
+                    <div className="flex justify-end gap-6">
+                        <button onClick={() => setShowStartDateModal(false)} className="text-blue-500 font-bold text-sm">Cancel</button>
+                        <button onClick={() => setShowStartDateModal(false)} className="text-blue-500 font-bold text-sm">Confirm</button>
                     </div>
                 </div>
             </div>

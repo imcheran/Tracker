@@ -1,6 +1,6 @@
 
 import React from 'react';
-import { Layers, Calendar, LayoutGrid, Clock, Menu } from 'lucide-react';
+import { Layers, Calendar, Clock, Menu } from 'lucide-react';
 import { ViewType } from '../types';
 
 interface MobileNavigationProps {
@@ -13,7 +13,6 @@ export const MobileNavigation: React.FC<MobileNavigationProps> = React.memo(({ c
   const navItems = [
     { id: ViewType.Inbox, icon: Layers, label: 'Tasks' },
     { id: ViewType.Calendar, icon: Calendar, label: 'Calendar' },
-    { id: ViewType.Matrix, icon: LayoutGrid, label: 'Matrix' },
     { id: ViewType.Focus, icon: Clock, label: 'Focus' },
   ];
 

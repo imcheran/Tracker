@@ -11,8 +11,6 @@ export enum ViewType {
   Today = 'today',
   Next7Days = 'next7days',
   Calendar = 'calendar',
-  Matrix = 'matrix',
-  Kanban = 'kanban',
   Focus = 'focus',
   Habits = 'habits',
   HabitStats = 'habitStats',
@@ -23,7 +21,9 @@ export enum ViewType {
   Notes = 'notes',
   All = 'all',
   Archive = 'archive',
-  Finance = 'finance'
+  Finance = 'finance',
+  Matrix = 'matrix',
+  Kanban = 'kanban'
 }
 
 export interface Subtask {
@@ -198,13 +198,14 @@ export interface AppSettings {
       pin?: string;
   };
   features?: {
-      matrix?: boolean;
-      kanban?: boolean;
+      tasks?: boolean;
       calendar?: boolean;
       habits?: boolean;
       focus?: boolean;
       notes?: boolean;
       finance?: boolean;
+      matrix?: boolean;
+      kanban?: boolean;
   };
   stats?: {
       karmaScore?: number;

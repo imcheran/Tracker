@@ -3,7 +3,7 @@ import React from 'react';
 import { 
   ArrowLeft, Moon, Sun, Monitor, Bell, Globe, 
   ChevronRight, Check, MoveDown, LayoutList, Share2, Sparkles, CheckCircle2,
-  Cloud, LogOut, LogIn, LayoutGrid, KanbanSquare, Calendar, Target, Clock, Notebook, Wallet
+  Cloud, LogOut, LogIn, Calendar, Target, Clock, Notebook, Wallet
 } from 'lucide-react';
 import { AppSettings } from '../types';
 
@@ -112,18 +112,6 @@ const SettingsView: React.FC<SettingsViewProps> = ({
 
                 {/* Modules/Features Section */}
                 <SectionHeader>Modules</SectionHeader>
-                <SettingRow 
-                    icon={LayoutGrid} 
-                    label="Eisenhower Matrix" 
-                    description="Prioritize tasks by urgency and importance"
-                    value={<Switch checked={settings.features?.matrix ?? true} onChange={(v) => updateFeature('matrix', v)} />} 
-                />
-                <SettingRow 
-                    icon={KanbanSquare} 
-                    label="Kanban Board" 
-                    description="Visualize workflow with columns"
-                    value={<Switch checked={settings.features?.kanban ?? true} onChange={(v) => updateFeature('kanban', v)} />} 
-                />
                 <SettingRow 
                     icon={Calendar} 
                     label="Calendar" 

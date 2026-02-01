@@ -1,8 +1,8 @@
 
 import React, { useState } from 'react';
 import { 
-  Inbox, Calendar, LayoutGrid, Target, Clock, Layers, Tags, 
-  Settings, Plus, Search, Zap, Notebook, Wallet, Sun, CalendarDays, KanbanSquare, Trash2, X, User, Cloud, CloudOff, Loader2, Check
+  Inbox, Calendar, Target, Clock, Layers, Tags, 
+  Settings, Plus, Search, Zap, Notebook, Wallet, Sun, CalendarDays, Trash2, X, User, Cloud, CloudOff, Loader2, Check
 } from 'lucide-react';
 import { ViewType } from '../types';
 
@@ -23,7 +23,7 @@ interface SidebarProps {
 }
 
 const Sidebar: React.FC<SidebarProps> = React.memo(({ 
-    currentView, onChangeView, lists, enabledFeatures = ['tasks', 'calendar', 'matrix', 'habits', 'focus', 'notes', 'finance'],
+    currentView, onChangeView, lists, enabledFeatures = ['tasks', 'calendar', 'habits', 'focus', 'notes', 'finance'],
     onOpenSettings, onOpenProfile, isOpen, onClose, onAddList, onDeleteList, onSearch, user, syncStatus = 'saved'
 }) => {
   const [isManagingLists, setIsManagingLists] = useState(false);
@@ -167,14 +167,7 @@ const Sidebar: React.FC<SidebarProps> = React.memo(({
                         <Calendar size={18} className={iconClass(ViewType.Calendar)} /> Calendar
                     </div>
                 )}
-                {showFeature('matrix') && (
-                    <div onClick={() => onChangeView(ViewType.Matrix)} className={navItemClass(ViewType.Matrix)}>
-                        <LayoutGrid size={18} className={iconClass(ViewType.Matrix)} /> Matrix
-                    </div>
-                )}
-                <div onClick={() => onChangeView(ViewType.Kanban)} className={navItemClass(ViewType.Kanban)}>
-                    <KanbanSquare size={18} className={iconClass(ViewType.Kanban)} /> Kanban
-                </div>
+                
                 {showFeature('habits') && (
                     <div onClick={() => onChangeView(ViewType.Habits)} className={navItemClass(ViewType.Habits)}>
                         <Target size={18} className={iconClass(ViewType.Habits)} /> Habits

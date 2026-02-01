@@ -9,6 +9,7 @@ import { FocusCategory, Task, FocusSession } from '../types';
 import { getProductivityTips } from '../services/geminiService';
 import { format } from 'date-fns';
 import { loadFromStorage, saveToStorage } from '../services/storageService';
+import FocusStatsView from './FocusStatsView';
 
 interface FocusViewProps {
   categories: FocusCategory[];
@@ -67,6 +68,9 @@ const FocusView: React.FC<FocusViewProps> = ({
   // Sound State
   const [backgroundSound, setBackgroundSound] = useState<string>('none');
   const [showSoundPicker, setShowSoundPicker] = useState(false);
+  
+  // Stats Modal
+  const [showStats, setShowStats] = useState(false);
   
   // Deep Focus Refs
   const deepFocusTimeout = useRef<any>(null);
@@ -579,6 +583,12 @@ const FocusView: React.FC<FocusViewProps> = ({
           </div>
           
           <div className="flex items-center gap-2">
+              <button 
+                  onClick={() => setShowStats(true)} 
+                  className="w-10 h-10 flex items-center justify-center rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-colors"
+              >
+                  <TrendingUp size={20} />
+              </button>
               {activeTab === 'timer' && (
                   <button 
                     onClick={() => setShowSoundPicker(true)} 
@@ -618,6 +628,14 @@ const FocusView: React.FC<FocusViewProps> = ({
                   </div>
               </div>
           </div>
+      )}
+
+      {/* Focus Statistics View */}
+      {showStats && (
+          <FocusStatsView 
+              sessions={focusSessions} 
+              onClose={() => setShowStats(false)} 
+          />
       )}
     </div>
   );

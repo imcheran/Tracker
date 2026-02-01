@@ -7,9 +7,7 @@ const TaskDetailView = lazy(() => import('./components/TaskDetailView'));
 const HabitView = lazy(() => import('./components/HabitView'));
 const HabitStatsView = lazy(() => import('./components/HabitStatsView'));
 const FocusView = lazy(() => import('./components/FocusView'));
-const MatrixView = lazy(() => import('./components/MatrixView'));
 const CalendarView = lazy(() => import('./components/CalendarView'));
-const KanbanView = lazy(() => import('./components/KanbanView'));
 const TagsView = lazy(() => import('./components/TagsView'));
 const FinanceView = lazy(() => import('./components/FinanceView'));
 const SettingsView = lazy(() => import('./components/SettingsView'));
@@ -95,8 +93,6 @@ const App: React.FC = () => {
       const saved = loadFromStorage<AppSettings>(STORAGE_KEYS.SETTINGS, {});
       const defaultFeatures = {
           tasks: true, 
-          matrix: true,
-          kanban: true,
           calendar: true,
           habits: true,
           focus: true,
@@ -250,8 +246,6 @@ const App: React.FC = () => {
       if (data.settings) {
           const defaultFeatures = { 
               tasks: true,
-              matrix: true, 
-              kanban: true, 
               calendar: true, 
               habits: true, 
               focus: true, 
@@ -430,26 +424,6 @@ const App: React.FC = () => {
                         onTokenExpired={onTokenExpired}
                         isSyncing={isSyncingCalendar}
                         user={user}
-                    />
-                )}
-                {currentView === ViewType.Matrix && (
-                    <MatrixView 
-                        tasks={tasks}
-                        lists={lists}
-                        onAddTask={handleAddTask}
-                        onUpdateTask={handleUpdateTask}
-                        onSelectTask={(id) => setSelectedTaskId(id)}
-                        onMenuClick={() => setIsSidebarOpen(true)}
-                    />
-                )}
-                {currentView === ViewType.Kanban && (
-                    <KanbanView 
-                        tasks={tasks}
-                        lists={lists}
-                        onAddTask={handleAddTask}
-                        onToggleTask={handleToggleTask}
-                        onSelectTask={(id) => setSelectedTaskId(id)}
-                        onMenuClick={() => setIsSidebarOpen(true)}
                     />
                 )}
                 {currentView === ViewType.Habits && (
