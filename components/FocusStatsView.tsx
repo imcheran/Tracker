@@ -1,13 +1,13 @@
 
 import React, { useMemo, useState } from 'react';
-import { X, Share2, ChevronLeft, ChevronRight, TrendingUp, Calendar, AlertCircle } from 'lucide-react';
+import { X, Share2, ChevronLeft, ChevronRight, TrendingUp, Zap } from 'lucide-react';
 import { FocusSession } from '../types';
 import { 
   format, isToday, startOfWeek, endOfWeek, eachDayOfInterval, 
-  isSameDay, subDays, startOfYear, endOfYear, getDay, 
+  isSameDay, subDays, startOfYear, endOfYear, 
   startOfMonth, endOfMonth, eachMonthOfInterval, subMonths, subWeeks, subYears
 } from 'date-fns';
-import { BarChart, Bar, XAxis, Tooltip, ResponsiveContainer, Cell, PieChart, Pie } from 'recharts';
+import { BarChart, Bar, XAxis, Tooltip, ResponsiveContainer, Cell } from 'recharts';
 
 interface FocusStatsViewProps {
   sessions: FocusSession[];
@@ -65,7 +65,6 @@ const FocusStatsView: React.FC<FocusStatsViewProps> = ({ sessions, onClose }) =>
       const days = eachDayOfInterval({ start, end });
       
       data = days.filter((_, i) => i % 3 === 0 || i === days.length - 1).map(day => {
-         // Aggregate 3 days for cleaner chart? Or just map all. Let's map all but show sparse labels.
          const dayTotal = completedSessions
           .filter(s => isSameDay(new Date(s.timestamp), day))
           .reduce((acc, s) => acc + s.duration, 0);
@@ -76,7 +75,6 @@ const FocusStatsView: React.FC<FocusStatsViewProps> = ({ sessions, onClose }) =>
          };
       });
     } else {
-        // Year
         const start = startOfYear(currentDate);
         const end = endOfYear(currentDate);
         const months = eachMonthOfInterval({ start, end });
@@ -96,7 +94,7 @@ const FocusStatsView: React.FC<FocusStatsViewProps> = ({ sessions, onClose }) =>
     return data;
   }, [completedSessions, range, currentDate]);
 
-  // 3. Most Focused Time (Hourly Distribution)
+  // 3. Power Hour (Hourly Distribution)
   const hourlyData = useMemo(() => {
       const hours = Array(24).fill(0);
       completedSessions.forEach(s => {
@@ -110,6 +108,13 @@ const FocusStatsView: React.FC<FocusStatsViewProps> = ({ sessions, onClose }) =>
           value: mins
       }));
   }, [completedSessions]);
+
+  const bestHour = useMemo(() => {
+      const max = Math.max(...hourlyData.map(d => d.value));
+      const best = hourlyData.find(d => d.value === max);
+      if (!best || best.value === 0) return null;
+      return `${best.hour}:00 - ${best.hour + 1}:00`;
+  }, [hourlyData]);
 
   // 4. Year Grids (Heatmap)
   const heatmapData = useMemo(() => {
@@ -146,17 +151,6 @@ const FocusStatsView: React.FC<FocusStatsViewProps> = ({ sessions, onClose }) =>
       if (range === 'Year') setCurrentDate(d => dir === 'prev' ? subYears(d, 1) : subYears(d, -1));
   };
 
-  const rangeLabel = () => {
-      if (range === 'Week') {
-          const start = startOfWeek(currentDate, { weekStartsOn: 0 });
-          const end = endOfWeek(currentDate, { weekStartsOn: 0 });
-          if (start.getMonth() === end.getMonth()) return format(start, 'MMMM yyyy');
-          return `${format(start, 'MMM')} - ${format(end, 'MMM yyyy')}`;
-      }
-      if (range === 'Month') return format(currentDate, 'MMMM yyyy');
-      return format(currentDate, 'yyyy');
-  };
-
   return (
     <div className="fixed inset-0 z-[100] bg-[#000000] text-white flex flex-col animate-in slide-in-from-bottom duration-300 overflow-hidden">
       {/* Header */}
@@ -172,35 +166,42 @@ const FocusStatsView: React.FC<FocusStatsViewProps> = ({ sessions, onClose }) =>
 
       <div className="flex-1 overflow-y-auto custom-scrollbar p-4 space-y-4">
           
+          {/* Smart Insight Banner */}
+          <div className="bg-gradient-to-r from-blue-900/40 to-purple-900/40 border border-blue-500/20 rounded-2xl p-4 flex items-start gap-3">
+              <div className="p-2 bg-blue-500/20 rounded-full text-blue-400 shrink-0">
+                  <Zap size={18} fill="currentColor" />
+              </div>
+              <div>
+                  <h4 className="font-bold text-sm text-blue-100 mb-1">Focus Insight</h4>
+                  <p className="text-xs text-blue-200/70 leading-relaxed">
+                      {bestHour 
+                        ? `You are most productive between ${bestHour}. Try scheduling your deep work then!` 
+                        : "Start focusing today to unlock personalized insights about your productivity patterns."}
+                  </p>
+              </div>
+          </div>
+
           {/* 1. Overview Cards */}
           <div className="grid grid-cols-2 gap-3">
               <div className="bg-[#1c1c1e] p-4 rounded-2xl">
-                  <div className="text-sm font-bold text-slate-300 mb-1">Today's Pomo</div>
-                  <div className="text-xs text-slate-500 mb-2">0 from yesterday</div>
-                  <div className="text-3xl font-bold text-blue-500">{stats.todayCount}</div>
+                  <div className="text-xs font-bold text-slate-400 mb-1 uppercase tracking-wider">Today</div>
+                  <div className="text-3xl font-black text-white">{formatDuration(stats.todayDuration)}</div>
+                  <div className="text-[10px] text-slate-500 mt-1">{stats.todayCount} sessions</div>
               </div>
               <div className="bg-[#1c1c1e] p-4 rounded-2xl">
-                  <div className="text-sm font-bold text-slate-300 mb-1">Today's Focus (h)</div>
-                  <div className="text-xs text-slate-500 mb-2">0h 0m from yesterday</div>
-                  <div className="text-3xl font-bold text-blue-500">{formatDuration(stats.todayDuration)}</div>
-              </div>
-              <div className="bg-[#1c1c1e] p-4 rounded-2xl">
-                  <div className="text-sm font-bold text-slate-300 mb-1">Total Pomo</div>
-                  <div className="text-3xl font-bold text-blue-500 mt-2">{stats.totalCount}</div>
-              </div>
-              <div className="bg-[#1c1c1e] p-4 rounded-2xl">
-                  <div className="text-sm font-bold text-slate-300 mb-1">Total Focus Duration</div>
-                  <div className="text-3xl font-bold text-blue-500 mt-2">{formatDuration(stats.totalDuration)}</div>
+                  <div className="text-xs font-bold text-slate-400 mb-1 uppercase tracking-wider">Total</div>
+                  <div className="text-3xl font-black text-white">{formatDuration(stats.totalDuration)}</div>
+                  <div className="text-[10px] text-slate-500 mt-1">{stats.totalCount} sessions</div>
               </div>
           </div>
 
           {/* 2. Trends Chart */}
           <div className="bg-[#1c1c1e] p-5 rounded-3xl">
               <div className="flex justify-between items-center mb-6">
-                  <h3 className="font-bold text-lg">Trends</h3>
-                  <div className="flex items-center gap-2 text-sm text-blue-500 font-bold cursor-pointer" onClick={() => {}}>
+                  <h3 className="font-bold text-lg">Activity</h3>
+                  <div className="flex items-center gap-2 text-sm text-blue-500 font-bold cursor-pointer select-none">
                       <ChevronLeft size={16} onClick={() => handleNav('prev')} />
-                      <span>{range === 'Week' ? 'This Week' : range === 'Month' ? 'This Month' : 'This Year'}</span>
+                      <span>{range === 'Week' ? 'Week' : range === 'Month' ? 'Month' : 'Year'}</span>
                       <ChevronRight size={16} onClick={() => handleNav('next')} />
                   </div>
               </div>
@@ -223,8 +224,9 @@ const FocusStatsView: React.FC<FocusStatsViewProps> = ({ sessions, onClose }) =>
               {/* Bar Chart */}
               <div className="h-48 w-full">
                   {trendsData.reduce((a,b) => a + b.value, 0) === 0 ? (
-                      <div className="h-full flex flex-col items-center justify-center text-slate-500 gap-2">
-                          <span className="text-sm">No Data</span>
+                      <div className="h-full flex flex-col items-center justify-center text-slate-500 gap-2 opacity-50">
+                          <TrendingUp size={32} />
+                          <span className="text-xs font-bold">No Data</span>
                       </div>
                   ) : (
                       <ResponsiveContainer width="100%" height="100%">
@@ -233,12 +235,12 @@ const FocusStatsView: React.FC<FocusStatsViewProps> = ({ sessions, onClose }) =>
                                   dataKey="label" 
                                   axisLine={false} 
                                   tickLine={false} 
-                                  tick={{ fill: '#64748b', fontSize: 10 }}
+                                  tick={{ fill: '#64748b', fontSize: 10, fontWeight: 'bold' }}
                                   dy={10}
                               />
                               <Tooltip 
                                   cursor={{ fill: '#ffffff10' }}
-                                  contentStyle={{ backgroundColor: '#2c2c2e', border: 'none', borderRadius: '12px', fontSize: '12px' }}
+                                  contentStyle={{ backgroundColor: '#2c2c2e', border: 'none', borderRadius: '12px', fontSize: '12px', fontWeight: 'bold' }}
                                   labelStyle={{ color: '#94a3b8' }}
                                   itemStyle={{ color: '#fff' }}
                                   formatter={(value: number) => [`${value} mins`, 'Focus']}
@@ -252,22 +254,14 @@ const FocusStatsView: React.FC<FocusStatsViewProps> = ({ sessions, onClose }) =>
                       </ResponsiveContainer>
                   )}
               </div>
-              
-              <div className="flex justify-between items-center mt-4 px-2">
-                  <span className="text-xs text-slate-500 font-medium">Daily Average</span>
-                  <span className="text-xl font-bold">{formatDuration(Math.round(trendsData.reduce((a,b) => a + b.value, 0) / trendsData.length))}</span>
-              </div>
           </div>
 
-          {/* 3. Most Focused Time */}
+          {/* 3. Power Hour */}
           <div className="bg-[#1c1c1e] p-5 rounded-3xl">
               <div className="flex justify-between items-center mb-6">
                   <h3 className="font-bold text-lg flex items-center gap-2">
-                      Most Focused Time <span className="text-amber-400">♛</span>
+                      Power Hour <span className="text-amber-400">⚡</span>
                   </h3>
-                  <div className="text-xs text-blue-500 font-bold flex items-center gap-1">
-                      {format(new Date(), 'MMM')} <ChevronRight size={14} />
-                  </div>
               </div>
 
               <div className="h-40 w-full">
@@ -288,19 +282,17 @@ const FocusStatsView: React.FC<FocusStatsViewProps> = ({ sessions, onClose }) =>
                           />
                           <Bar dataKey="value" radius={[2, 2, 0, 0]}>
                               {hourlyData.map((entry, index) => (
-                                  <Cell key={`cell-${index}`} fill={entry.value > 0 ? '#3b82f6' : '#2c2c2e'} />
+                                  <Cell key={`cell-${index}`} fill={entry.value > 0 ? '#fbbf24' : '#2c2c2e'} />
                               ))}
                           </Bar>
                       </BarChart>
                   </ResponsiveContainer>
               </div>
-              <div className="flex justify-between text-[10px] text-slate-600 mt-1 px-1">
-                  <span>00:00</span>
-                  <span>04:00</span>
-                  <span>08:00</span>
-                  <span>12:00</span>
-                  <span>16:00</span>
-                  <span>20:00</span>
+              <div className="flex justify-between text-[9px] font-bold text-slate-600 mt-2 px-1 uppercase tracking-widest">
+                  <span>12 AM</span>
+                  <span>6 AM</span>
+                  <span>12 PM</span>
+                  <span>6 PM</span>
               </div>
           </div>
 
@@ -308,46 +300,35 @@ const FocusStatsView: React.FC<FocusStatsViewProps> = ({ sessions, onClose }) =>
           <div className="bg-[#1c1c1e] p-5 rounded-3xl mb-8">
               <div className="flex justify-between items-center mb-6">
                   <h3 className="font-bold text-lg flex items-center gap-2">
-                      Year Grids <span className="text-amber-400">♛</span>
+                      Consistency <span className="text-emerald-400">🌱</span>
                   </h3>
-                  <div className="text-xs text-blue-500 font-bold flex items-center gap-1">
-                      {new Date().getFullYear()} <ChevronRight size={14} />
-                  </div>
+                  <div className="text-xs text-slate-500 font-bold">Last 365 Days</div>
               </div>
 
-              {/* Heatmap Container - CSS Grid based */}
+              {/* Heatmap Container */}
               <div className="overflow-x-auto pb-2 no-scrollbar">
                   <div 
                     className="grid gap-1 min-w-[600px]" 
                     style={{ 
                         gridTemplateRows: 'repeat(7, 1fr)', 
                         gridAutoFlow: 'column',
-                        height: '140px' 
+                        height: '120px' 
                     }}
                   >
                       {heatmapData.map((day, i) => (
                           <div 
                               key={i}
                               title={`${format(day.date, 'MMM d, yyyy')}: ${day.minutes} mins`}
-                              className={`w-2.5 h-2.5 rounded-[2px] ${
+                              className={`w-2.5 h-2.5 rounded-[2px] transition-colors hover:ring-1 hover:ring-white ${
                                   day.level === 0 ? 'bg-[#2c2c2e]' :
-                                  day.level === 1 ? 'bg-blue-900/40' :
-                                  day.level === 2 ? 'bg-blue-700/60' :
-                                  day.level === 3 ? 'bg-blue-500' :
-                                  'bg-blue-300'
+                                  day.level === 1 ? 'bg-emerald-900/60' :
+                                  day.level === 2 ? 'bg-emerald-700' :
+                                  day.level === 3 ? 'bg-emerald-500' :
+                                  'bg-emerald-300'
                               }`}
                           />
                       ))}
                   </div>
-              </div>
-
-              {/* Legend */}
-              <div className="flex items-center gap-4 mt-4 text-[10px] text-slate-500">
-                  <div className="flex items-center gap-1"><div className="w-2.5 h-2.5 bg-[#2c2c2e] rounded-[2px]"/> 0m</div>
-                  <div className="flex items-center gap-1"><div className="w-2.5 h-2.5 bg-blue-900/40 rounded-[2px]"/> 0-1h</div>
-                  <div className="flex items-center gap-1"><div className="w-2.5 h-2.5 bg-blue-700/60 rounded-[2px]"/> 1h-3h</div>
-                  <div className="flex items-center gap-1"><div className="w-2.5 h-2.5 bg-blue-500 rounded-[2px]"/> 3h-5h</div>
-                  <div className="flex items-center gap-1"><div className="w-2.5 h-2.5 bg-blue-300 rounded-[2px]"/> &gt;5h</div>
               </div>
           </div>
 

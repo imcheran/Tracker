@@ -84,9 +84,15 @@ const HabitView: React.FC<HabitViewProps> = React.memo(({
     habits, onToggleHabit, onUpdateHabit, onAddHabit, onDeleteHabit, onMenuClick, onOpenStats, user
 }) => {
   const [selectedDate, setSelectedDate] = useState(new Date());
-  const [selectedHabit, setSelectedHabit] = useState<Habit | null>(null);
+  // Change: Store ID instead of object to prevent stale data
+  const [selectedHabitId, setSelectedHabitId] = useState<string | null>(null);
   const [showAddSheet, setShowAddSheet] = useState(false);
   const [greeting, setGreeting] = useState('');
+
+  // Derived state: Always get the latest habit object from props
+  const selectedHabit = useMemo(() => 
+    habits.find(h => h.id === selectedHabitId) || null
+  , [habits, selectedHabitId]);
 
   useEffect(() => {
     const updateGreeting = () => {
@@ -122,7 +128,7 @@ const HabitView: React.FC<HabitViewProps> = React.memo(({
       return (
           <HabitDetailView 
               habit={selectedHabit}
-              onClose={() => setSelectedHabit(null)}
+              onClose={() => setSelectedHabitId(null)}
               onToggleCheck={(date) => onToggleHabit(selectedHabit.id, date)}
               onEdit={onUpdateHabit}
               onDelete={onDeleteHabit}
@@ -202,7 +208,7 @@ const HabitView: React.FC<HabitViewProps> = React.memo(({
                                     habit={habit}
                                     dateStr={selectedDateStr}
                                     onToggle={() => onToggleHabit(habit.id, selectedDateStr)}
-                                    onClick={() => setSelectedHabit(habit)}
+                                    onClick={() => setSelectedHabitId(habit.id)}
                                 />
                             ))}
                         </div>

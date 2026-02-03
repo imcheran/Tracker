@@ -1,13 +1,13 @@
 
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { 
-  Play, Pause, RotateCcw, Menu, TrendingUp, Clock, 
-  Target, Volume2, CloudRain, Wind, Waves, Trees, Flame, 
-  Sprout, Flower2, TreePine, TreeDeciduous, Umbrella, Ghost, Lock, Store, LayoutGrid, CheckCircle2, AlertTriangle, Coffee, Leaf, Music2, X, ChevronUp, Zap
+  Play, Pause, Menu, Clock, 
+  Target, Volume2, CloudRain, Waves, Trees, Flame, 
+  Sprout, Flower2, TreePine, TreeDeciduous, Umbrella, Ghost, Lock, Store, AlertTriangle, Coffee, Leaf, Music2, X, Zap, BarChart3, CheckCircle2
 } from 'lucide-react';
 import { FocusCategory, Task, FocusSession } from '../types';
 import { getProductivityTips } from '../services/geminiService';
-import { format } from 'date-fns';
+import { format, isToday, startOfWeek, endOfWeek, eachDayOfInterval, isSameDay } from 'date-fns';
 import { loadFromStorage, saveToStorage } from '../services/storageService';
 import FocusStatsView from './FocusStatsView';
 
@@ -25,13 +25,13 @@ interface FocusViewProps {
 type FocusTab = 'timer' | 'forest' | 'store';
 
 const TREES = [
-  { id: 'sprout', name: 'Sprout', price: 0, icon: Sprout, color: '#4ade80', bg: 'bg-emerald-50 dark:bg-emerald-950', accent: 'text-emerald-500' },
-  { id: 'pine', name: 'Pine', price: 0, icon: TreePine, color: '#059669', bg: 'bg-green-50 dark:bg-green-950', accent: 'text-green-600' },
-  { id: 'deciduous', name: 'Oak', price: 200, icon: TreeDeciduous, color: '#16a34a', bg: 'bg-lime-50 dark:bg-lime-950', accent: 'text-lime-600' },
-  { id: 'palm', name: 'Jungle', price: 400, icon: Trees, color: '#0d9488', bg: 'bg-teal-50 dark:bg-teal-950', accent: 'text-teal-600' }, 
-  { id: 'flower', name: 'Rose', price: 600, icon: Flower2, color: '#db2777', bg: 'bg-pink-50 dark:bg-pink-950', accent: 'text-pink-500' },
-  { id: 'willow', name: 'Willow', price: 800, icon: Umbrella, color: '#0891b2', bg: 'bg-cyan-50 dark:bg-cyan-950', accent: 'text-cyan-500' },
-  { id: 'money', name: 'Gold', price: 1000, icon: Leaf, color: '#eab308', bg: 'bg-yellow-50 dark:bg-yellow-950', accent: 'text-yellow-500' },
+  { id: 'sprout', name: 'Sprout', price: 0, icon: Sprout, color: '#4ade80', bg: 'bg-emerald-50 dark:bg-emerald-950', accent: 'text-emerald-500', unlockDesc: 'Free' },
+  { id: 'pine', name: 'Pine', price: 0, icon: TreePine, color: '#059669', bg: 'bg-green-50 dark:bg-green-950', accent: 'text-green-600', unlockDesc: 'Free' },
+  { id: 'deciduous', name: 'Oak', price: 200, icon: TreeDeciduous, color: '#16a34a', bg: 'bg-lime-50 dark:bg-lime-950', accent: 'text-lime-600', unlockDesc: 'Focus 4h total' },
+  { id: 'palm', name: 'Jungle', price: 400, icon: Trees, color: '#0d9488', bg: 'bg-teal-50 dark:bg-teal-950', accent: 'text-teal-600', unlockDesc: 'Focus 8h total' }, 
+  { id: 'flower', name: 'Rose', price: 600, icon: Flower2, color: '#db2777', bg: 'bg-pink-50 dark:bg-pink-950', accent: 'text-pink-500', unlockDesc: '3 Day Streak' },
+  { id: 'willow', name: 'Willow', price: 800, icon: Umbrella, color: '#0891b2', bg: 'bg-cyan-50 dark:bg-cyan-950', accent: 'text-cyan-500', unlockDesc: 'Focus 12h total' },
+  { id: 'money', name: 'Gold', price: 1000, icon: Leaf, color: '#eab308', bg: 'bg-yellow-50 dark:bg-yellow-950', accent: 'text-yellow-500', unlockDesc: 'Master of Focus' },
 ];
 
 const BACKGROUND_SOUNDS = [
@@ -43,8 +43,11 @@ const BACKGROUND_SOUNDS = [
     { id: 'cafe', name: 'Cafe', icon: <Coffee size={24}/> },
 ];
 
+const TIMER_PRESETS = [25, 35, 50];
+const DAILY_GOAL_MINUTES = 120; // 2 Hours default goal
+
 const FocusView: React.FC<FocusViewProps> = ({ 
-    categories, onAddCategory, activeTask, onFocusComplete, onMenuClick, focusSessions = [], 
+    categories, activeTask, onFocusComplete, onMenuClick, focusSessions = [], 
     unlockedTrees = ['sprout', 'pine'], onUnlockTree 
 }) => {
   const [activeTab, setActiveTab] = useState<FocusTab>('timer');
@@ -93,7 +96,7 @@ const FocusView: React.FC<FocusViewProps> = ({
       }
   }, []);
 
-  // Computed Coins
+  // Computed Data
   const totalCoinsEarned = useMemo(() => 
     focusSessions.reduce((acc, s) => acc + (s.status === 'completed' ? (s.coinsEarned || Math.floor(s.duration)) : 0), 0), 
   [focusSessions]);
@@ -103,6 +106,13 @@ const FocusView: React.FC<FocusViewProps> = ({
   [unlockedTrees]);
   
   const currentCoins = totalCoinsEarned - totalCoinsSpent;
+
+  // Daily Progress Calculation
+  const todayMinutes = useMemo(() => {
+      return focusSessions
+        .filter(s => s.status === 'completed' && isToday(new Date(s.timestamp)))
+        .reduce((acc, s) => acc + s.duration, 0);
+  }, [focusSessions]);
 
   // -- Effects --
 
@@ -198,6 +208,7 @@ const FocusView: React.FC<FocusViewProps> = ({
           duration: durationMins,
           timestamp: new Date(),
           taskId: activeTask?.id,
+          taskTitle: activeTask?.title,
           categoryId: selectedCategory?.id,
           status: 'completed',
           treeId: selectedTreeId,
@@ -265,16 +276,31 @@ const FocusView: React.FC<FocusViewProps> = ({
           {!isActive && (
               <button 
                   onClick={() => setIsDeepFocus(!isDeepFocus)}
-                  className={`absolute top-4 right-4 flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[10px] font-bold transition-all border ${isDeepFocus ? 'bg-emerald-500 text-white border-emerald-500 shadow-lg shadow-emerald-500/30' : 'bg-white/50 text-slate-500 border-black/5 dark:bg-black/20 dark:border-white/10'}`}
+                  className={`absolute top-4 right-4 flex items-center gap-2 px-4 py-2 rounded-full text-[10px] font-bold transition-all border ${isDeepFocus ? 'bg-emerald-500 text-white border-emerald-500 shadow-lg shadow-emerald-500/30' : 'bg-white/50 text-slate-500 border-black/5 dark:bg-black/20 dark:border-white/10'}`}
+                  title="Lock your phone to earn more rewards"
               >
                   {isDeepFocus ? <Lock size={12} /> : <Lock size={12} className="opacity-50"/>}
                   <span className={isDeepFocus ? '' : 'opacity-70'}>Deep Mode</span>
+                  {isDeepFocus && <span className="bg-emerald-600 px-1.5 rounded text-[9px]">+50% Coins</span>}
               </button>
           )}
 
           {/* Main Visual Area */}
           <div className="flex-1 flex flex-col items-center justify-center w-full relative">
               
+              {/* Daily Progress Goal (Subtle Context) */}
+              {!isActive && (
+                  <div className="absolute top-10 flex flex-col items-center opacity-60">
+                      <div className="text-[10px] font-bold uppercase tracking-widest text-slate-500 dark:text-slate-400 mb-1 flex items-center gap-1">
+                          Today's Goal <Target size={10} />
+                      </div>
+                      <div className="flex items-end gap-1">
+                          <span className="text-xl font-black text-slate-700 dark:text-slate-200">{Math.floor(todayMinutes/60)}h {todayMinutes%60}m</span>
+                          <span className="text-xs font-bold text-slate-400 mb-1">/ 2h</span>
+                      </div>
+                  </div>
+              )}
+
               {/* Timer Circle */}
               <div className="relative w-72 h-72 sm:w-80 sm:h-80 flex items-center justify-center">
                   {/* Progress Ring */}
@@ -314,7 +340,14 @@ const FocusView: React.FC<FocusViewProps> = ({
                       {/* Tip */}
                       <div className="absolute -bottom-24 w-64 text-center">
                           {isActive ? (
-                              <p className="text-sm font-medium text-slate-500 dark:text-slate-400 animate-fade-in leading-relaxed">"{tip}"</p>
+                              <div className="space-y-2 animate-fade-in">
+                                  <p className="text-sm font-medium text-slate-500 dark:text-slate-400 leading-relaxed">"{tip}"</p>
+                                  {timeLeft < 300 && (
+                                      <div className="text-xs font-bold text-orange-500 flex items-center justify-center gap-1">
+                                          <AlertTriangle size={12}/> Stay focused to save this tree!
+                                      </div>
+                                  )}
+                              </div>
                           ) : (
                               <div className="inline-flex items-center gap-2 bg-white/50 dark:bg-black/20 px-3 py-1 rounded-full backdrop-blur-md border border-white/20">
                                   <div className={`w-2 h-2 rounded-full ${selectedTree.bg.replace('bg-', 'bg-').replace('50', '500')}`}></div>
@@ -369,7 +402,7 @@ const FocusView: React.FC<FocusViewProps> = ({
                           </div>
                       </div>
 
-                      {/* Time Slider */}
+                      {/* Time Slider & Presets */}
                       <div className="bg-white/60 dark:bg-black/20 px-6 py-4 rounded-3xl backdrop-blur-md border border-white/20 dark:border-white/5 shadow-sm">
                           <div className="flex justify-between items-end mb-4">
                               <span className="text-xs font-bold text-slate-400 uppercase tracking-widest">Duration</span>
@@ -390,14 +423,14 @@ const FocusView: React.FC<FocusViewProps> = ({
                               }}
                               className="w-full h-2 bg-slate-200 dark:bg-slate-700 rounded-full appearance-none cursor-pointer accent-slate-900 dark:accent-white"
                           />
-                          <div className="flex justify-between mt-3">
-                              {[10, 25, 45, 60, 90].map(m => (
+                          <div className="flex justify-between mt-4">
+                              {TIMER_PRESETS.map(m => (
                                   <button 
                                     key={m} 
                                     onClick={() => { setInitialTime(m*60); setTimeLeft(m*60); }}
-                                    className={`w-8 h-8 rounded-full text-[10px] font-bold transition-all ${Math.floor(initialTime/60) === m ? 'bg-slate-900 text-white dark:bg-white dark:text-black scale-110' : 'bg-slate-100 text-slate-500 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-400'}`}
+                                    className={`px-4 py-1.5 rounded-full text-xs font-bold transition-all ${Math.floor(initialTime/60) === m ? 'bg-slate-900 text-white dark:bg-white dark:text-black scale-105 shadow-md' : 'bg-white/50 text-slate-600 hover:bg-white dark:bg-black/20 dark:text-slate-400'}`}
                                   >
-                                      {m}
+                                      {m} min
                                   </button>
                               ))}
                           </div>
@@ -439,59 +472,109 @@ const FocusView: React.FC<FocusViewProps> = ({
   const renderForest = () => {
       const validSessions = focusSessions.filter(s => s.status === 'completed' || s.status === 'failed').sort((a,b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
       
+      const dailyGoalProgress = Math.min(100, Math.round((todayMinutes / DAILY_GOAL_MINUTES) * 100));
+      
+      const startOfCurrentWeek = startOfWeek(new Date(), { weekStartsOn: 1 });
+      const endOfCurrentWeek = endOfWeek(new Date(), { weekStartsOn: 1 });
+      const days = eachDayOfInterval({ start: startOfCurrentWeek, end: endOfCurrentWeek });
+      
       return (
           <div className="flex-1 overflow-y-auto custom-scrollbar p-4 animate-in slide-in-from-right bg-slate-50 dark:bg-slate-950">
-              <div className="bg-gradient-to-br from-emerald-800 to-teal-900 rounded-[32px] p-8 text-white mb-8 relative overflow-hidden shadow-2xl shadow-emerald-900/20">
+              
+              {/* Dashboard Card */}
+              <div className="bg-[#1a4731] dark:bg-emerald-950 rounded-[32px] p-6 text-white mb-8 relative overflow-hidden shadow-xl shadow-emerald-900/20">
                   <div className="relative z-10 flex flex-col gap-6">
-                      <div>
-                          <div className="text-xs font-bold text-emerald-300 uppercase tracking-widest mb-2 flex items-center gap-2"><Clock size={14}/> Total Focus Time</div>
-                          <div className="text-5xl font-black tracking-tight">
-                              {Math.floor(totalCoinsEarned / 60)}<span className="text-2xl text-emerald-400/80 font-medium ml-1">h</span> {totalCoinsEarned % 60}<span className="text-2xl text-emerald-400/80 font-medium ml-1">m</span>
+                      <div className="flex justify-between items-start">
+                          <div>
+                              <div className="text-xs font-bold text-emerald-300 uppercase tracking-widest mb-1 flex items-center gap-2"><Target size={14}/> Daily Goal</div>
+                              <div className="text-3xl font-black tracking-tight mb-1">
+                                  {Math.floor(todayMinutes / 60)}h {todayMinutes % 60}m 
+                                  <span className="text-lg text-emerald-400/60 font-medium ml-2">/ 2h</span>
+                              </div>
+                              <p className="text-xs text-emerald-200/70 font-medium">Keep growing your forest!</p>
+                          </div>
+                          
+                          {/* Circular Progress */}
+                          <div className="relative w-16 h-16 flex items-center justify-center">
+                              <svg className="absolute inset-0 w-full h-full -rotate-90">
+                                  <circle cx="50%" cy="50%" r="40%" fill="none" stroke="rgba(255,255,255,0.1)" strokeWidth="6" />
+                                  <circle 
+                                      cx="50%" cy="50%" r="40%" fill="none" stroke="#34d399" strokeWidth="6" 
+                                      strokeDasharray={2 * Math.PI * 25} // approx
+                                      strokeDashoffset={2 * Math.PI * 25 * (1 - dailyGoalProgress/100)}
+                                      strokeLinecap="round"
+                                  />
+                              </svg>
+                              <span className="text-xs font-bold">{dailyGoalProgress}%</span>
                           </div>
                       </div>
-                      <div className="flex gap-4">
-                          <div className="bg-white/10 rounded-2xl px-5 py-3 flex-1 backdrop-blur-md border border-white/10">
-                              <div className="text-[10px] font-bold text-emerald-200 uppercase mb-1">Trees</div>
-                              <div className="text-2xl font-black">{validSessions.filter(s => s.status === 'completed').length}</div>
+
+                      {/* Weekly Streak */}
+                      <div className="bg-black/20 rounded-2xl p-4 backdrop-blur-sm border border-white/5">
+                          <div className="flex justify-between items-center mb-2">
+                              <span className="text-[10px] font-bold text-emerald-200 uppercase">Weekly Streak</span>
+                              <span className="text-[10px] bg-emerald-500/20 px-2 py-0.5 rounded-full text-emerald-300">
+                                  {validSessions.length} sessions
+                              </span>
                           </div>
-                          <div className="bg-white/10 rounded-2xl px-5 py-3 flex-1 backdrop-blur-md border border-white/10">
-                              <div className="text-[10px] font-bold text-red-200 uppercase mb-1">Withered</div>
-                              <div className="text-2xl font-black">{validSessions.filter(s => s.status === 'failed').length}</div>
+                          <div className="flex justify-between">
+                              {days.map(day => {
+                                  const dayStr = format(day, 'EEE').charAt(0);
+                                  const hasActivity = focusSessions.some(s => s.status === 'completed' && isSameDay(new Date(s.timestamp), day));
+                                  return (
+                                      <div key={day.toString()} className="flex flex-col items-center gap-1">
+                                          <div className={`w-2 h-2 rounded-full ${hasActivity ? 'bg-emerald-400' : 'bg-white/10'}`} />
+                                          <span className="text-[9px] text-white/40 font-bold">{dayStr}</span>
+                                      </div>
+                                  );
+                              })}
                           </div>
                       </div>
                   </div>
-                  <Trees size={200} className="absolute -right-10 -bottom-10 text-emerald-950/30 rotate-12" />
-                  <div className="absolute top-0 right-0 w-64 h-64 bg-emerald-400/20 blur-[100px] rounded-full"></div>
+                  
+                  {/* Decorative */}
+                  <div className="absolute -right-10 -bottom-10 w-40 h-40 bg-emerald-500/20 blur-[60px] rounded-full pointer-events-none" />
               </div>
 
               <h3 className="font-bold text-slate-900 dark:text-white mb-4 flex items-center gap-3 px-2 text-lg">
                   <div className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-500">
-                    <LayoutGrid size={18} />
+                    <Clock size={18} />
                   </div>
                   Recent Growth
               </h3>
 
               {validSessions.length === 0 ? (
-                  <div className="text-center py-20 bg-white dark:bg-slate-900 rounded-[32px] border-2 border-dashed border-slate-200 dark:border-slate-800 mx-2">
-                      <div className="w-20 h-20 bg-slate-50 dark:bg-slate-800 rounded-full flex items-center justify-center mx-auto mb-4 text-slate-300">
-                          <Sprout size={40} />
+                  <div className="text-center py-10 bg-white dark:bg-slate-900 rounded-[32px] border-2 border-dashed border-slate-200 dark:border-slate-800 mx-2">
+                      <div className="w-16 h-16 bg-emerald-50 dark:bg-emerald-900/20 rounded-full flex items-center justify-center mx-auto mb-4 text-emerald-500">
+                          <Sprout size={32} />
                       </div>
-                      <p className="font-bold text-slate-600 dark:text-slate-400">Your forest is empty</p>
-                      <p className="text-sm text-slate-400 mt-1">Start a focus session to plant your first tree.</p>
+                      <p className="font-bold text-slate-600 dark:text-slate-300 text-sm">Plant your first tree</p>
+                      <button onClick={() => setActiveTab('timer')} className="mt-4 text-xs font-bold bg-slate-900 dark:bg-white text-white dark:text-slate-900 px-4 py-2 rounded-full">Start 25m Session</button>
                   </div>
               ) : (
-                  <div className="grid grid-cols-4 sm:grid-cols-6 md:grid-cols-8 gap-3 pb-20">
+                  <div className="grid grid-cols-1 gap-3 pb-20">
                       {validSessions.map(session => {
                           const tree = TREES.find(t => t.id === session.treeId) || TREES[0];
                           const isDead = session.status === 'failed';
                           return (
-                              <div key={session.id} className="aspect-square bg-white dark:bg-slate-900 rounded-2xl flex flex-col items-center justify-center relative shadow-sm border border-slate-100 dark:border-slate-800 group hover:scale-105 transition-transform duration-300">
-                                  {isDead ? (
-                                      <Ghost size={32} className="text-slate-300" />
-                                  ) : (
-                                      <tree.icon size={36} style={{ color: tree.color }} className="drop-shadow-sm" />
-                                  )}
-                                  <span className="text-[9px] font-bold text-slate-400 mt-2 bg-slate-50 dark:bg-slate-800 px-1.5 py-0.5 rounded-md">{session.duration}m</span>
+                              <div key={session.id} className="bg-white dark:bg-slate-900 p-4 rounded-2xl flex items-center gap-4 shadow-sm border border-slate-100 dark:border-slate-800">
+                                  <div className={`w-12 h-12 rounded-xl flex items-center justify-center shrink-0 ${isDead ? 'bg-slate-100 dark:bg-slate-800' : 'bg-emerald-50 dark:bg-emerald-900/20'}`}>
+                                      {isDead ? (
+                                          <Ghost size={24} className="text-slate-400" />
+                                      ) : (
+                                          <tree.icon size={28} style={{ color: tree.color }} />
+                                      )}
+                                  </div>
+                                  <div className="flex-1 min-w-0">
+                                      <div className="font-bold text-slate-800 dark:text-white text-sm truncate">{session.taskTitle || (isDead ? "Withered Tree" : tree.name)}</div>
+                                      <div className="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-2 mt-0.5">
+                                          <span>{format(new Date(session.timestamp), 'h:mm a')}</span>
+                                          <span>•</span>
+                                          <span className={isDead ? 'text-red-500' : 'text-emerald-600 dark:text-emerald-400'}>
+                                              {isDead ? 'Failed' : `+${session.duration} mins`}
+                                          </span>
+                                      </div>
+                                  </div>
                               </div>
                           );
                       })}
@@ -503,15 +586,29 @@ const FocusView: React.FC<FocusViewProps> = ({
 
   const renderStore = () => (
       <div className="flex-1 overflow-y-auto custom-scrollbar p-4 animate-in slide-in-from-right bg-slate-50 dark:bg-slate-950">
-          <div className="flex justify-between items-center mb-8 px-2 sticky top-0 bg-slate-50/95 dark:bg-slate-950/95 backdrop-blur-md z-10 py-4">
-              <h2 className="text-2xl font-black text-slate-900 dark:text-white flex items-center gap-3">
-                  <Store size={28} className="text-orange-500"/> Tree Store
-              </h2>
-              <div className="bg-white dark:bg-slate-900 text-slate-800 dark:text-white pl-2 pr-4 py-2 rounded-full font-bold text-sm flex items-center gap-2 border border-slate-200 dark:border-slate-800 shadow-sm">
-                  <div className="w-6 h-6 rounded-full bg-yellow-400 flex items-center justify-center shadow-sm">
-                      <Leaf size={12} className="text-yellow-900" />
+          <div className="flex flex-col gap-6 mb-8 px-2 sticky top-0 bg-slate-50/95 dark:bg-slate-950/95 backdrop-blur-md z-10 py-4 border-b border-slate-200 dark:border-slate-800">
+              <div className="flex justify-between items-center">
+                  <h2 className="text-2xl font-black text-slate-900 dark:text-white flex items-center gap-3">
+                      <Store size={28} className="text-orange-500"/> Tree Store
+                  </h2>
+                  <div className="bg-white dark:bg-slate-900 text-slate-800 dark:text-white pl-2 pr-4 py-2 rounded-full font-bold text-sm flex items-center gap-2 border border-slate-200 dark:border-slate-800 shadow-sm">
+                      <div className="w-6 h-6 rounded-full bg-yellow-400 flex items-center justify-center shadow-sm">
+                          <Leaf size={12} className="text-yellow-900" />
+                      </div>
+                      {currentCoins}
                   </div>
-                  {currentCoins}
+              </div>
+              
+              {/* Collection Progress */}
+              <div>
+                  <div className="flex justify-between text-xs font-bold text-slate-500 mb-2 uppercase tracking-wide">
+                      <span>Collection</span>
+                      <span>{unlockedTrees.length} / {TREES.length}</span>
+                  </div>
+                  <div className="h-2 bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden">
+                      <div className="h-full bg-gradient-to-r from-orange-400 to-yellow-400 transition-all duration-1000" style={{ width: `${(unlockedTrees.length / TREES.length) * 100}%` }} />
+                  </div>
+                  <p className="text-[10px] text-slate-400 mt-2 text-center">Complete focus sessions to earn coins and unlock trees!</p>
               </div>
           </div>
 
@@ -521,7 +618,7 @@ const FocusView: React.FC<FocusViewProps> = ({
                   const canAfford = currentCoins >= tree.price;
 
                   return (
-                      <div key={tree.id} className={`p-6 rounded-[28px] border transition-all relative overflow-hidden group ${isUnlocked ? 'bg-white dark:bg-slate-900 border-white/50 dark:border-slate-800 shadow-sm' : 'bg-slate-100 dark:bg-slate-900/50 border-transparent opacity-80'}`}>
+                      <div key={tree.id} className={`p-6 rounded-[28px] border transition-all relative overflow-hidden group ${isUnlocked ? 'bg-white dark:bg-slate-900 border-white/50 dark:border-slate-800 shadow-sm' : 'bg-slate-100 dark:bg-slate-900/50 border-transparent opacity-90'}`}>
                           {/* Background Glow */}
                           <div className={`absolute -right-10 -top-10 w-32 h-32 rounded-full blur-[60px] opacity-0 group-hover:opacity-40 transition-opacity duration-500 ${tree.bg.replace('bg-', 'bg-').replace('50', '400')}`}></div>
 
@@ -535,6 +632,10 @@ const FocusView: React.FC<FocusViewProps> = ({
                                   <div className={`text-xs font-bold px-2 py-1 rounded-lg ${tree.price > 0 ? 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400' : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400'}`}>
                                       {tree.price > 0 ? `${tree.price}` : 'Free'}
                                   </div>
+                              </div>
+                              
+                              <div className="text-[10px] text-slate-500 dark:text-slate-400 font-medium">
+                                  {isUnlocked ? "Added to your forest" : tree.unlockDesc}
                               </div>
                               
                               {isUnlocked ? (
@@ -588,7 +689,7 @@ const FocusView: React.FC<FocusViewProps> = ({
                       onClick={() => setShowStats(true)} 
                       className="w-10 h-10 flex items-center justify-center rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-colors"
                   >
-                      <TrendingUp size={20} />
+                      <BarChart3 size={20} />
                   </button>
                   {activeTab === 'timer' && (
                       <button 
@@ -624,7 +725,7 @@ const FocusView: React.FC<FocusViewProps> = ({
                               className={`flex flex-col items-center gap-3 p-4 rounded-2xl border-2 transition-all duration-200 active:scale-95 ${backgroundSound === sound.id ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-900/20 text-emerald-600 dark:text-emerald-400 shadow-md' : 'border-transparent bg-slate-50 dark:bg-slate-800 text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700'}`}
                           >
                               {sound.icon}
-                              <span className="text-[10px] font-bold uppercase tracking-wide">{sound.name}</span>
+                              <span className="text-[10px] font-bold uppercase">{sound.name}</span>
                           </button>
                       ))}
                   </div>
@@ -632,12 +733,9 @@ const FocusView: React.FC<FocusViewProps> = ({
           </div>
       )}
 
-      {/* Focus Statistics View */}
+      {/* Stats View */}
       {showStats && (
-          <FocusStatsView 
-              sessions={focusSessions} 
-              onClose={() => setShowStats(false)} 
-          />
+          <FocusStatsView sessions={focusSessions} onClose={() => setShowStats(false)} />
       )}
     </div>
   );
