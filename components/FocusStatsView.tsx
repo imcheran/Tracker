@@ -153,18 +153,20 @@ const FocusStatsView: React.FC<FocusStatsViewProps> = ({ sessions, onClose }) =>
 
   return (
     <div className="fixed inset-0 z-[100] bg-[#000000] text-white flex flex-col animate-in slide-in-from-bottom duration-300 overflow-hidden">
-      {/* Header */}
-      <div className="h-16 flex items-center justify-between px-4 shrink-0 bg-[#000000] z-20">
-          <button onClick={onClose} className="p-2 -ml-2 text-slate-400 hover:text-white rounded-full">
-              <X size={24} />
-          </button>
-          <span className="font-bold text-lg">Focus Statistics</span>
-          <button className="p-2 -mr-2 text-slate-400 hover:text-white rounded-full">
-              <Share2 size={24} />
-          </button>
+      {/* Header with Safe Area Padding */}
+      <div className="pt-safe bg-[#000000] z-20 shrink-0">
+          <div className="h-16 flex items-center justify-between px-4">
+              <button onClick={onClose} className="p-2 -ml-2 text-slate-400 hover:text-white rounded-full">
+                  <X size={24} />
+              </button>
+              <span className="font-bold text-lg">Focus Statistics</span>
+              <button className="p-2 -mr-2 text-slate-400 hover:text-white rounded-full">
+                  <Share2 size={24} />
+              </button>
+          </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto custom-scrollbar p-4 space-y-4">
+      <div className="flex-1 overflow-y-auto custom-scrollbar p-4 space-y-4 pb-safe">
           
           {/* Smart Insight Banner */}
           <div className="bg-gradient-to-r from-blue-900/40 to-purple-900/40 border border-blue-500/20 rounded-2xl p-4 flex items-start gap-3">

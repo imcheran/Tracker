@@ -260,7 +260,7 @@ const FocusView: React.FC<FocusViewProps> = ({
   // --- Renderers ---
 
   const renderTimer = () => (
-      <div className={`flex-1 flex flex-col items-center relative w-full h-full p-6 animate-in fade-in transition-colors duration-700 ${selectedTree.bg}`}>
+      <div className={`flex-1 flex flex-col items-center relative w-full p-6 animate-in fade-in transition-colors duration-700 ${selectedTree.bg}`}>
           
           {/* Active Task Pill */}
           {activeTask && (
@@ -286,11 +286,11 @@ const FocusView: React.FC<FocusViewProps> = ({
           )}
 
           {/* Main Visual Area */}
-          <div className="flex-1 flex flex-col items-center justify-center w-full relative">
+          <div className="flex-1 flex flex-col items-center justify-center w-full relative min-h-0">
               
               {/* Daily Progress Goal (Subtle Context) */}
               {!isActive && (
-                  <div className="absolute top-10 flex flex-col items-center opacity-60">
+                  <div className="absolute top-4 lg:top-10 flex flex-col items-center opacity-60 z-10">
                       <div className="text-[10px] font-bold uppercase tracking-widest text-slate-500 dark:text-slate-400 mb-1 flex items-center gap-1">
                           Today's Goal <Target size={10} />
                       </div>
@@ -302,7 +302,7 @@ const FocusView: React.FC<FocusViewProps> = ({
               )}
 
               {/* Timer Circle */}
-              <div className="relative w-72 h-72 sm:w-80 sm:h-80 flex items-center justify-center">
+              <div className="relative w-[60vmin] h-[60vmin] max-w-[320px] max-h-[320px] min-w-[240px] min-h-[240px] flex items-center justify-center mt-8">
                   {/* Progress Ring */}
                   <svg className="absolute inset-0 w-full h-full -rotate-90 drop-shadow-xl">
                       <circle cx="50%" cy="50%" r="46%" fill="none" stroke="currentColor" strokeWidth="12" className="text-white/20 dark:text-black/10" />
@@ -333,7 +333,7 @@ const FocusView: React.FC<FocusViewProps> = ({
                       </div>
                       
                       {/* Timer Text */}
-                      <div className="mt-8 text-6xl font-black font-sans text-slate-800 dark:text-white tracking-tighter tabular-nums drop-shadow-sm mix-blend-overlay opacity-90">
+                      <div className="mt-8 text-5xl sm:text-6xl font-black font-sans text-slate-800 dark:text-white tracking-tighter tabular-nums drop-shadow-sm mix-blend-overlay opacity-90">
                           {formatTime(timeLeft)}
                       </div>
                       
@@ -360,7 +360,7 @@ const FocusView: React.FC<FocusViewProps> = ({
           </div>
 
           {/* Controls Area */}
-          <div className="w-full max-w-sm flex flex-col gap-6 pb-safe z-20">
+          <div className="w-full max-w-sm flex flex-col gap-6 pb-safe z-20 mt-4">
               {isActive ? (
                   <div className="flex items-center gap-4 justify-center">
                       <button 
