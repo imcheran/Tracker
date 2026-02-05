@@ -158,6 +158,10 @@ export interface Transaction {
   raw_sms: string;
   createdAt: Date;
   updatedAt?: Date; // Added for sync
+  
+  // Couples Finance Features
+  isShared?: boolean; 
+  paidBy?: string; // UID of the user who paid
 }
 
 export interface Debtor {
@@ -242,5 +246,10 @@ export interface AppSettings {
   focus?: {
       unlockedTrees?: string[];
       totalCoins?: number; // Cache calculated coins if needed, but we can compute from sessions + unlocks
+  };
+  couples?: {
+      partnerId?: string; // UID of the linked partner
+      partnerName?: string;
+      householdId?: string;
   }
 }

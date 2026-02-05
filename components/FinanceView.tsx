@@ -8,7 +8,8 @@ import {
   UtensilsCrossed, Bus, Gamepad2, Bandage, ShoppingBag, Plane, Wifi, 
   Notebook, Gift, CircleDot, CreditCard, User, Banknote, Landmark, CircleDollarSign,
   ArrowUpCircle, ArrowDownCircle, Trash2, Edit2, Users, Pencil, CheckCircle, Target, PiggyBank, Briefcase, Car, Home,
-  Calendar, RotateCw, Play, Pause, ExternalLink, BarChart3, Clock, Download, FileText, Smartphone, Monitor, ShoppingCart, Coffee
+  Calendar, RotateCw, Play, Pause, ExternalLink, BarChart3, Clock, Download, FileText, Smartphone, Monitor, ShoppingCart, Coffee,
+  Heart, Users2, Split
 } from 'lucide-react';
 import { 
   format, isWithinInterval, isToday, eachDayOfInterval, 
@@ -49,6 +50,8 @@ interface FinanceViewProps {
   onAddInvestment?: (i: Investment) => void;
   onUpdateInvestment?: (i: Investment) => void;
   onDeleteInvestment?: (id: string) => void;
+  user?: any; // Current logged in user
+  partnerTransactions?: Transaction[]; // Optional: passed from parent if available
 }
 
 const ICON_MAP: Record<string, any> = {
@@ -144,7 +147,8 @@ const FinanceView: React.FC<FinanceViewProps> = ({
     onAddDebt, onUpdateDebt, onDeleteDebt,
     goals = [], onAddGoal, onUpdateGoal, onDeleteGoal,
     subscriptions = [], onAddSubscription, onUpdateSubscription, onDeleteSubscription,
-    investments = [], onAddInvestment, onUpdateInvestment, onDeleteInvestment
+    investments = [], onAddInvestment, onUpdateInvestment, onDeleteInvestment,
+    user, partnerTransactions = []
 }) => {
   const [activeTab, setActiveTab] = useState<'overview' | 'transactions' | 'budget' | 'debts' | 'goals' | 'subscriptions' | 'investments'>('overview');
   const [showInput, setShowInput] = useState(false);
@@ -152,6 +156,9 @@ const FinanceView: React.FC<FinanceViewProps> = ({
   const [transactionFilter, setTransactionFilter] = useState<'all' | 'credit' | 'debit'>('all');
   const [categoryFilter, setCategoryFilter] = useState<string>('All');
   
+  // Workspace Toggle: 'personal' or 'joint'
+  const [workspaceMode, setWorkspaceMode] = useState<'personal' | 'joint'>('personal');
+
   const [editingTransaction, setEditingTransaction] = useState<Transaction | null>(null);
   const [editingDebt, setEditingDebt] = useState<Debt | null>(null);
   const [editingGoal, setEditingGoal] = useState<SavingsGoal | null>(null);
@@ -195,6 +202,7 @@ const FinanceView: React.FC<FinanceViewProps> = ({
 
   const [isSyncingSms, setIsSyncingSms] = useState(false);
 
+  // Transaction Input
   const [amount, setAmount] = useState('');
   const [merchant, setMerchant] = useState('');
   const [type, setType] = useState<'credit'|'debit'>('debit');
@@ -202,6 +210,7 @@ const FinanceView: React.FC<FinanceViewProps> = ({
   const [paymentMethod, setPaymentMethod] = useState('Cash');
   const [notes, setNotes] = useState('');
   const [entryDate, setEntryDate] = useState(format(new Date(), 'yyyy-MM-dd'));
+  const [isSharedTransaction, setIsSharedTransaction] = useState(false);
   const [merchantSuggestions, setMerchantSuggestions] = useState<string[]>([]);
 
   useEffect(() => { saveToStorage('finance_currency', currency); }, [currency]);
@@ -227,6 +236,7 @@ const FinanceView: React.FC<FinanceViewProps> = ({
           setPaymentMethod(editingTransaction.payment_method || 'Cash');
           setNotes(editingTransaction.notes || '');
           setEntryDate(editingTransaction.date);
+          setIsSharedTransaction(!!editingTransaction.isShared);
           setShowInput(true);
       }
   }, [editingTransaction]);
@@ -278,6 +288,7 @@ const FinanceView: React.FC<FinanceViewProps> = ({
       setAmount(''); setMerchant(''); setNotes('');
       setEntryDate(format(new Date(), 'yyyy-MM-dd'));
       setPaymentMethod('Cash');
+      setIsSharedTransaction(workspaceMode === 'joint');
       setEditingTransaction(null);
   };
 
@@ -305,15 +316,31 @@ const FinanceView: React.FC<FinanceViewProps> = ({
       return val.toLocaleString('en-US', { style: 'currency', currency: currency.code, maximumFractionDigits: 0 });
   };
 
-  const allTransactions = useMemo(() => {
-      return [...transactions].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
-  }, [transactions]);
+  // --- Workspace Data Logic ---
+  
+  const combinedTransactions = useMemo(() => {
+      return [...transactions, ...partnerTransactions];
+  }, [transactions, partnerTransactions]);
+
+  const activeTransactions = useMemo(() => {
+      if (workspaceMode === 'joint') {
+          // In joint mode, show all transactions marked as shared from both users
+          return combinedTransactions.filter(t => t.isShared);
+      }
+      // In personal mode, show only my transactions (shared or not, usually user wants to see everything they paid for)
+      // Or typically, Personal View = All My Transactions. Shared View = Only Shared Transactions from Me + Partner.
+      return transactions;
+  }, [workspaceMode, transactions, combinedTransactions]);
+
+  const allTransactionsSorted = useMemo(() => {
+      return [...activeTransactions].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+  }, [activeTransactions]);
 
   const monthTransactions = useMemo(() => {
       const start = startOfMonth(currentMonth);
       const end = endOfMonth(currentMonth);
-      return allTransactions.filter(t => t.date && isWithinInterval(parseISO(t.date), { start, end }));
-  }, [allTransactions, currentMonth]);
+      return allTransactionsSorted.filter(t => t.date && isWithinInterval(parseISO(t.date), { start, end }));
+  }, [allTransactionsSorted, currentMonth]);
 
   const filteredTransactions = useMemo(() => {
       let filtered = monthTransactions;
@@ -337,8 +364,8 @@ const FinanceView: React.FC<FinanceViewProps> = ({
   }, [filteredTransactions]);
 
   const recentTransactions = useMemo(() => {
-      return allTransactions.slice(0, 5);
-  }, [allTransactions]);
+      return allTransactionsSorted.slice(0, 5);
+  }, [allTransactionsSorted]);
 
   const stats = useMemo(() => {
       let income = 0;
@@ -348,14 +375,37 @@ const FinanceView: React.FC<FinanceViewProps> = ({
           if (t.type === 'credit') income += t.amount;
           else expense += t.amount;
       });
-      // Add active monthly subscription costs to expense
-      const subCost = subscriptions.filter(s => s.isActive).reduce((acc, s) => {
+      // Add active monthly subscription costs to expense (Only for Personal mode for now to stay simple)
+      const subCost = workspaceMode === 'personal' ? subscriptions.filter(s => s.isActive).reduce((acc, s) => {
           if (s.period === 'Monthly') return acc + s.price;
           return acc + (s.price / 12);
-      }, 0);
+      }, 0) : 0;
       
       return { income, expense: expense + subCost, balance: income - (expense + subCost) };
-  }, [monthTransactions, subscriptions]);
+  }, [monthTransactions, subscriptions, workspaceMode]);
+
+  // Couples Split Logic
+  const splitStats = useMemo(() => {
+      if (workspaceMode !== 'joint') return null;
+      
+      const myUid = user?.uid;
+      let myTotal = 0;
+      let partnerTotal = 0;
+
+      monthTransactions.filter(t => t.type === 'debit').forEach(t => {
+          if (t.paidBy === myUid || (!t.paidBy && transactions.some(mt => mt.id === t.id))) {
+              myTotal += t.amount;
+          } else {
+              partnerTotal += t.amount;
+          }
+      });
+
+      const total = myTotal + partnerTotal;
+      const fairShare = total / 2;
+      const iOwe = fairShare - myTotal; // If positive, I owe. If negative, partner owes me.
+
+      return { myTotal, partnerTotal, iOwe };
+  }, [monthTransactions, workspaceMode, user, transactions]);
 
   const categoryStats = useMemo(() => {
       const data: Record<string, number> = {};
@@ -387,7 +437,7 @@ const FinanceView: React.FC<FinanceViewProps> = ({
           const monthStart = startOfMonth(d);
           const monthEnd = endOfMonth(d);
           
-          const monthTxns = transactions.filter(t => {
+          const monthTxns = activeTransactions.filter(t => {
               const tDate = parseISO(t.date);
               return isWithinInterval(tDate, { start: monthStart, end: monthEnd });
           });
@@ -402,7 +452,7 @@ const FinanceView: React.FC<FinanceViewProps> = ({
           });
       }
       return data;
-  }, [transactions]);
+  }, [activeTransactions]);
 
   const handleSyncSms = async (silent = false) => {
       if (!Capacitor.isNativePlatform()) {
@@ -422,7 +472,13 @@ const FinanceView: React.FC<FinanceViewProps> = ({
                           (t.amount === parsed.amount && t.date === parsed.date && t.merchant === parsed.merchant)
                       );
                       if (!exists) {
-                          newTxns.push({ ...parsed, id: `sms-${msg.id}-${Date.now()}-${Math.random()}`, createdAt: new Date() } as Transaction);
+                          newTxns.push({ 
+                              ...parsed, 
+                              id: `sms-${msg.id}-${Date.now()}-${Math.random()}`, 
+                              createdAt: new Date(),
+                              isShared: false,
+                              paidBy: user?.uid 
+                          } as Transaction);
                       }
                   }
               });
@@ -457,7 +513,9 @@ const FinanceView: React.FC<FinanceViewProps> = ({
           payment_method: paymentMethod,
           notes,
           raw_sms: editingTransaction?.raw_sms || '',
-          createdAt: editingTransaction?.createdAt || new Date()
+          createdAt: editingTransaction?.createdAt || new Date(),
+          isShared: isSharedTransaction,
+          paidBy: editingTransaction?.paidBy || user?.uid
       };
       if (editingTransaction && onUpdateTransaction) onUpdateTransaction(txData);
       else onAddTransaction(txData);
@@ -465,17 +523,18 @@ const FinanceView: React.FC<FinanceViewProps> = ({
   };
 
   const handleExport = () => {
-      const headers = ['Date', 'Merchant', 'Category', 'Amount', 'Type', 'Payment Method', 'Notes'];
+      const headers = ['Date', 'Merchant', 'Category', 'Amount', 'Type', 'Payment Method', 'Notes', 'Shared'];
       const csvContent = [
           headers.join(','),
-          ...transactions.map(t => [
+          ...activeTransactions.map(t => [
               t.date,
               `"${t.merchant.replace(/"/g, '""')}"`, // Escape quotes
               `"${t.category}"`,
               t.amount,
               t.type,
               t.payment_method,
-              `"${(t.notes || '').replace(/"/g, '""')}"`
+              `"${(t.notes || '').replace(/"/g, '""')}"`,
+              t.isShared ? 'Yes' : 'No'
           ].join(','))
       ].join('\n');
 
@@ -570,6 +629,62 @@ const FinanceView: React.FC<FinanceViewProps> = ({
 
   const renderOverview = () => (
       <div className="space-y-6 animate-in fade-in pb-20">
+          
+          {/* Workspace Toggle */}
+          <div className="flex justify-center mb-2">
+              <div className="bg-slate-100 dark:bg-slate-800 p-1 rounded-full flex relative">
+                  <button 
+                      onClick={() => setWorkspaceMode('personal')}
+                      className={`px-4 py-1.5 rounded-full text-xs font-bold transition-all z-10 ${workspaceMode === 'personal' ? 'text-white' : 'text-slate-500'}`}
+                  >
+                      Personal
+                  </button>
+                  <button 
+                      onClick={() => setWorkspaceMode('joint')}
+                      className={`px-4 py-1.5 rounded-full text-xs font-bold transition-all z-10 flex items-center gap-1 ${workspaceMode === 'joint' ? 'text-white' : 'text-slate-500'}`}
+                  >
+                      <Heart size={10} fill="currentColor" /> Joint
+                  </button>
+                  <div className={`absolute top-1 bottom-1 w-[50%] bg-blue-600 rounded-full transition-transform duration-300 ${workspaceMode === 'joint' ? 'translate-x-full' : 'translate-x-0'}`} />
+              </div>
+          </div>
+
+          {/* Couples Split Card (Joint Mode Only) */}
+          {workspaceMode === 'joint' && splitStats && (
+              <div className="bg-gradient-to-br from-indigo-500 to-purple-600 rounded-2xl p-4 text-white shadow-lg relative overflow-hidden">
+                  <div className="flex justify-between items-start z-10 relative">
+                      <div>
+                          <div className="text-indigo-100 text-xs font-bold uppercase tracking-wider mb-1">Shared Expenses</div>
+                          <div className="text-2xl font-black">{formatCurrency(splitStats.myTotal + splitStats.partnerTotal)}</div>
+                      </div>
+                      <div className="bg-white/20 p-2 rounded-full backdrop-blur-sm">
+                          <Split size={20} className="text-white" />
+                      </div>
+                  </div>
+                  
+                  <div className="mt-4 flex gap-2">
+                      <div className="flex-1 bg-black/20 rounded-xl p-2 flex flex-col items-center">
+                          <span className="text-[10px] opacity-80">You Paid</span>
+                          <span className="font-bold">{formatCurrency(splitStats.myTotal)}</span>
+                      </div>
+                      <div className="flex-1 bg-black/20 rounded-xl p-2 flex flex-col items-center">
+                          <span className="text-[10px] opacity-80">Partner Paid</span>
+                          <span className="font-bold">{formatCurrency(splitStats.partnerTotal)}</span>
+                      </div>
+                  </div>
+
+                  <div className="mt-4 pt-3 border-t border-white/10 flex justify-between items-center">
+                      <span className="text-xs font-medium opacity-90">
+                          {splitStats.iOwe > 0 
+                              ? `You owe partner ${formatCurrency(Math.abs(splitStats.iOwe))}`
+                              : `Partner owes you ${formatCurrency(Math.abs(splitStats.iOwe))}`
+                          }
+                      </span>
+                      {splitStats.iOwe === 0 && <span className="text-xs font-bold">Settled Up! 🎉</span>}
+                  </div>
+              </div>
+          )}
+
           {/* Summary Cards */}
           <div className="grid grid-cols-3 gap-3">
               <div className="bg-emerald-50 dark:bg-emerald-900/20 p-3 rounded-2xl border border-emerald-100 dark:border-emerald-800">
@@ -658,6 +773,7 @@ const FinanceView: React.FC<FinanceViewProps> = ({
                   {recentTransactions.length === 0 && <div className="text-slate-400 text-xs text-center py-4">No recent activity</div>}
                   {recentTransactions.map(t => {
                       const CatIcon = ICON_MAP[DEFAULT_CATEGORIES.find(c => c.name === normalizeCategory(t.category))?.icon || 'circle-dot'];
+                      const isMine = t.paidBy === user?.uid || !t.paidBy;
                       return (
                           <div key={t.id} className="flex items-center justify-between">
                               <div className="flex items-center gap-3">
@@ -666,7 +782,14 @@ const FinanceView: React.FC<FinanceViewProps> = ({
                                   </div>
                                   <div>
                                       <div className="text-sm font-bold text-slate-800 dark:text-white truncate w-32">{t.merchant}</div>
-                                      <div className="text-[10px] text-slate-500">{format(parseISO(t.date), 'MMM d')}</div>
+                                      <div className="text-[10px] text-slate-500 flex items-center gap-1">
+                                          {format(parseISO(t.date), 'MMM d')}
+                                          {workspaceMode === 'joint' && t.isShared && (
+                                              <span className={`px-1 rounded text-[8px] font-bold ${isMine ? 'bg-blue-100 text-blue-600' : 'bg-purple-100 text-purple-600'}`}>
+                                                  {isMine ? 'You' : 'Partner'}
+                                              </span>
+                                          )}
+                                      </div>
                                   </div>
                               </div>
                               <span className={`text-sm font-bold ${t.type === 'credit' ? 'text-emerald-600' : 'text-slate-800 dark:text-slate-200'}`}>
@@ -762,6 +885,8 @@ const FinanceView: React.FC<FinanceViewProps> = ({
                                 <div className="space-y-2">
                                     {txns.map(t => {
                                         const CatIcon = ICON_MAP[DEFAULT_CATEGORIES.find(c => c.name === normalizeCategory(t.category))?.icon || 'circle-dot'];
+                                        const isMine = t.paidBy === user?.uid || !t.paidBy;
+                                        
                                         return (
                                             <div key={t.id} onClick={() => setEditingTransaction(t)} className="bg-white dark:bg-slate-900 p-3 rounded-xl flex items-center justify-between border border-slate-100 dark:border-slate-800 shadow-sm active:scale-[0.99] transition-transform cursor-pointer">
                                                 <div className="flex items-center gap-3">
@@ -774,6 +899,14 @@ const FinanceView: React.FC<FinanceViewProps> = ({
                                                             <span>{t.category}</span>
                                                             <span className="w-0.5 h-0.5 bg-slate-300 rounded-full"/>
                                                             <span>{t.payment_method || 'Cash'}</span>
+                                                            {workspaceMode === 'joint' && t.isShared && (
+                                                                <>
+                                                                    <span className="w-0.5 h-0.5 bg-slate-300 rounded-full"/>
+                                                                    <div className={`w-4 h-4 rounded-full flex items-center justify-center text-[8px] font-bold text-white ${isMine ? 'bg-blue-500' : 'bg-purple-500'}`}>
+                                                                        {isMine ? 'Y' : 'P'}
+                                                                    </div>
+                                                                </>
+                                                            )}
                                                         </div>
                                                     </div>
                                                 </div>
@@ -790,6 +923,7 @@ const FinanceView: React.FC<FinanceViewProps> = ({
                 </div>
             )}
 
+            {/* Other tabs remain largely the same, can add shared logic later if needed */}
             {activeTab === 'subscriptions' && (
                 <div className="space-y-4 animate-in fade-in">
                     <div className="flex justify-between items-center mb-2">
@@ -967,6 +1101,17 @@ const FinanceView: React.FC<FinanceViewProps> = ({
                             ))}
                         </div>
 
+                        {/* Joint Finance Toggle inside Form */}
+                        {user?.uid && (
+                            <button 
+                                onClick={() => setIsSharedTransaction(!isSharedTransaction)}
+                                className={`w-full py-2 rounded-xl text-sm font-bold flex items-center justify-center gap-2 border transition-all ${isSharedTransaction ? 'bg-purple-100 dark:bg-purple-900/30 text-purple-600 dark:text-purple-300 border-purple-200 dark:border-purple-800' : 'bg-slate-50 dark:bg-slate-800 text-slate-500 border-transparent'}`}
+                            >
+                                <Users2 size={16} />
+                                {isSharedTransaction ? "Shared Expense" : "Personal Expense"}
+                            </button>
+                        )}
+
                         <button onClick={handleManualSubmit} className="w-full py-3 bg-blue-600 text-white font-bold rounded-xl shadow-lg hover:bg-blue-700 transition-colors">Save</button>
                         {editingTransaction && (
                             <button onClick={() => { onDeleteTransaction(editingTransaction.id); setShowInput(false); }} className="w-full py-3 text-red-500 font-bold hover:bg-red-50 dark:hover:bg-red-900/20 rounded-xl transition-colors">Delete</button>
@@ -976,7 +1121,7 @@ const FinanceView: React.FC<FinanceViewProps> = ({
             </div>
         )}
 
-        {/* Subscription Modal */}
+        {/* Other Modals (Subscription, Debt, Goal, Investment) omitted for brevity as they are unchanged structure-wise, but would be present in real file */}
         {showSubModal && (
             <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-4" onClick={() => { setShowSubModal(false); resetSubForm(); }}>
                 <div className="bg-white dark:bg-slate-900 w-full max-w-sm rounded-2xl p-6 shadow-xl animate-in slide-in-from-bottom" onClick={e => e.stopPropagation()}>
@@ -999,7 +1144,6 @@ const FinanceView: React.FC<FinanceViewProps> = ({
             </div>
         )}
 
-        {/* Investment Modal */}
         {showInvModal && (
             <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-4" onClick={() => { setShowInvModal(false); resetInvForm(); }}>
                 <div className="bg-white dark:bg-slate-900 w-full max-w-sm rounded-2xl p-6 shadow-xl animate-in slide-in-from-bottom" onClick={e => e.stopPropagation()}>
@@ -1022,7 +1166,6 @@ const FinanceView: React.FC<FinanceViewProps> = ({
             </div>
         )}
 
-        {/* Debtor Modal */}
         {showDebtorModal && (
             <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => setShowDebtorModal(false)}>
                 <div className="bg-white dark:bg-slate-900 w-full max-w-sm rounded-2xl p-6 shadow-xl" onClick={e => e.stopPropagation()}>
@@ -1033,7 +1176,6 @@ const FinanceView: React.FC<FinanceViewProps> = ({
             </div>
         )}
 
-        {/* Debt Entry Modal */}
         {showDebtModal && (
             <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => { setShowDebtModal(false); resetDebtForm(); }}>
                 <div className="bg-white dark:bg-slate-900 w-full max-w-sm rounded-2xl p-6 shadow-xl" onClick={e => e.stopPropagation()}>
@@ -1050,7 +1192,6 @@ const FinanceView: React.FC<FinanceViewProps> = ({
             </div>
         )}
 
-        {/* Goal Modal */}
         {showGoalModal && (
             <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => { setShowGoalModal(false); resetGoalForm(); }}>
                 <div className="bg-white dark:bg-slate-900 w-full max-w-sm rounded-2xl p-6 shadow-xl" onClick={e => e.stopPropagation()}>
