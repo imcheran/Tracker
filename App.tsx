@@ -1,15 +1,12 @@
 
 import React, { useState, useEffect, useRef, Suspense, lazy, useCallback } from 'react';
 import Sidebar from './components/Sidebar';
-import TaskView from './components/TaskView';
 // Lazy load heavy components to improve startup speed
 const TaskDetailView = lazy(() => import('./components/TaskDetailView'));
 const HabitView = lazy(() => import('./components/HabitView'));
 const HabitStatsView = lazy(() => import('./components/HabitStatsView'));
 const FocusView = lazy(() => import('./components/FocusView'));
-const MatrixView = lazy(() => import('./components/MatrixView'));
 const CalendarView = lazy(() => import('./components/CalendarView'));
-const KanbanView = lazy(() => import('./components/KanbanView'));
 const TagsView = lazy(() => import('./components/TagsView'));
 const FinanceView = lazy(() => import('./components/FinanceView'));
 const SettingsView = lazy(() => import('./components/SettingsView'));
@@ -95,8 +92,6 @@ const App: React.FC = () => {
       const saved = loadFromStorage<AppSettings>(STORAGE_KEYS.SETTINGS, {});
       const defaultFeatures = {
           tasks: true, 
-          matrix: true,
-          kanban: true,
           calendar: true,
           habits: true,
           focus: true,
@@ -128,10 +123,16 @@ const App: React.FC = () => {
   const [habits, setHabits] = useState<Habit[]>(() => loadFromStorage(STORAGE_KEYS.HABITS, []));
   const [focusCategories, setFocusCategories] = useState<FocusCategory[]>(() => loadFromStorage(STORAGE_KEYS.FOCUS, []));
   const [focusSessions, setFocusSessions] = useState<FocusSession[]>(() => loadFromStorage(STORAGE_KEYS.FOCUS_SESSIONS, []));
+  
+  // Finance State
   const [transactions, setTransactions] = useState<Transaction[]>(() => loadFromStorage(STORAGE_KEYS.TRANSACTIONS, []));
   const [debtors, setDebtors] = useState<Debtor[]>(() => loadFromStorage(STORAGE_KEYS.DEBTORS, []));
   const [debts, setDebts] = useState<Debt[]>(() => loadFromStorage(STORAGE_KEYS.DEBTS, []));
   const [goals, setGoals] = useState<SavingsGoal[]>(() => loadFromStorage(STORAGE_KEYS.GOALS, []));
+  
+  // New Finance Features
+  const [partnerTransactions, setPartnerTransactions] = useState<Transaction[]>([]);
+  const [partnerGoals, setPartnerGoals] = useState<SavingsGoal[]>([]);
   const [subscriptions, setSubscriptions] = useState<Subscription[]>(() => loadFromStorage(STORAGE_KEYS.SUBSCRIPTIONS, []));
   const [investments, setInvestments] = useState<Investment[]>(() => loadFromStorage(STORAGE_KEYS.INVESTMENTS, []));
 
@@ -254,8 +255,6 @@ const App: React.FC = () => {
       if (data.settings) {
           const defaultFeatures = { 
               tasks: true,
-              matrix: true,
-              kanban: true,
               calendar: true, 
               habits: true, 
               focus: true, 
@@ -306,7 +305,8 @@ const App: React.FC = () => {
 
       const currentData = {
           tasks, lists, habits, focusCategories, focusSessions, 
-          transactions, debtors, debts, goals, subscriptions, investments, settings
+          transactions, debtors, debts, goals, settings,
+          subscriptions, investments
       };
 
       latestDataRef.current = currentData;
@@ -322,9 +322,9 @@ const App: React.FC = () => {
           saveToStorage(STORAGE_KEYS.DEBTORS, debtors);
           saveToStorage(STORAGE_KEYS.DEBTS, debts);
           saveToStorage(STORAGE_KEYS.GOALS, goals);
+          saveToStorage(STORAGE_KEYS.SETTINGS, settings);
           saveToStorage(STORAGE_KEYS.SUBSCRIPTIONS, subscriptions);
           saveToStorage(STORAGE_KEYS.INVESTMENTS, investments);
-          saveToStorage(STORAGE_KEYS.SETTINGS, settings);
           updateWidgetData(habits);
       }, 0);
 
@@ -336,7 +336,7 @@ const App: React.FC = () => {
               setSyncStatus('saved');
           }, 2000); // Debounce saves
       }
-  }, [tasks, lists, habits, focusCategories, focusSessions, transactions, debtors, debts, goals, subscriptions, investments, settings, user, isAuthReady]);
+  }, [tasks, lists, habits, focusCategories, focusSessions, transactions, debtors, debts, goals, settings, user, isAuthReady, subscriptions, investments]);
 
   // --- Handlers ---
 
@@ -419,7 +419,6 @@ const App: React.FC = () => {
                         settings={settings}
                         habits={habits}
                         onUpdateHabit={(h) => setHabits(prev => prev.map(old => old.id === h.id ? h : old))}
-                        user={user}
                     />
                 )}
                 {currentView === ViewType.Calendar && (
@@ -439,26 +438,6 @@ const App: React.FC = () => {
                         user={user}
                     />
                 )}
-                {currentView === ViewType.Matrix && (
-                    <MatrixView 
-                        tasks={tasks}
-                        lists={lists}
-                        onAddTask={handleAddTask}
-                        onUpdateTask={handleUpdateTask}
-                        onSelectTask={(id) => setSelectedTaskId(id)}
-                        onMenuClick={() => setIsSidebarOpen(true)}
-                    />
-                )}
-                {currentView === ViewType.Kanban && (
-                    <KanbanView 
-                        tasks={tasks}
-                        lists={lists}
-                        onAddTask={handleAddTask}
-                        onToggleTask={handleToggleTask}
-                        onSelectTask={(id) => setSelectedTaskId(id)}
-                        onMenuClick={() => setIsSidebarOpen(true)}
-                    />
-                )}
                 {currentView === ViewType.Habits && (
                     <HabitView 
                         habits={habits}
@@ -476,7 +455,6 @@ const App: React.FC = () => {
                         onDeleteHabit={(id) => setHabits(prev => prev.map(h => h.id === id ? { ...h, isArchived: true } : h))}
                         onMenuClick={() => setIsSidebarOpen(true)}
                         onOpenStats={() => setCurrentView(ViewType.HabitStats)}
-                        user={user}
                     />
                 )}
                 {currentView === ViewType.HabitStats && (
@@ -512,6 +490,7 @@ const App: React.FC = () => {
                 {currentView === ViewType.Finance && (
                     <FinanceView 
                         transactions={transactions}
+                        partnerTransactions={partnerTransactions}
                         onAddTransaction={(t) => setTransactions([...transactions, t])}
                         onUpdateTransaction={(t) => setTransactions(prev => prev.map(old => old.id === t.id ? t : old))}
                         onDeleteTransaction={(id) => setTransactions(prev => prev.filter(t => t.id !== id))}
@@ -524,6 +503,7 @@ const App: React.FC = () => {
                         onUpdateDebt={(d) => setDebts(prev => prev.map(old => old.id === d.id ? d : old))}
                         onDeleteDebt={(id) => setDebts(prev => prev.filter(d => d.id !== id))}
                         goals={goals}
+                        partnerGoals={partnerGoals}
                         onAddGoal={(g) => setGoals([...goals, g])}
                         onUpdateGoal={(g) => setGoals(prev => prev.map(old => old.id === g.id ? g : old))}
                         onDeleteGoal={(id) => setGoals(prev => prev.filter(g => g.id !== id))}
@@ -535,6 +515,7 @@ const App: React.FC = () => {
                         onAddInvestment={(i) => setInvestments([...investments, i])}
                         onUpdateInvestment={(i) => setInvestments(prev => prev.map(old => old.id === i.id ? i : old))}
                         onDeleteInvestment={(id) => setInvestments(prev => prev.filter(i => i.id !== id))}
+                        user={user}
                     />
                 )}
             </Suspense>

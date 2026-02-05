@@ -201,6 +201,13 @@ const NoteItem: React.FC<NoteItemProps> = ({ note, onClick, onLongPress, isSelec
     // Only render background if a color or theme is set
     const hasCustomBg = (note.color && note.color !== '#ffffff' && note.color !== '#0f172a') || (note.backgroundImage && note.backgroundImage !== 'none');
 
+    // Helper to strip HTML for preview
+    const stripHtml = (html: string) => {
+        const tmp = document.createElement("DIV");
+        tmp.innerHTML = html;
+        return tmp.textContent || tmp.innerText || "";
+    };
+
     const handleTouchStart = () => {
         timerRef.current = setTimeout(onLongPress, 500); // 500ms for long press
     };
@@ -249,41 +256,47 @@ const NoteItem: React.FC<NoteItemProps> = ({ note, onClick, onLongPress, isSelec
             
             <div className={`p-4 flex flex-col gap-2 relative z-10 ${imageAttachment ? 'pt-3' : ''}`}>
                 {note.title && (
-                    <h3 className={`font-bold text-base leading-snug ${note.isCompleted ? 'line-through text-slate-500' : 'text-slate-900 dark:text-slate-100'} ${!hasCustomBg ? 'dark:text-white' : ''}`}>
+                    <h3 className={`font-bold text-base leading-snug ${note.isCompleted ? 'line-through text-slate-500' : 'text-slate-900 dark:text-slate-100'} ${!hasCustomBg ? 'dark:text-white' : 'text-slate-900'}`}>
                         {note.title}
                     </h3>
                 )}
                 
-                {note.description && (
-                    <div 
-                        className={`text-sm line-clamp-[10] whitespace-pre-wrap ${hasCustomBg ? 'text-slate-800/90 dark:text-slate-900/90' : 'text-slate-600 dark:text-slate-300'}`}
-                        dangerouslySetInnerHTML={{ __html: note.description }}
-                    />
-                )}
-
-                {note.subtasks && note.subtasks.length > 0 && (
+                {/* Note Body: Either Plain Text or Checklist Preview */}
+                {note.subtasks && note.subtasks.length > 0 ? (
                     <div className="space-y-1 mt-1">
                         {note.subtasks.slice(0, 4).map(st => (
                             <div key={st.id} className="flex items-center gap-2">
-                                {st.isCompleted ? <CheckSquare size={14} className="text-slate-500" /> : <div className="w-3.5 h-3.5 border-2 border-slate-400 rounded-sm" />}
-                                <span className={`text-xs ${st.isCompleted ? 'line-through text-slate-500' : 'text-slate-700'} ${!hasCustomBg ? 'dark:text-slate-300' : ''} truncate`}>{st.title}</span>
+                                {st.isCompleted ? (
+                                    <CheckSquare size={14} className={`shrink-0 ${hasCustomBg ? 'text-slate-600' : 'text-slate-400'}`} />
+                                ) : (
+                                    <div className={`w-3.5 h-3.5 border-2 rounded-sm shrink-0 ${hasCustomBg ? 'border-slate-600' : 'border-slate-400'}`} />
+                                )}
+                                <span className={`text-sm ${st.isCompleted ? 'line-through opacity-60' : ''} ${hasCustomBg ? 'text-slate-900' : 'text-slate-700 dark:text-slate-300'} truncate`}>
+                                    {st.title}
+                                </span>
                             </div>
                         ))}
-                        {note.subtasks.length > 4 && <div className="text-xs text-slate-500 font-medium pl-6">+{note.subtasks.length - 4} more items</div>}
+                        {note.subtasks.length > 4 && <div className={`text-xs font-medium pl-6 ${hasCustomBg ? 'text-slate-600' : 'text-slate-500'}`}>+{note.subtasks.length - 4} more items</div>}
                     </div>
+                ) : (
+                    note.description && (
+                        <div className={`text-sm line-clamp-[10] whitespace-pre-wrap ${hasCustomBg ? 'text-slate-900' : 'text-slate-600 dark:text-slate-300'}`}>
+                            {stripHtml(note.description)}
+                        </div>
+                    )
                 )}
 
                 {/* Footer: Tags & Date */}
                 {(note.tags.length > 0 || note.isPinned) && (
                     <div className="flex flex-wrap gap-1.5 mt-2">
                         {note.tags.map(tag => (
-                            <span key={tag} className="px-2 py-0.5 bg-black/5 dark:bg-white/10 rounded-md text-[10px] font-bold text-slate-600 dark:text-slate-300">
+                            <span key={tag} className="px-2 py-0.5 bg-black/5 dark:bg-white/10 rounded-md text-[10px] font-bold text-slate-700 dark:text-slate-300">
                                 {tag}
                             </span>
                         ))}
                         {note.isPinned && (
                             <div className="absolute top-3 right-3 p-1.5 bg-black/5 dark:bg-white/10 rounded-full backdrop-blur-sm">
-                                <Pin size={10} fill="currentColor" className="text-slate-700 dark:text-slate-200" />
+                                <Pin size={12} fill="currentColor" className="text-slate-700 dark:text-slate-200" />
                             </div>
                         )}
                     </div>

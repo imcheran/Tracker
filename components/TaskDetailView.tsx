@@ -62,6 +62,10 @@ const TaskDetailView: React.FC<TaskDetailViewProps> = ({
   const quickSubtaskInputRef = useRef<HTMLInputElement>(null);
   
   const isDarkMode = document.documentElement.classList.contains('dark');
+  
+  // If task has subtasks, treat it as a Checklist Note
+  const isChecklistMode = (task.subtasks && task.subtasks.length > 0) || task.isNote;
+  
   const childTasks = tasks.filter(t => t.parentId === task.id && !t.isDeleted);
 
   // --- Effects ---
@@ -96,24 +100,44 @@ const TaskDetailView: React.FC<TaskDetailViewProps> = ({
   };
 
   const handleQuickAddSubtask = () => {
-      if (!quickSubtaskTitle.trim() || !onAddTask) return;
+      if (!quickSubtaskTitle.trim()) return;
       
-      const newChildTask: Task = {
-          id: Date.now().toString(),
-          parentId: task.id,
-          title: quickSubtaskTitle,
-          isCompleted: false,
-          priority: Priority.None,
-          listId: task.listId,
-          tags: [],
-          subtasks: [],
-          attachments: [],
-          createdAt: new Date(),
-          updatedAt: new Date()
-      };
-      
-      onAddTask(newChildTask);
+      if (task.isNote) {
+          // For notes, we add to internal subtasks array instead of creating separate task entity
+          const newSubtask = {
+              id: Date.now().toString(),
+              title: quickSubtaskTitle,
+              isCompleted: false
+          };
+          onUpdateTask({
+              ...task,
+              subtasks: [...(task.subtasks || []), newSubtask]
+          });
+      } else if (onAddTask) {
+          // Standard Task subtask logic
+          const newChildTask: Task = {
+              id: Date.now().toString(),
+              parentId: task.id,
+              title: quickSubtaskTitle,
+              isCompleted: false,
+              priority: Priority.None,
+              listId: task.listId,
+              tags: [],
+              subtasks: [],
+              attachments: [],
+              createdAt: new Date(),
+              updatedAt: new Date()
+          };
+          onAddTask(newChildTask);
+      }
       setQuickSubtaskTitle('');
+  };
+
+  const toggleSubtask = (subtaskId: string) => {
+      const updatedSubtasks = (task.subtasks || []).map(st => 
+          st.id === subtaskId ? { ...st, isCompleted: !st.isCompleted } : st
+      );
+      handleSave({ subtasks: updatedSubtasks });
   };
 
   const handleSaveDrawing = (dataUrl: string) => {
@@ -152,7 +176,8 @@ const TaskDetailView: React.FC<TaskDetailViewProps> = ({
   
   // Dynamic contrast classes based on background
   const isDefaultBg = noteTheme === 'none' && (noteColor === '#ffffff' || noteColor === '#0f172a');
-  const textColorClass = isDefaultBg ? 'text-slate-900 dark:text-slate-100' : 'text-slate-800 dark:text-slate-900 mix-blend-hard-light'; 
+  const textColorClass = isDefaultBg ? 'text-slate-900 dark:text-slate-100' : 'text-slate-900 dark:text-slate-900'; 
+  const placeholderColorClass = isDefaultBg ? 'placeholder:text-slate-400' : 'placeholder:text-slate-600/70';
   const iconColorClass = isDefaultBg ? 'text-slate-500 dark:text-slate-400' : 'text-slate-700/80 dark:text-slate-800/80';
 
   const getPriorityColor = (p: Priority) => {
@@ -182,7 +207,7 @@ const TaskDetailView: React.FC<TaskDetailViewProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-[100] flex flex-col bg-white dark:bg-slate-950 animate-in slide-in-from-right sm:slide-in-from-bottom sm:duration-300 duration-200" style={{ backgroundColor: noteColor }}>
+    <div className="fixed inset-0 z-[100] flex flex-col bg-white dark:bg-slate-950 animate-in slide-in-from-right sm:slide-in-from-bottom sm:duration-300 duration-200 transition-colors" style={{ backgroundColor: noteColor }}>
       <NoteBackground themeId={noteTheme} isDark={isDarkMode} />
       
       {/* Full Screen Image Preview */}
@@ -224,79 +249,10 @@ const TaskDetailView: React.FC<TaskDetailViewProps> = ({
       <div className="flex-1 overflow-y-auto custom-scrollbar relative z-10 px-6 pb-32">
           
           <div className="space-y-6 pt-2">
-              {/* Title & Checkbox */}
-              <div className="flex items-start gap-4">
-                  <button 
-                      onClick={() => handleSave({ isCompleted: !task.isCompleted })}
-                      className={`mt-1.5 flex-shrink-0 transition-colors ${task.isCompleted ? 'text-blue-500' : 'text-slate-300 dark:text-slate-600 hover:text-blue-400'}`}
-                  >
-                      {task.isCompleted ? <CheckCircle2 size={28} className="fill-current" /> : <Circle size={28} strokeWidth={2} />}
-                  </button>
-                  <input 
-                    value={title} 
-                    onChange={(e) => setTitle(e.target.value)} 
-                    onBlur={() => handleSave()} 
-                    placeholder="Title" 
-                    className={`flex-1 bg-transparent border-none outline-none text-2xl font-bold placeholder:text-slate-400/60 leading-tight ${textColorClass} ${task.isCompleted ? 'line-through opacity-50' : ''}`} 
-                  />
-              </div>
-
-              {/* Meta Chips Row */}
-              <div className="flex flex-wrap gap-2 pl-11">
-                  {/* Date Chip */}
-                  <div className="relative group">
-                      <button className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all border ${task.dueDate ? 'bg-blue-50 text-blue-600 border-blue-200 dark:bg-blue-900/20 dark:text-blue-400 dark:border-blue-800' : 'bg-transparent border-slate-200 dark:border-slate-700 text-slate-500 hover:bg-black/5 dark:hover:bg-white/5'}`}>
-                          <Calendar size={14} />
-                          {formatDueDate(task.dueDate)}
-                      </button>
-                      <input 
-                          type="date" 
-                          className="absolute inset-0 opacity-0 cursor-pointer"
-                          onChange={(e) => handleSave({ dueDate: e.target.value ? new Date(e.target.value) : undefined })}
-                      />
-                  </div>
-
-                  {/* Priority Chip */}
-                  <button 
-                      onClick={cyclePriority}
-                      className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all border border-slate-200 dark:border-slate-700 hover:bg-black/5 dark:hover:bg-white/5 ${getPriorityColor(task.priority)} bg-transparent`}
-                  >
-                      <Flag size={14} fill="currentColor" />
-                      {getPriorityLabel(task.priority)}
-                  </button>
-
-                  {/* List Chip */}
-                  <button 
-                      onClick={cycleList}
-                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all border border-slate-200 dark:border-slate-700 hover:bg-black/5 dark:hover:bg-white/5 text-slate-500 dark:text-slate-400 bg-transparent"
-                  >
-                      <Folder size={14} />
-                      {lists.find(l => l.id === task.listId)?.name || 'Inbox'}
-                  </button>
-
-                  {/* Tags Chip */}
-                  {task.tags?.map(tag => (
-                      <span key={tag} className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-transparent">
-                          <Hash size={12} /> {tag}
-                      </span>
-                  ))}
-              </div>
               
-              {/* Description Editor */}
-              <div className="pl-11">
-                  <div 
-                    ref={editorRef} 
-                    contentEditable 
-                    onBlur={handleEditorBlur} 
-                    dangerouslySetInnerHTML={{ __html: description }} 
-                    className={`w-full text-base leading-relaxed bg-transparent border-none outline-none min-h-[60px] empty:before:content-[attr(data-placeholder)] empty:before:text-slate-400/60 ${textColorClass}`}
-                    data-placeholder="Add details, notes, or links..."
-                  />
-              </div>
-
-              {/* Attachments Grid */}
+              {/* Attachments Grid (Top) */}
               {task.attachments?.length > 0 && (
-                  <div className={`grid gap-3 pl-11 ${task.attachments.length === 1 ? 'grid-cols-1' : 'grid-cols-2'}`}>
+                  <div className={`grid gap-3 mb-4 ${task.attachments.length === 1 ? 'grid-cols-1' : 'grid-cols-2'}`}>
                       {task.attachments.map(att => (
                           <div key={att.id} onClick={() => setFullScreenImage(att.url)} className="relative aspect-video rounded-xl overflow-hidden group cursor-zoom-in shadow-sm border border-black/5">
                               <img src={att.url} alt={att.title} className="w-full h-full object-cover transition-transform group-hover:scale-105" />
@@ -307,50 +263,116 @@ const TaskDetailView: React.FC<TaskDetailViewProps> = ({
                   </div>
               )}
 
-              {/* Child Tasks Section */}
-              <div className="pt-2 pl-2">
-                  {childTasks.length > 0 && (
-                      <div className="mb-3 pl-9">
-                          <div className="w-px h-full bg-slate-200 dark:bg-slate-800 absolute left-[2.25rem]" />
-                      </div>
-                  )}
-                  
+              {/* Title Input */}
+              <input 
+                value={title} 
+                onChange={(e) => setTitle(e.target.value)} 
+                onBlur={() => handleSave()} 
+                placeholder="Title" 
+                className={`w-full bg-transparent border-none outline-none text-2xl font-bold leading-tight ${textColorClass} ${placeholderColorClass}`} 
+              />
+
+              {/* Description / Body Text */}
+              {!task.isNote || (task.subtasks && task.subtasks.length === 0) ? (
+                  <div 
+                    ref={editorRef} 
+                    contentEditable 
+                    onBlur={handleEditorBlur} 
+                    dangerouslySetInnerHTML={{ __html: description }} 
+                    className={`w-full text-lg leading-relaxed bg-transparent border-none outline-none min-h-[100px] empty:before:content-[attr(data-placeholder)] empty:before:opacity-50 ${textColorClass}`}
+                    data-placeholder="Note"
+                  />
+              ) : null}
+
+              {/* Checklist Items (If in Note Checklist Mode) */}
+              {(task.isNote && task.subtasks && task.subtasks.length > 0) && (
                   <div className="space-y-1">
-                      {childTasks.map(child => (
-                          <div 
-                            key={child.id} 
-                            onClick={() => onSelectTask && onSelectTask(child.id)}
-                            className="flex items-center gap-3 p-2 rounded-xl cursor-pointer group transition-all hover:bg-black/5 dark:hover:bg-white/5 relative"
-                          >
-                              <CornerDownRight size={16} className="text-slate-300 dark:text-slate-600 ml-2" />
+                      {task.subtasks.map(st => (
+                          <div key={st.id} className="flex items-start gap-3 py-1 group">
                               <button 
-                                  onClick={(e) => { e.stopPropagation(); onUpdateTask({...child, isCompleted: !child.isCompleted}); }}
-                                  className={`flex-shrink-0 transition-colors ${child.isCompleted ? 'text-blue-500' : 'text-slate-400 hover:text-slate-500'}`}
+                                  onClick={() => toggleSubtask(st.id)}
+                                  className={`mt-1 flex-shrink-0 transition-colors ${st.isCompleted ? 'text-slate-400' : 'text-slate-400 hover:text-slate-600'}`}
                               >
-                                  {child.isCompleted ? <CheckCircle2 size={18} className="fill-current" /> : <Circle size={18} />}
+                                  {st.isCompleted ? <CheckSquare size={20} /> : <div className="w-5 h-5 border-2 border-slate-400 rounded-sm" />}
                               </button>
-                              
-                              <div className="flex-1 min-w-0">
-                                  <div className={`text-sm font-medium truncate transition-all ${child.isCompleted ? 'line-through text-slate-400' : textColorClass}`}>
-                                      {child.title}
-                                  </div>
+                              <div className={`flex-1 text-base ${st.isCompleted ? 'line-through text-slate-400' : textColorClass}`}>
+                                  {st.title}
                               </div>
+                              <button 
+                                onClick={() => {
+                                    const newSubtasks = task.subtasks.filter(s => s.id !== st.id);
+                                    handleSave({ subtasks: newSubtasks });
+                                }}
+                                className="p-1 text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity"
+                              >
+                                  <X size={16} />
+                              </button>
                           </div>
                       ))}
                   </div>
+              )}
 
-                  {/* Quick Add Subtask Input */}
-                  <div className="flex items-center gap-3 py-2 mt-2 group pl-8">
-                      <Plus size={18} className="text-slate-400 group-focus-within:text-blue-500 transition-colors" />
+              {/* Child Tasks (If standard task mode) */}
+              {!task.isNote && childTasks.length > 0 && (
+                  <div className="pt-2">
+                      <div className="mb-2 text-xs font-bold text-slate-400 uppercase tracking-widest">Subtasks</div>
+                      <div className="space-y-1">
+                          {childTasks.map(child => (
+                              <div 
+                                key={child.id} 
+                                onClick={() => onSelectTask && onSelectTask(child.id)}
+                                className="flex items-center gap-3 p-2 rounded-xl cursor-pointer group transition-all hover:bg-black/5 dark:hover:bg-white/5 relative"
+                              >
+                                  <CornerDownRight size={16} className="text-slate-300 dark:text-slate-600 ml-2" />
+                                  <button 
+                                      onClick={(e) => { e.stopPropagation(); onUpdateTask({...child, isCompleted: !child.isCompleted}); }}
+                                      className={`flex-shrink-0 transition-colors ${child.isCompleted ? 'text-blue-500' : 'text-slate-400 hover:text-slate-500'}`}
+                                  >
+                                      {child.isCompleted ? <CheckCircle2 size={18} className="fill-current" /> : <Circle size={18} />}
+                                  </button>
+                                  
+                                  <div className="flex-1 min-w-0">
+                                      <div className={`text-sm font-medium truncate transition-all ${child.isCompleted ? 'line-through text-slate-400' : textColorClass}`}>
+                                          {child.title}
+                                      </div>
+                                  </div>
+                              </div>
+                          ))}
+                      </div>
+                  </div>
+              )}
+
+              {/* List Item Input */}
+              {(task.isNote || childTasks.length > 0) && (
+                  <div className="flex items-center gap-3 py-2 mt-2 group border-t border-black/5 dark:border-white/5 pt-4">
+                      <Plus size={20} className="text-slate-400 group-focus-within:text-blue-500 transition-colors" />
                       <input 
                           ref={quickSubtaskInputRef}
                           value={quickSubtaskTitle}
                           onChange={(e) => setQuickSubtaskTitle(e.target.value)}
                           onKeyDown={(e) => { if(e.key === 'Enter') handleQuickAddSubtask(); }}
-                          placeholder="Add subtask" 
-                          className={`flex-1 bg-transparent text-sm outline-none placeholder:text-slate-400 font-medium ${textColorClass}`} 
+                          placeholder="List item" 
+                          className={`flex-1 bg-transparent text-base outline-none font-medium ${textColorClass} ${placeholderColorClass}`} 
                       />
                   </div>
+              )}
+
+              {/* Metadata Chips (Bottom of content) */}
+              <div className="flex flex-wrap gap-2 pt-4">
+                  {/* Tags Chip */}
+                  {task.tags?.map(tag => (
+                      <span key={tag} className="flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-bold bg-black/5 dark:bg-white/10 text-slate-600 dark:text-slate-300 border border-transparent">
+                          <Hash size={12} /> {tag}
+                      </span>
+                  ))}
+                  
+                  {/* Date Chip */}
+                  {task.dueDate && (
+                      <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold border bg-transparent border-slate-300 dark:border-slate-600 text-slate-500">
+                          <Calendar size={14} />
+                          {formatDueDate(task.dueDate)}
+                      </div>
+                  )}
               </div>
           </div>
       </div>
@@ -436,7 +458,7 @@ const TaskDetailView: React.FC<TaskDetailViewProps> = ({
                   )}
 
                   <button onClick={() => { onDeleteTask(task.id); onClose(); }} className="w-full text-left p-4 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-2xl flex items-center gap-4 text-red-500 font-bold transition-colors">
-                      <div className="p-2 bg-red-50 dark:bg-red-900/20 rounded-full"><Trash2 size={20} /></div> Delete Task
+                      <div className="p-2 bg-red-50 dark:bg-red-900/20 rounded-full"><Trash2 size={20} /></div> Delete
                   </button>
                   <button onClick={() => { 
                       const newCopy = { ...task, id: Date.now().toString(), title: task.title + ' (Copy)', createdAt: new Date() };
@@ -444,6 +466,17 @@ const TaskDetailView: React.FC<TaskDetailViewProps> = ({
                       onClose(); 
                   }} className="w-full text-left p-4 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-2xl flex items-center gap-4 text-slate-700 dark:text-slate-200 font-bold transition-colors">
                       <div className="p-2 bg-slate-100 dark:bg-slate-800 rounded-full"><Archive size={20} /></div> Make a copy
+                  </button>
+                  
+                  <button onClick={() => {
+                        if (!task.isNote && !task.subtasks) {
+                            // Convert to Note if not already
+                            handleSave({ isNote: true });
+                        }
+                        onClose();
+                  }} className="w-full text-left p-4 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-2xl flex items-center gap-4 text-slate-700 dark:text-slate-200 font-bold transition-colors">
+                      <div className="p-2 bg-slate-100 dark:bg-slate-800 rounded-full"><CheckSquare size={20} /></div> 
+                      {task.subtasks && task.subtasks.length > 0 ? "Hide Checkboxes" : "Show Checkboxes"}
                   </button>
               </div>
           </div>
