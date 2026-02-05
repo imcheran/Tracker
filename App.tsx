@@ -1,6 +1,6 @@
-
 import React, { useState, useEffect, useRef, Suspense, lazy, useCallback } from 'react';
 import Sidebar from './components/Sidebar';
+import TaskView from './components/TaskView';
 // Lazy load heavy components to improve startup speed
 const TaskDetailView = lazy(() => import('./components/TaskDetailView'));
 const HabitView = lazy(() => import('./components/HabitView'));
@@ -57,6 +57,7 @@ const LoadingFallback: React.FC = () => (
 const App: React.FC = () => {
   // --- Main App State ---
   const [currentView, setCurrentView] = useState<ViewType | string>(ViewType.Inbox);
+  const [viewHistory, setViewHistory] = useState<string[]>([]); // Navigation History Stack
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
   const [focusTaskId, setFocusTaskId] = useState<string | undefined>(undefined);
   const [searchQuery, setSearchQuery] = useState('');
@@ -145,12 +146,12 @@ const App: React.FC = () => {
   const latestDataRef = useRef<any>(null);
   
   const stateRef = useRef({ 
-      selectedTaskId, showSettings, showProfileMenu, isSidebarOpen, currentView 
+      selectedTaskId, showSettings, showProfileMenu, isSidebarOpen, currentView, viewHistory 
   });
 
   useEffect(() => {
-      stateRef.current = { selectedTaskId, showSettings, showProfileMenu, isSidebarOpen, currentView };
-  }, [selectedTaskId, showSettings, showProfileMenu, isSidebarOpen, currentView]);
+      stateRef.current = { selectedTaskId, showSettings, showProfileMenu, isSidebarOpen, currentView, viewHistory };
+  }, [selectedTaskId, showSettings, showProfileMenu, isSidebarOpen, currentView, viewHistory]);
 
   useEffect(() => {
       if (Capacitor.isNativePlatform()) {
@@ -166,6 +167,12 @@ const App: React.FC = () => {
                   setShowProfileMenu(false);
               } else if (state.isSidebarOpen) {
                   setIsSidebarOpen(false);
+              } else if (state.viewHistory.length > 0) {
+                  // Pop from history
+                  const newHistory = [...state.viewHistory];
+                  const prevView = newHistory.pop();
+                  setViewHistory(newHistory);
+                  if (prevView) setCurrentView(prevView);
               } else if (state.currentView !== ViewType.Inbox) {
                   setCurrentView(ViewType.Inbox);
               } else {
@@ -200,6 +207,13 @@ const App: React.FC = () => {
   }, []);
 
   // --- Helpers ---
+  const handleViewChange = useCallback((newView: ViewType | string) => {
+      if (newView === currentView) return;
+      setViewHistory(prev => [...prev, currentView as string]);
+      setCurrentView(newView);
+      setIsSidebarOpen(false);
+  }, [currentView]);
+
   const onTokenExpired = useCallback(() => {
       setAccessToken(null);
       localStorage.removeItem('google_access_token');
@@ -387,7 +401,7 @@ const App: React.FC = () => {
     <div className="flex h-screen w-full bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 transition-colors">
         <Sidebar 
             currentView={currentView}
-            onChangeView={(view) => { setCurrentView(view); setIsSidebarOpen(false); }}
+            onChangeView={handleViewChange}
             lists={lists}
             enabledFeatures={Object.keys(settings.features || {}).filter(k => settings.features![k as keyof typeof settings.features])}
             onOpenSettings={() => setShowSettings(true)}
@@ -415,7 +429,7 @@ const App: React.FC = () => {
                         onSelectTask={(id) => setSelectedTaskId(id)}
                         onDeleteTask={handleDeleteTask}
                         onMenuClick={() => setIsSidebarOpen(true)}
-                        onChangeView={setCurrentView}
+                        onChangeView={handleViewChange}
                         settings={settings}
                         habits={habits}
                         onUpdateHabit={(h) => setHabits(prev => prev.map(old => old.id === h.id ? h : old))}
@@ -454,13 +468,13 @@ const App: React.FC = () => {
                         onAddHabit={(h) => setHabits([...habits, h])}
                         onDeleteHabit={(id) => setHabits(prev => prev.map(h => h.id === id ? { ...h, isArchived: true } : h))}
                         onMenuClick={() => setIsSidebarOpen(true)}
-                        onOpenStats={() => setCurrentView(ViewType.HabitStats)}
+                        onOpenStats={() => handleViewChange(ViewType.HabitStats)}
                     />
                 )}
                 {currentView === ViewType.HabitStats && (
                     <HabitStatsView 
                         habits={habits}
-                        onClose={() => setCurrentView(ViewType.Habits)}
+                        onClose={() => handleViewChange(ViewType.Habits)}
                     />
                 )}
                 {currentView === ViewType.Focus && (
@@ -522,7 +536,7 @@ const App: React.FC = () => {
             
             <MobileNavigation 
                 currentView={currentView} 
-                onChangeView={setCurrentView} 
+                onChangeView={handleViewChange} 
                 onMenuClick={() => setIsSidebarOpen(true)} 
             />
         </main>
@@ -536,7 +550,7 @@ const App: React.FC = () => {
                     onUpdateSettings={setSettings}
                     theme={theme}
                     onThemeToggle={() => setTheme(prev => prev === 'light' ? 'dark' : 'light')}
-                    onOpenCompletedTasks={() => { setShowSettings(false); setCurrentView(ViewType.Completed); }}
+                    onOpenCompletedTasks={() => { setShowSettings(false); handleViewChange(ViewType.Completed); }}
                     user={user}
                     onLogin={handleLogin}
                     onLogout={handleLogout}
@@ -566,7 +580,7 @@ const App: React.FC = () => {
                     onUpdateTask={handleUpdateTask}
                     onAddTask={handleAddTask}
                     onDeleteTask={handleDeleteTask}
-                    onStartFocus={(id) => { setSelectedTaskId(null); setFocusTaskId(id); setCurrentView(ViewType.Focus); }}
+                    onStartFocus={(id) => { setSelectedTaskId(null); setFocusTaskId(id); handleViewChange(ViewType.Focus); }}
                     onSelectTask={(id) => setSelectedTaskId(id)}
                     settings={settings}
                 />

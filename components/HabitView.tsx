@@ -2,7 +2,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { Habit, HabitLog } from '../types';
 import { 
-  Plus, ChevronRight, Check, Bell, Clock, User, Star, CloudSun, Menu
+  Plus, ChevronRight, Check, Bell, Clock, User, Star, CloudSun, Menu, X
 } from 'lucide-react';
 import { format, addDays, startOfWeek, isSameDay, isToday } from 'date-fns';
 import HabitFormSheet from './HabitFormSheet';
@@ -38,6 +38,12 @@ const HabitCard: React.FC<{
 }> = ({ habit, dateStr, onToggle, onClick }) => {
     const isCompleted = (habit.history?.[dateStr] as HabitLog | undefined)?.completed;
     
+    // Check if the displayed date is in the past compared to today (local time string comparison)
+    const todayStr = format(new Date(), 'yyyy-MM-dd');
+    const isPast = dateStr < todayStr;
+    // A habit is missed if it is in the past and not completed
+    const isMissed = isPast && !isCompleted;
+    
     return (
         <div 
             onClick={onClick}
@@ -60,6 +66,7 @@ const HabitCard: React.FC<{
                             {/* Simple streak display */}
                             {Object.values(habit.history || {}).filter((h: HabitLog) => h.completed).length}
                         </span>
+                        {isMissed && <span className="ml-2 text-red-500 font-bold">MISSED</span>}
                     </div>
                 </div>
             </div>
@@ -70,11 +77,13 @@ const HabitCard: React.FC<{
                     w-10 h-10 rounded-full border-2 flex items-center justify-center transition-all duration-300 shrink-0
                     ${isCompleted 
                         ? 'bg-blue-500 border-blue-500 text-white' 
-                        : 'border-slate-700 hover:border-blue-400 text-transparent'
+                        : isMissed
+                            ? 'border-red-500/50 text-red-500 hover:bg-red-500/10'
+                            : 'border-slate-700 hover:border-blue-400 text-transparent'
                     }
                 `}
             >
-                <Check size={18} strokeWidth={4} />
+                {isCompleted ? <Check size={18} strokeWidth={4} /> : (isMissed ? <X size={18} strokeWidth={3} /> : <Check size={18} strokeWidth={4} />)}
             </button>
         </div>
     );
