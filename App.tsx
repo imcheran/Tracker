@@ -16,7 +16,7 @@ const SettingsView = lazy(() => import('./components/SettingsView'));
 const ProfileMenu = lazy(() => import('./components/ProfileMenu'));
 
 import { MobileNavigation } from './components/MobileNavigation';
-import { Task, ViewType, Habit, FocusCategory, List, AppSettings, FocusSession, Transaction, Debt, Debtor, SavingsGoal } from './types';
+import { Task, ViewType, Habit, FocusCategory, List, AppSettings, FocusSession, Transaction, Debt, Debtor, SavingsGoal, Subscription, Investment } from './types';
 import { loadFromStorage, saveToStorage, STORAGE_KEYS } from './services/storageService';
 import { loginWithGoogle, logoutUser, subscribeToAuthChanges, saveUserDataToFirestore, subscribeToDataChanges, loadUserDataFromFirestore } from './services/firebaseService';
 import { fetchCalendarEvents } from './services/googleCalendarService';
@@ -132,6 +132,8 @@ const App: React.FC = () => {
   const [debtors, setDebtors] = useState<Debtor[]>(() => loadFromStorage(STORAGE_KEYS.DEBTORS, []));
   const [debts, setDebts] = useState<Debt[]>(() => loadFromStorage(STORAGE_KEYS.DEBTS, []));
   const [goals, setGoals] = useState<SavingsGoal[]>(() => loadFromStorage(STORAGE_KEYS.GOALS, []));
+  const [subscriptions, setSubscriptions] = useState<Subscription[]>(() => loadFromStorage(STORAGE_KEYS.SUBSCRIPTIONS, []));
+  const [investments, setInvestments] = useState<Investment[]>(() => loadFromStorage(STORAGE_KEYS.INVESTMENTS, []));
 
   const [isOnline, setIsOnline] = useState(navigator.onLine);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
@@ -242,6 +244,8 @@ const App: React.FC = () => {
       if (data.goals) setGoals(prev => mergeArrays(prev, data.goals));
       if (data.debtors) setDebtors(prev => mergeArrays(prev, data.debtors));
       if (data.debts) setDebts(prev => mergeArrays(prev, data.debts));
+      if (data.subscriptions) setSubscriptions(prev => mergeArrays(prev, data.subscriptions));
+      if (data.investments) setInvestments(prev => mergeArrays(prev, data.investments));
 
       if (data.lists) setLists(prev => mergeArrays(prev, data.lists));
       if (data.focusCategories) setFocusCategories(prev => mergeArrays(prev, data.focusCategories));
@@ -250,8 +254,8 @@ const App: React.FC = () => {
       if (data.settings) {
           const defaultFeatures = { 
               tasks: true,
-              matrix: true, 
-              kanban: true, 
+              matrix: true,
+              kanban: true,
               calendar: true, 
               habits: true, 
               focus: true, 
@@ -302,7 +306,7 @@ const App: React.FC = () => {
 
       const currentData = {
           tasks, lists, habits, focusCategories, focusSessions, 
-          transactions, debtors, debts, goals, settings
+          transactions, debtors, debts, goals, subscriptions, investments, settings
       };
 
       latestDataRef.current = currentData;
@@ -318,6 +322,8 @@ const App: React.FC = () => {
           saveToStorage(STORAGE_KEYS.DEBTORS, debtors);
           saveToStorage(STORAGE_KEYS.DEBTS, debts);
           saveToStorage(STORAGE_KEYS.GOALS, goals);
+          saveToStorage(STORAGE_KEYS.SUBSCRIPTIONS, subscriptions);
+          saveToStorage(STORAGE_KEYS.INVESTMENTS, investments);
           saveToStorage(STORAGE_KEYS.SETTINGS, settings);
           updateWidgetData(habits);
       }, 0);
@@ -330,7 +336,7 @@ const App: React.FC = () => {
               setSyncStatus('saved');
           }, 2000); // Debounce saves
       }
-  }, [tasks, lists, habits, focusCategories, focusSessions, transactions, debtors, debts, goals, settings, user, isAuthReady]);
+  }, [tasks, lists, habits, focusCategories, focusSessions, transactions, debtors, debts, goals, subscriptions, investments, settings, user, isAuthReady]);
 
   // --- Handlers ---
 
@@ -411,6 +417,8 @@ const App: React.FC = () => {
                         onMenuClick={() => setIsSidebarOpen(true)}
                         onChangeView={setCurrentView}
                         settings={settings}
+                        habits={habits}
+                        onUpdateHabit={(h) => setHabits(prev => prev.map(old => old.id === h.id ? h : old))}
                         user={user}
                     />
                 )}
@@ -519,6 +527,14 @@ const App: React.FC = () => {
                         onAddGoal={(g) => setGoals([...goals, g])}
                         onUpdateGoal={(g) => setGoals(prev => prev.map(old => old.id === g.id ? g : old))}
                         onDeleteGoal={(id) => setGoals(prev => prev.filter(g => g.id !== id))}
+                        subscriptions={subscriptions}
+                        onAddSubscription={(s) => setSubscriptions([...subscriptions, s])}
+                        onUpdateSubscription={(s) => setSubscriptions(prev => prev.map(old => old.id === s.id ? s : old))}
+                        onDeleteSubscription={(id) => setSubscriptions(prev => prev.filter(s => s.id !== id))}
+                        investments={investments}
+                        onAddInvestment={(i) => setInvestments([...investments, i])}
+                        onUpdateInvestment={(i) => setInvestments(prev => prev.map(old => old.id === i.id ? i : old))}
+                        onDeleteInvestment={(id) => setInvestments(prev => prev.filter(i => i.id !== id))}
                     />
                 )}
             </Suspense>

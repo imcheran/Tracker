@@ -21,9 +21,9 @@
     "@capawesome/capacitor-live-update": "^6.0.0",
     "@codetrix-studio/capacitor-google-auth": "^3.4.0-rc.4",
     "@capacitor/preferences": "^6.0.0",
-    "firebase": "^12.8.0",
     "vite": "^7.3.1",
-    "@vitejs/plugin-react": "^5.1.2"
+    "@vitejs/plugin-react": "^5.1.2",
+    "firebase": "^12.8.0"
   },
   "devDependencies": {
     "@types/node": "^22.14.0",

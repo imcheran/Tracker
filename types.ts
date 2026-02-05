@@ -193,6 +193,32 @@ export interface SavingsGoal {
   updatedAt?: Date; // Added for sync
 }
 
+export interface Subscription {
+  id: string;
+  name: string;
+  price: number;
+  period: 'Monthly' | 'Yearly';
+  startDate: string; // YYYY-MM-DD
+  url?: string; // For favicon
+  description?: string;
+  isActive: boolean;
+  createdAt: Date;
+  updatedAt?: Date;
+}
+
+export interface Investment {
+  id: string;
+  name: string;
+  units: number;
+  avgPrice: number; // Buying price per unit
+  currentPrice?: number; // Current market price per unit (optional/manual)
+  type: 'Stock' | 'Crypto' | 'Mutual Fund' | 'Gold' | 'Real Estate' | 'Other';
+  date: string; // YYYY-MM-DD
+  notes?: string;
+  createdAt: Date;
+  updatedAt?: Date;
+}
+
 export interface AppSettings {
   security?: {
       pin?: string;
